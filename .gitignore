@@ -1,0 +1,6 @@
+public/
+.venv/
+_verify/
+logs/
+__pycache__/
+*.pyc

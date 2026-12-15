@@ -1,0 +1,41 @@
+{
+  "name": "台灣發票金流串接筆記",
+  "base_url": "https://einvoice.tmfdesk.com",
+  "description": "自架網站的電子發票、金流、物流串接教學與代串接服務：綠界、藍新、ezPay、Amego 等台灣服務商的 API 實作筆記，以及從測試環境到上線維護的完整協助。",
+  "asset_version": "1",
+  "nav": [
+    [
+      "/",
+      "首頁"
+    ],
+    [
+      "/services/",
+      "服務"
+    ],
+    [
+      "/articles/",
+      "教學文章"
+    ],
+    [
+      "/about/",
+      "關於與聯絡"
+    ]
+  ],
+  "pages": {
+    "services": {
+      "path": "/services/",
+      "title": "代串接與維護服務",
+      "description": "為 WordPress、WooCommerce、Laravel、Node.js、Next.js 等自架網站代為串接台灣電子發票、金流與物流，並提供上線後的維護。依需求報價。"
+    },
+    "about": {
+      "path": "/about/",
+      "title": "關於與聯絡",
+      "description": "關於台灣發票金流串接筆記，以及聯絡方式（即將開放）。"
+    },
+    "articles": {
+      "path": "/articles/",
+      "title": "教學文章",
+      "description": "台灣電子發票、金流、物流 API 串接教學：依官方文件整理的欄位說明、加密方式與常見錯誤。"
+    }
+  }
+}
