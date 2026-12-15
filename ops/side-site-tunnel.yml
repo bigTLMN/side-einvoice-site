@@ -1,0 +1,7 @@
+tunnel: c220cc72-26be-4891-8fa4-1bca67176ac6
+credentials-file: C:\Users\user\.cloudflared\c220cc72-26be-4891-8fa4-1bca67176ac6.json
+
+ingress:
+  - hostname: einvoice.tmfdesk.com
+    service: http://127.0.0.1:8796
+  - service: http_status:404
