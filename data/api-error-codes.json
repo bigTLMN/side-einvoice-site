@@ -1,13 +1,13 @@
 {
   "meta": {
     "researched_at": "2026-12-16",
-    "entry_count": 67,
+    "entry_count": 68,
     "notes": [
       "僅收錄可自公開官方頁面／可取得文件副本驗證的代碼；綠界完整交易狀態代碼與電子發票錯誤代碼官方要求登入廠商後台查詢，故無法在此匯出完整表。",
-      "藍新官方 download_api 頁面需登入／會員下載最新 PDF，本次無法從該頁直接下載；MPG 錯誤表改以公開可取得的 MPG_1.1.1 文件副本驗證，並交叉參考藍新服務公告（MPG05005）。正式串接仍應以會員區最新版為準。",
-      "api_scope 刻意區分：http_status（HTTP）、transport（TransCode）、transaction_status／logistics_status（結果／貨態）、business_error／tax_id_verification（業務／驗證錯誤）。相同數字在不同 product 或 api_scope 為不同紀錄。",
+      "藍新錯誤代碼與 Status 定義改以藍新官方網站（www.newebpay.com）下載區公開提供的《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 為準（第 5 章 錯誤代碼表；PDF 內頁碼 91–93）。不採用第三方或非 newebpay.com 網域的文件副本。正式串接仍應以藍新會員區最新版為準。",
+      "api_scope 刻意區分：http_status（HTTP）、transport（TransCode）、transaction_status／logistics_status（結果／貨態）、success（API 成功回應碼，非錯誤）、business_error（業務錯誤）、tax_id_verification（統編驗證 API 的結果）。相同數字在不同 product 或 api_scope 為不同紀錄。",
       "綠界物流英文錯誤碼頁（/22544/）為公開可驗證來源；中文完整業務錯誤表與完整貨態代碼檔需後台或下載檔，貨態僅收錄 /7420/ 常用表。",
-      "troubleshooting_steps 中標示「（建議）」者為依官方定義延伸的實務建議，非官方逐步指令原文。",
+      "troubleshooting_steps：標示「（建議）」者為本站依官方定義延伸的實務建議，非官方逐步指令原文；未標「（建議）」者必須在句中註明官方依據（含「官方」字樣），由 qa/validate_api_error_codes.py 檢查。",
       "站內付 2.0 專屬代碼（如 51000xx）因出現在公開交易訊息代碼附錄而收錄於 product=all_in_one；若日後拆產品線可再細分。"
     ]
   },
@@ -25,7 +25,7 @@
       ],
       "troubleshooting_steps": [
         "務必驗證 CheckMacValue 後再信任此結果（官方要求）",
-        "確認 RtnCode 是否為 1；非 1 請勿出貨並記錄 RtnMsg",
+        "（建議）確認 RtnCode 是否為 1；非 1 請勿出貨並記錄 RtnMsg",
         "若 SimulatePaid=1，請勿做出貨或入帳處理（官方注意事項）",
         "（建議）同時比對 MerchantTradeNo 與 TradeNo，並做冪等處理避免重送通知重複入帳"
       ],
@@ -463,7 +463,7 @@
       ],
       "troubleshooting_steps": [
         "檢查是否混用正式商店代號與 Stage 環境（官方說明）",
-        "確認測試環境使用測試 MerchantID／HashKey／HashIV；正式環境使用正式金鑰",
+        "（建議）確認測試環境使用測試 MerchantID／HashKey／HashIV；正式環境使用正式金鑰",
         "（建議）核對 AioCheckOut API 網址是否為 payment-stage 或 payment"
       ],
       "source_url": "https://developers.ecpay.com.tw/9108/",
@@ -566,7 +566,7 @@
       ],
       "troubleshooting_steps": [
         "AES 解密 Data 並 URLDecode 後檢查 RtnCode（官方流程）",
-        "可使用 ecpay-invoice-aes 工具驗證加解密與編碼步驟"
+        "（建議）可使用 ecpay-invoice-aes 工具驗證加解密與編碼步驟"
       ],
       "source_url": "https://developers.ecpay.com.tw/7896/",
       "source_document": "ECPay Developers－一般開立發票（B2CInvoice/Issue）",
@@ -584,21 +584,19 @@
     {
       "provider": "ecpay",
       "product": "b2c_invoice",
-      "api_scope": "business_error",
+      "api_scope": "success",
       "code": "1",
-      "official_message": "開立發票成功（Issue 範例 RtnMsg）；統一編號驗證成功時 RtnMsg 範例為「查詢名稱成功」",
-      "explanation_zh_tw": "在「一般開立發票」API 中，RtnCode=1 代表執行成功。注意：同一數字 1 在「觸發開立」API 並非成功碼（觸發成功為 4000003／4000004）；在統編驗證 API 則代表查到公司名稱。請依 api_scope／產品 API 解讀。",
+      "official_message": "開立發票成功（Issue 範例 RtnMsg）",
+      "explanation_zh_tw": "在「一般開立發票」（Issue）API 中，RtnCode=1 代表執行成功。同一數字 1 在「觸發開立」API 並非成功碼（觸發成功為 4000003／4000004），在統編驗證 API 則為另一筆資料（api_scope=tax_id_verification）。",
       "possible_causes": [
-        "開立參數正確且字軌可用（Issue）",
-        "統編格式正確且公開資料有對應名稱（GetCompanyNameByTaxID）"
+        "開立參數正確且字軌可用（Issue）"
       ],
       "troubleshooting_steps": [
         "Issue：確認回傳 InvoiceNo／InvoiceDate／RandomNumber 並保存（官方成功欄位）",
-        "統編驗證：僅在查到公司名稱時視為成功；查無資料請見代碼 7（官方規則）",
-        "勿與 TriggerIssue 的成功碼混淆"
+        "（建議）勿與 TriggerIssue 的成功碼混淆"
       ],
       "source_url": "https://developers.ecpay.com.tw/7896/",
-      "source_document": "ECPay Developers－一般開立發票；統編驗證見 /32089/",
+      "source_document": "ECPay Developers－一般開立發票（B2CInvoice/Issue）",
       "source_version": null,
       "verified_at": "2026-12-16",
       "related_tools": [
@@ -613,7 +611,7 @@
     {
       "provider": "ecpay",
       "product": "b2c_invoice",
-      "api_scope": "business_error",
+      "api_scope": "success",
       "code": "4000003",
       "official_message": "延後開立成功",
       "explanation_zh_tw": "觸發開立發票（TriggerIssue）專用成功碼：當 DelayDay > 0 時，RtnCode=4000003 代表延後開立成功。此非一般 Issue API 的成功碼。",
@@ -623,7 +621,7 @@
       ],
       "troubleshooting_steps": [
         "確認先前已呼叫暫存開立 API，且延遲註記為 2（觸發開立）（官方注意事項）",
-        "保存回傳 Tsr，等待系統於延遲天數到達後自動開立上傳",
+        "（建議）保存回傳 Tsr，等待系統於延遲天數到達後自動開立上傳",
         "（建議）以查詢發票 API／後台核對最終開立狀態"
       ],
       "source_url": "https://developers.ecpay.com.tw/15371/",
@@ -641,7 +639,7 @@
     {
       "provider": "ecpay",
       "product": "b2c_invoice",
-      "api_scope": "business_error",
+      "api_scope": "success",
       "code": "4000004",
       "official_message": "開立發票成功（觸發後立即開立情境；官方：DelayDay 等於 0 時代表開立發票成功）",
       "explanation_zh_tw": "觸發開立發票（TriggerIssue）專用成功碼：當 DelayDay 等於 0 時，RtnCode=4000004 代表開立成功。非上述結果則為失敗。",
@@ -717,6 +715,32 @@
       "source_version": null,
       "verified_at": "2026-12-16",
       "related_tools": [
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial",
+        "self-hosted-site-einvoice-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "tax_id_verification",
+      "code": "1",
+      "official_message": "查詢名稱成功（統一編號驗證範例 RtnMsg）",
+      "explanation_zh_tw": "在「統一編號驗證」（GetCompanyNameByTaxID）API 中，RtnCode=1 代表查到公司名稱，視為驗證成功；查無資料請見代碼 7。此為驗證 API 的結果，不是開立發票成功。",
+      "possible_causes": [
+        "統編格式正確且公開資料有對應名稱（GetCompanyNameByTaxID）"
+      ],
+      "troubleshooting_steps": [
+        "僅在查到公司名稱時視為成功；查無資料請見代碼 7（官方規則）"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/32089/",
+      "source_document": "ECPay Developers－統一編號驗證（B2CInvoice/GetCompanyNameByTaxID）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-aes",
         "ecpay-invoice-request"
       ],
       "related_articles": [
@@ -1452,18 +1476,19 @@
       "api_scope": "transaction_status",
       "code": "SUCCESS",
       "official_message": "SUCCESS（Status）；Message 為文字敘述此次交易狀態",
-      "explanation_zh_tw": "MPG 回傳狀態 Status=SUCCESS 代表交易付款成功（即時支付）或取號成功（非即時取號流程，依文件章節）。失敗時 Status 為錯誤代碼（如 MPG03009），與 HTTP 狀態無關。",
+      "explanation_zh_tw": "MPG 回傳狀態 Status=SUCCESS：支付完成通知代表付款成功；取號完成通知代表取號成功（非即時支付）。失敗時 Status 為錯誤代碼（如 MPG03009），與 HTTP 狀態無關。BNPL 先買後付轉人工審核時，ReturnURL 也會回傳 SUCCESS，但交易尚未付款完成，需解密 TradeInfo 以 TradeStatus 判斷。",
       "possible_causes": [
-        "付款或取號流程成功完成"
+        "付款或取號流程成功完成",
+        "BNPL 先買後付轉人工審核時，ReturnURL 會回傳 SUCCESS 但尚未付款完成（官方 4.2.2 備註）"
       ],
       "troubleshooting_steps": [
         "驗證 TradeSha 後再解密 TradeInfo（官方加密流程）",
         "以 NotifyURL 結果為訂單是否有效的依據；ReturnURL 主要供結果頁顯示（官方建議）",
-        "可用 newebpay-tradeinfo／newebpay-tradesha 工具核對加解密與檢查碼"
+        "（建議）可用 newebpay-tradeinfo／newebpay-tradesha 工具核對加解密與檢查碼"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊（公開可取得副本）第七章／第八章 Status 定義",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 4.2.2 回應參數－支付完成／4.2.3 回應參數－取號完成（Status；PDF 內頁碼 49、56）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1486,9 +1511,9 @@
         "檢查 TradeInfo 明文是否含 TimeStamp（官方備註欄）",
         "（建議）確認時間戳為 Unix 秒且時鐘同步"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1508,12 +1533,12 @@
         "缺少 MerchantID"
       ],
       "troubleshooting_steps": [
-        "確認外層與 TradeInfo 皆帶入正確商店代號",
+        "（建議）確認外層與 TradeInfo 皆帶入正確商店代號",
         "（建議）確認測試／正式商店代號未混用"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1536,9 +1561,9 @@
       "troubleshooting_steps": [
         "依官方規則調整 MerchantOrderNo 格式後重送"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1559,12 +1584,12 @@
         "超過商店單筆金額限制"
       ],
       "troubleshooting_steps": [
-        "檢查 Amt 是否為正確整數金額",
+        "（建議）檢查 Amt 是否為正確整數金額",
         "若超過單筆上限，請與商店／藍新調整額度（官方訊息）"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1584,11 +1609,11 @@
         "未傳送 TradeInfo"
       ],
       "troubleshooting_steps": [
-        "依文件產生 AES 加密 TradeInfo（可用 newebpay-tradeinfo）"
+        "（建議）依文件產生 AES 加密 TradeInfo（可用 newebpay-tradeinfo）"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1608,11 +1633,11 @@
         "未傳送 TradeSha"
       ],
       "troubleshooting_steps": [
-        "以 Key／IV 對 TradeInfo 計算 SHA256 並轉大寫（可用 newebpay-tradesha）"
+        "（建議）以 Key／IV 對 TradeInfo 計算 SHA256 並轉大寫（可用 newebpay-tradesha）"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1635,9 +1660,9 @@
         "核對 CheckValue 組字與 HashKey／HashIV（官方備註）",
         "（建議）確認參數排序與大小寫規則與文件一致"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1657,12 +1682,12 @@
         "商店尚未開啟任何金流服務"
       ],
       "troubleshooting_steps": [
-        "至藍新後台確認金流服務開通狀態",
+        "（建議）至藍新後台確認金流服務開通狀態",
         "（建議）聯繫藍新客服確認合約與商店設定"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1685,9 +1710,9 @@
         "洽客服中心開通對應支付方式（官方訊息）",
         "（建議）確認 CREDIT／VACC／CVS 等開關與前端啟用項目一致"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1707,12 +1732,12 @@
         "商店被暫停或關閉"
       ],
       "troubleshooting_steps": [
-        "確認商店營運狀態",
+        "（建議）確認商店營運狀態",
         "（建議）聯繫藍新客服復原商店狀態"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1734,9 +1759,9 @@
       "troubleshooting_steps": [
         "更換未使用過的商店訂單編號後重試（官方定義）"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1750,23 +1775,23 @@
       "product": "mpg",
       "api_scope": "business_error",
       "code": "MPG03009",
-      "official_message": "交易失敗（備註：交易資料 SHA256 檢查不符合；交易資料 TradeInfo 解密失敗；銀行回覆此筆交易授權失敗原因）",
+      "official_message": "交易失敗（備註：交易資料 SHA256 檢查不符合；交易資料 TradeInfo 解密失敗；EncryptType 參數值錯誤；銀行回覆此筆交易授權失敗原因，例：LINE Pay 為「交易失敗(LINE Pay錯誤代碼+中文訊息)」）",
       "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：交易失敗。",
       "possible_causes": [
-        "TradeSha 驗證失敗",
+        "TradeSha（SHA256）檢查不符合",
         "TradeInfo 解密失敗",
-        "銀行授權失敗",
-        "測試環境模擬失敗亦可能回傳此碼（文件測試說明）"
+        "EncryptType 參數值錯誤",
+        "銀行或支付工具回覆授權失敗"
       ],
       "troubleshooting_steps": [
         "核對 TradeSha 與 TradeInfo（官方備註列舉原因）",
-        "確認 HashKey／HashIV／EncryptType 與環境一致",
+        "（建議）確認 HashKey／HashIV／EncryptType 與環境一致",
         "若為授權失敗，依銀行回覆原因處理（官方備註）",
-        "可用 newebpay-tradeinfo 與 newebpay-tradesha 重現加解密與檢查碼"
+        "（建議）可用 newebpay-tradeinfo 與 newebpay-tradesha 重現加解密與檢查碼"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",
@@ -1789,9 +1814,9 @@
         "（建議）聯繫藍新風控／客服釐清；官方錯誤表僅標示「警示交易」",
         "（建議）暫緩出貨並保留交易序號"
       ],
-      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
-      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
-      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
         "newebpay-tradeinfo",

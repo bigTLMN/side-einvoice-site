@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from urllib.parse import urlsplit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data", "api-error-codes.json")
@@ -23,6 +24,43 @@ STR_FIELDS = [
 ]
 LIST_STR = ["possible_causes", "troubleshooting_steps", "related_tools", "related_articles"]
 OPTIONAL_STR = ["source_version"]
+
+# source_url 只能指向該服務商自家官方網域（不得是 appspot／firebasestorage／luck.tw 等第三方副本）
+ECPAY_SUFFIX = "ecpay.com.tw"  # 含 developers.／support.／www. 等子網域
+NEWEBPAY_HOSTS = {"newebpay.com", "www.newebpay.com"}  # 藍新僅接受這兩個主機名
+
+API_SCOPES = {
+    "http_status", "transport", "transaction_status", "logistics_status",
+    "success", "business_error", "tax_id_verification",
+}
+# 成功回應碼不得被歸為 business_error（同一數字在不同 API 語意不同，以 api_scope 區分）
+SUCCESS_NOT_ERROR = {
+    ("ecpay", "b2c_invoice", "1"), ("ecpay", "b2c_invoice", "4000003"), ("ecpay", "b2c_invoice", "4000004"),
+}
+SUGGEST = "（建議）"
+
+
+def host_allowed(provider, url):
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        return False, "無法解析"
+    if parts.scheme != "https":
+        return False, "必須使用 https：" + host
+    if parts.username or parts.password:
+        return False, "不可含帳密：" + host
+    if provider == "newebpay":
+        return host in NEWEBPAY_HOSTS, host
+    if provider == "ecpay":
+        return (host == ECPAY_SUFFIX or host.endswith("." + ECPAY_SUFFIX)), host
+    return False, "未知服務商 %s" % provider
+
+
+def step_is_marked(step):
+    """排查步驟必須以「（建議）」開頭（站內自行延伸），或句中註明官方依據（含「官方」字樣）。"""
+    t = step.strip()
+    return t.startswith(SUGGEST) or "官方" in t
 
 
 def main() -> int:
@@ -91,8 +129,23 @@ def main() -> int:
             seen[key] = loc
 
         url = e.get("source_url")
-        if isinstance(url, str) and url and not (url.startswith("https://") or url.startswith("http://")):
-            errors.append("%s.source_url: 必須是 http(s) URL" % loc)
+        if isinstance(url, str) and url:
+            ok, why = host_allowed(e.get("provider"), url)
+            if not ok:
+                errors.append("%s.source_url: 必須是 %s 官方網域的 https URL（目前：%s）" % (loc, e.get("provider"), why))
+
+        scope = e.get("api_scope")
+        if isinstance(scope, str) and scope not in API_SCOPES:
+            errors.append("%s.api_scope: 未知值 %s（允許：%s）" % (loc, scope, ", ".join(sorted(API_SCOPES))))
+        if scope == "business_error" and (e.get("provider"), e.get("product"), e.get("code")) in SUCCESS_NOT_ERROR:
+            errors.append("%s: 成功碼 %s 不可歸為 business_error（請用 success 或對應 API 的 scope）" % (loc, e.get("code")))
+
+        for j, step in enumerate(e.get("troubleshooting_steps") or []):
+            if isinstance(step, str) and step.strip():
+                if not step_is_marked(step):
+                    errors.append("%s.troubleshooting_steps[%d]: 非官方原文的步驟必須以「（建議）」開頭，或在句中註明官方依據：%s" % (loc, j, step.strip()[:40]))
+                if SUGGEST in step and not step.strip().startswith(SUGGEST):
+                    errors.append("%s.troubleshooting_steps[%d]: 「（建議）」標記必須放在句首" % (loc, j))
 
         for slug in e.get("related_tools") or []:
             if slug not in live_tools:
