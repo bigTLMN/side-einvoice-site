@@ -431,9 +431,7 @@
     var fig = $("[data-flow]");
     if (!fig) return;
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // 窄螢幕／行動版：連續 SVG／DOM 更新會造成大量 Style & Layout（Lighthouse 主執行緒瓶頸），改用靜態完成態保留語意
-    var narrow = window.matchMedia && window.matchMedia("(max-width: 900px)").matches;
-    if (reduce || narrow) { fig.setAttribute("data-flow-mode", "static"); return; }
+    if (reduce) { fig.setAttribute("data-flow-mode", "static"); return; } // 伺服器輸出的就是全部完成的靜態狀態
     var C = function (k, s) { return '<span class="tok-' + k + '">' + s + "</span>"; };
     var STEPS = {
       shop: ["1 / 6", "order.created", C("kw", "POST") + " /your-shop/api/orders\n{ " + C("key", '"items"') + ": " + C("num", "2") + ", " + C("key", '"amount"') + ": " + C("num", "1280") + " }",
@@ -463,11 +461,12 @@
       $$('[data-edge="' + id + '"]', fig).forEach(function (g) {
         var svg = g.ownerSVGElement; if (!svg || !svg.getClientRects().length) return;
         var path = $(".fx-eb", g), layer = $(".fx-pts", svg), len = path.getTotalLength();
-        // 單顆粒子即可表達流動，減少 SVG 屬性寫入與 layout 壓力
-        var halo = d.createElementNS("http://www.w3.org/2000/svg", "circle"), dot = d.createElementNS("http://www.w3.org/2000/svg", "circle");
-        halo.setAttribute("r", "6"); halo.setAttribute("class", "fx-pth"); dot.setAttribute("r", "2.4"); dot.setAttribute("class", "fx-pt");
-        layer.appendChild(halo); layer.appendChild(dot);
-        parts.push({ path: path, len: len, els: [halo, dot], t0: performance.now(), dur: dur });
+        for (var i = 0; i < 3; i++) {
+          var halo = d.createElementNS("http://www.w3.org/2000/svg", "circle"), dot = d.createElementNS("http://www.w3.org/2000/svg", "circle");
+          halo.setAttribute("r", "6"); halo.setAttribute("class", "fx-pth"); dot.setAttribute("r", "2.4"); dot.setAttribute("class", "fx-pt");
+          layer.appendChild(halo); layer.appendChild(dot);
+          parts.push({ path: path, len: len, els: [halo, dot], t0: performance.now() + i * 140, dur: dur });
+        }
       });
     }
     var raf = 0;
@@ -484,10 +483,9 @@
     function particles(id, dur) { emit(id, dur); if (!raf) raf = requestAnimationFrame(tick); }
     var NODES = ["shop", "pay", "paid", "hook", "inv", "log"], EDGES = ["e1", "e2", "e3", "f1", "f2"];
     function reset() {
-      // 以 class 觸發 CSS 過渡；避免強制同步 layout（getBoundingClientRect）
       fig.classList.add("is-reset");
       NODES.forEach(function (n) { setNode(n, "idle"); }); EDGES.forEach(function (e) { setEdge(e, "idle"); });
-      requestAnimationFrame(function () { fig.classList.remove("is-reset"); });
+      fig.getBoundingClientRect(); fig.classList.remove("is-reset");
     }
     function edge(id, ms) { fig.style.setProperty("--fx-dur", ms + "ms"); setEdge(id, "active"); particles(id, ms); }
     // 時間軸：每一步都在前一步完成之後才發生

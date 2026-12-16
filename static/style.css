@@ -123,8 +123,6 @@ main:focus{outline:none}
 /* ---------- Sections ---------- */
 .sec{padding:88px 0}
 .sec-alt{background:var(--surface);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
-/* 首屏以下區塊延後排版計算（不影響語意與內容） */
-.sec-home-tools,.sec-alt,.sec-lp,.svc-band,.ftr{content-visibility:auto;contain-intrinsic-size:auto 720px}
 .sec-head{max-width:720px;margin-bottom:36px}
 .sec-head-row{max-width:none;display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
 .sec-h{font-size:var(--fs-3xl);margin:0;font-weight:750;letter-spacing:-.02em}
