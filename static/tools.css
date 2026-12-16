@@ -140,8 +140,9 @@ legend.tk-lbl{margin:0 0 6px}
 .tk-related,.tk-docs,.tk-cta{border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);padding:16px 18px}
 .tk-rel-list,.tk-doc-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .tk-rel-list a{display:grid;gap:2px;color:var(--text)}
-.tk-rel-t{font-weight:700;font-size:14.5px;line-height:1.5;color:var(--link)}
+.tk-rel-t{font-weight:700;font-size:14.5px;line-height:1.5;color:var(--link);text-decoration:underline;text-underline-offset:2px}
 .tk-rel-d{font-size:13px;color:var(--text-2);line-height:1.6}
+.tk-doc a,.tk-doc p a,.tk-faq a,.tk-err-card a,.tk-msg a{text-decoration:underline;text-underline-offset:2px}
 .tk-doc-list li{display:grid;gap:1px;font-size:14px}
 .tk-doc-u{font-family:var(--mono);font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .tk-doc-d{font-size:13px;color:var(--text-2)}

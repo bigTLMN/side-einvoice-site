@@ -119,7 +119,7 @@ function sensitiveLeak(net, markers) {
         document.querySelector('meta[http-equiv="Content-Security-Policy"]').content,
       toolJs: [...document.querySelectorAll("script[src]")].filter((s) => /tool-core|tool-ui/.test(s.src)).length,
     }));
-    R("A tools index H1 / 6 cards / no Coming Soon", idx.h1 === "開發者工具箱" && idx.cards === 6 && !idx.coming, JSON.stringify(idx));
+    R("A tools index H1 / 9 cards / no Coming Soon", idx.h1 === "開發者工具箱" && idx.cards === 9 && !idx.coming, JSON.stringify(idx));
     R("A tools index CSP + tool scripts", !!idx.csp && idx.toolJs === 2, JSON.stringify(idx));
     R("A tools index no console errors", errs.length === 0, errs.join(" | "));
     await ctx.close();

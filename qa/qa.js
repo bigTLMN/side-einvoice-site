@@ -211,7 +211,13 @@ const results = []; const R = (name, status, detail) => { results.push({ name, s
       }, ORDER);
       const fd = res.firstDone, mono = ORDER.every((id, i) => fd[id] !== undefined && (i === 0 || fd[id] >= fd[ORDER[Math.min(i - 1, 3)]]));
       R('hero flow order ' + w + ': no downstream node/edge active or done before upstream (' + res.samples + ' samples)', res.nviol === 0 ? 'PASS' : 'FAIL', res.viol.join(' | '));
-      R('hero flow ' + w + ': animates through idle→active→done in event order, particles move', res.mode === 'animated' && res.seen.idle && res.seen.active && mono && res.particles > 0 ? 'PASS' : 'FAIL', JSON.stringify(res.firstDone) + ' particles=' + res.particles);
+      // Phase 5C：≤900px 改靜態完成態以降低 Style/Layout；寬螢幕仍驗完整動畫與粒子
+      if (w <= 900) {
+        const states = await pg.evaluate(() => [...document.querySelectorAll('.fx-d [data-node]')].map(n => n.dataset.state));
+        R('hero flow ' + w + ': narrow viewport uses static completed flow (no particles)', res.mode === 'static' && states.every(s => s === 'done') && res.particles === 0 ? 'PASS' : 'FAIL', JSON.stringify({ mode: res.mode, states, particles: res.particles }));
+      } else {
+        R('hero flow ' + w + ': animates through idle→active→done in event order, particles move', res.mode === 'animated' && res.seen.idle && res.seen.active && mono && res.particles > 0 ? 'PASS' : 'FAIL', JSON.stringify(res.firstDone) + ' particles=' + res.particles);
+      }
       await ctx.close();
     } catch (e) { R('hero flow order ' + w, 'FAIL', e.message.slice(0, 160)); }
   }
