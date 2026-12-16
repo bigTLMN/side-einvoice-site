@@ -1,36 +1,50 @@
 # -*- coding: utf-8 -*-
-"""兩個 Phase 5A 工具的互動區塊（用 sitekit.toolkit 的共用元件組成）。"""
-from sitekit.toolkit import (NOFILL, copy_button, example_button, example_note, input_panel, key_input, messages,
-                             nocrypto, output_panel, privacy_notice, reset_button, seg, steps_block, textarea)
+"""工具互動區塊（用 sitekit.toolkit 的共用元件組成）。"""
+from sitekit.toolkit import (NOFILL, copy_button, example_button, example_note, input_panel, jump_result_button,
+                             key_input, messages, nocrypto, output_panel, privacy_notice, reset_button, seg,
+                             steps_block, textarea)
 
 
-def cmv_widget():
-    fmt_tabs = ('<div class="tk-tabs" role="tablist" aria-label="交易參數輸入格式">'
-                '<button type="button" role="tab" id="cmv-tab-json" aria-controls="cmv-p-json" aria-selected="true" data-fmt="json">JSON</button>'
-                '<button type="button" role="tab" id="cmv-tab-table" aria-controls="cmv-p-table" aria-selected="false" tabindex="-1" data-fmt="table">Key / Value 表格</button>'
-                '<button type="button" role="tab" id="cmv-tab-form" aria-controls="cmv-p-form" aria-selected="false" tabindex="-1" data-fmt="form">表單字串</button></div>')
-    p_json = '<div class="tk-tabp" role="tabpanel" id="cmv-p-json" aria-labelledby="cmv-tab-json">%s</div>' % textarea(
-        "cmv-json", "JSON 交易參數", "最外層為物件，每個鍵是一個參數。值請用字串（例如 \"TotalAmount\": \"30000\"），數值會依原文計算並提出警告。",
-        rows=9, placeholder='{"MerchantID": "...", "MerchantTradeNo": "..."}', hidden_label=True)
-    p_table = ('<div class="tk-tabp" role="tabpanel" id="cmv-p-table" aria-labelledby="cmv-tab-table" hidden>'
+def _fmt_tabs(prefix, label="交易參數輸入格式"):
+    return ('<div class="tk-tabs" role="tablist" aria-label="%s">'
+            '<button type="button" role="tab" id="%s-tab-json" aria-controls="%s-p-json" aria-selected="true" data-fmt="json">JSON</button>'
+            '<button type="button" role="tab" id="%s-tab-table" aria-controls="%s-p-table" aria-selected="false" tabindex="-1" data-fmt="table">Key / Value 表格</button>'
+            '<button type="button" role="tab" id="%s-tab-form" aria-controls="%s-p-form" aria-selected="false" tabindex="-1" data-fmt="form">表單字串</button></div>'
+            % (label, prefix, prefix, prefix, prefix, prefix, prefix))
+
+
+def _fmt_panels(prefix, json_hint, json_ph, form_hint, form_ph):
+    p_json = '<div class="tk-tabp" role="tabpanel" id="%s-p-json" aria-labelledby="%s-tab-json">%s</div>' % (
+        prefix, prefix, textarea("%s-json" % prefix, "JSON 交易參數", json_hint, rows=9, placeholder=json_ph, hidden_label=True))
+    p_table = ('<div class="tk-tabp" role="tabpanel" id="%s-p-table" aria-labelledby="%s-tab-table" hidden>'
                '<div class="tk-kv-wrap"><table class="tk-kv"><caption class="sr-only">Key / Value 交易參數</caption><thead><tr><th scope="col">參數名稱</th><th scope="col">值</th><th scope="col"><span class="sr-only">刪除</span></th></tr></thead>'
                '<tbody data-rows></tbody></table></div>'
                '<div class="tk-row"><button type="button" class="tk-btn" data-add-row>新增一列</button></div>'
-               '<p class="tk-hint">值會原樣計算，不會刪除空白；名稱與值都空白的列會略過。</p></div>')
-    p_form = '<div class="tk-tabp" role="tabpanel" id="cmv-p-form" aria-labelledby="cmv-tab-form" hidden>%s</div>' % textarea(
-        "cmv-form", "application/x-www-form-urlencoded 表單字串",
+               '<p class="tk-hint">值會原樣計算，不會刪除空白；名稱與值都空白的列會略過。</p></div>' % (prefix, prefix))
+    p_form = '<div class="tk-tabp" role="tabpanel" id="%s-p-form" aria-labelledby="%s-tab-form" hidden>%s</div>' % (
+        prefix, prefix, textarea("%s-form" % prefix, "application/x-www-form-urlencoded 表單字串", form_hint,
+                                 rows=7, placeholder=form_ph, hidden_label=True))
+    return p_json + p_table + p_form
+
+
+def cmv_widget():
+    fmt_tabs = _fmt_tabs("cmv")
+    panels = _fmt_panels(
+        "cmv",
+        "最外層為物件，每個鍵是一個參數。值請用字串（例如 \"TotalAmount\": \"30000\"），數值會依原文計算並提出警告。",
+        '{"MerchantID": "...", "MerchantTradeNo": "..."}',
         "例如綠界 POST 到 ReturnURL 的原始內容：<code>MerchantID=...&amp;RtnCode=1&amp;...</code>。每個名稱與值會先 URL Decode（+ 視為空白）再計算。",
-        rows=7, placeholder="MerchantID=...&MerchantTradeNo=...&TotalAmount=...", hidden_label=True)
+        "MerchantID=...&MerchantTradeNo=...&TotalAmount=...")
     verify = ('<div class="tk-field" data-verify-only hidden><label class="tk-lbl" for="cmv-supplied">待驗證的 CheckMacValue</label>'
               '<input id="cmv-supplied" class="tk-input tk-mono" type="text" data-sensitive-input %s aria-describedby="cmv-supplied-hint">'
               '<p class="tk-hint" id="cmv-supplied-hint">留空時，若交易參數裡有 CheckMacValue，會使用那個值比對。</p></div>') % NOFILL
     body = ("".join([
         key_input("cmv-key", "HashKey", "全方位金流的 HashKey。預設遮蔽，請優先使用測試環境金鑰。"),
         key_input("cmv-iv", "HashIV", "全方位金流的 HashIV。"),
-        '<div class="tk-field"><div class="tk-lbl" id="cmv-fmt-l">交易參數</div>', fmt_tabs, p_json, p_table, p_form, "</div>",
+        '<div class="tk-field"><div class="tk-lbl" id="cmv-fmt-l">交易參數</div>', fmt_tabs, panels, "</div>",
         verify,
         '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>計算 CheckMacValue</span></button>',
-        example_button(), reset_button(), "</div>",
+        example_button(), reset_button(), jump_result_button(), "</div>",
         example_note("綠界「檢查碼機制說明」文件中的全方位金流範例（特店編號 3002607，HashKey／HashIV 為官方公開的測試金鑰），不是正式商店資料。"),
         messages()]))
     result = ("".join([
@@ -71,17 +85,17 @@ def aes_widget():
             '<label class="tk-seg-o"><input type="radio" name="aes-case" value="lower"><span>小寫（%7b）</span></label></div>'
             '<p class="tk-hint">官方文件兩種都提供了測試向量，密文會不同，但綠界解密後的 JSON 相同。這個選項只改變 %XX 中的十六進位字母，不會改動 JSON 內容裡的英文字母。</p></fieldset>')
     body = "".join([
-        key_input("aes-key", "HashKey", "電子發票的 HashKey，必須剛好 16 個位元組（AES-128 金鑰）。", bytes_meter=True),
-        key_input("aes-iv", "HashIV", "電子發票的 HashIV，必須剛好 16 個位元組（CBC 初始向量）。", bytes_meter=True),
+        key_input("aes-key", "HashKey", "電子發票的 HashKey，必須剛好 16 個位元組（AES-128 金鑰）。", bytes_meter=True, bytes_need=16),
+        key_input("aes-iv", "HashIV", "電子發票的 HashIV，必須剛好 16 個位元組（CBC 初始向量）。", bytes_meter=True, bytes_need=16),
         enc, dec, case,
         '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>加密</span></button>',
-        example_button(), reset_button(), "</div>",
+        example_button(), reset_button(), jump_result_button(), "</div>",
         example_note("綠界「參數加密方式說明」文件中的 B2C 電子發票範例（特店編號 2000132，HashKey／HashIV 為官方公開的測試金鑰），與金流的測試金鑰不同，不是正式商店資料。"),
         messages()])
     result = "".join([
         '<div class="tk-verdict" data-verdict hidden role="status"></div>',
         '<div class="tk-notes" data-notes hidden></div>',
-        '<ol class="tk-steps" data-steps></ol>'])
+        steps_block(sensitive=False)])
     footer = ('<p class="tk-disclaimer"><strong>注意：</strong>AES-CBC 只提供加密，不提供完整性驗證。能成功解密，不代表資料沒有被竄改，也不代表來自綠界；'
               '請搭配 HTTPS、回應中的 RtnCode 與後續查詢 API 確認結果。</p>')
     widget = '<div class="tk" data-tool="aes">%s<div class="tk-grid">%s%s</div></div>' % (
@@ -89,3 +103,210 @@ def aes_widget():
         input_panel("aes-in-h", "輸入", seg("aes-mode", "模式", [("enc", "加密"), ("dec", "解密")]), body),
         output_panel("aes-out-h", "結果", "輸入 HashKey、HashIV 與 JSON 明文（或密文）後執行，結果與中間值會顯示在這裡。", result, footer))
     return privacy_notice() + widget
+
+
+def tradeinfo_widget():
+    fmt_tabs = _fmt_tabs("ti", "TradeInfo 參數輸入格式")
+    panels = _fmt_panels(
+        "ti",
+        "最外層為物件。藍新 MPG 以 PHP http_build_query 風格組查詢字串（保留欄位順序，不做綠界式排序）。",
+        '{"MerchantID":"3430112","RespondType":"JSON","TimeStamp":"1485232229"}',
+        "以 <code>key=value&amp;...</code> 組成；每個名稱與值會先 URL Decode 再加密。",
+        "MerchantID=3430112&RespondType=JSON&TimeStamp=1485232229")
+    enc_opts = ('<div class="tk-field" data-enc-only><label class="tk-check"><input type="checkbox" id="ti-with-sha" checked>'
+                '<span>同時計算 TradeSha</span></label>'
+                '<p class="tk-hint">勾選時會用加密後的 TradeInfo 本機計算 TradeSha；詳細步驟也可到'
+                '<a href="/tools/newebpay-tradesha/">TradeSha 計算器</a>。</p></div>')
+    dec = '<div data-dec-only hidden>%s</div>' % textarea(
+        "ti-hex", "TradeInfo 密文（小寫十六進位）", "藍新回傳或你產生的 TradeInfo Hex 字串。空白與換行會被忽略。",
+        rows=6, placeholder="ff91c8aa01379e4d...")
+    body = "".join([
+        key_input("ti-key", "HashKey", "藍新 MPG HashKey，必須剛好 32 個 UTF-8 位元組（AES-256）。", bytes_meter=True, bytes_need=32),
+        key_input("ti-iv", "HashIV", "藍新 MPG HashIV，必須剛好 16 個 UTF-8 位元組。", bytes_meter=True, bytes_need=16),
+        '<div class="tk-field" data-enc-only><div class="tk-lbl">交易參數</div>', fmt_tabs, panels, "</div>",
+        enc_opts, dec,
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>加密 TradeInfo</span></button>',
+        example_button("載入官方 MPG 範例"), reset_button(), jump_result_button(), "</div>",
+        example_note("藍新金流 MPG 技術串接手冊（文件版本 MPG_1.1.1、程式版本 1.6）公開範例："
+                     "HashKey／HashIV 為文件中的測試字串，MerchantID 3430112，不是正式商店資料。"),
+        messages()])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<div class="tk-outrow" data-enc-out><div class="tk-lrow"><span class="tk-lbl" id="ti-info-l">TradeInfo（小寫 Hex）</span>',
+        copy_button("ti-info", sensitive=True), '</div>',
+        '<output id="ti-info" class="tk-val tk-mono" aria-labelledby="ti-info-l"></output></div>',
+        '<div class="tk-outrow" data-sha-out hidden><div class="tk-lrow"><span class="tk-lbl" id="ti-sha-l">TradeSha（大寫）</span>',
+        copy_button("ti-sha"), '</div>',
+        '<output id="ti-sha" class="tk-val tk-mono" aria-labelledby="ti-sha-l"></output></div>',
+        '<div class="tk-outrow" data-dec-out hidden><div class="tk-lrow"><span class="tk-lbl" id="ti-plain-l">解密原文</span>',
+        copy_button("ti-plain", sensitive=True), '</div>',
+        '<output id="ti-plain" class="tk-val tk-mono" aria-labelledby="ti-plain-l"></output></div>',
+        '<div class="tk-outrow" data-dec-table hidden><div class="tk-lrow"><span class="tk-lbl">解析後的參數</span></div>'
+        '<div class="tk-kv-wrap"><table class="tk-kv"><thead><tr><th scope="col">名稱</th><th scope="col">值</th></tr></thead>'
+        '<tbody data-dec-rows></tbody></table></div></div>',
+        '<div class="tk-notes" data-notes hidden></div>',
+        steps_block()])
+    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>AES 加密或解密成功，只代表密文與金鑰可對應，不代表交易完整或未被竄改，也不代表付款成功。'
+              '請另以 TradeSha 驗證完整性，並依藍新通知狀態與查詢 API 確認結果。本工具僅對照 MPG 幕前支付（MPG_1.1.1／程式 1.6），不涵蓋全部藍新 API。</p>')
+    widget = '<div class="tk" data-tool="tradeinfo">%s<div class="tk-grid">%s%s</div></div>' % (
+        nocrypto(),
+        input_panel("ti-in-h", "輸入", seg("ti-mode", "模式", [("enc", "加密"), ("dec", "解密")]), body),
+        output_panel("ti-out-h", "結果", "輸入 HashKey、HashIV 與參數（或密文）後執行，TradeInfo 與步驟會顯示在這裡。", result, footer))
+    return privacy_notice(["本工具僅實作藍新 MPG 幕前支付文件版本 MPG_1.1.1（程式版本 1.6）的 TradeInfo 規格，其他藍新產品線請以官方文件為準。"]) + widget
+
+
+def tradesha_widget():
+    verify = ('<div class="tk-field" data-verify-only hidden><label class="tk-lbl" for="ts-supplied">待驗證的 TradeSha</label>'
+              '<input id="ts-supplied" class="tk-input tk-mono" type="text" data-sensitive-input %s aria-describedby="ts-supplied-hint">'
+              '<p class="tk-hint" id="ts-supplied-hint">通常為 64 字元大寫十六進位。</p></div>') % NOFILL
+    body = "".join([
+        key_input("ts-key", "HashKey", "藍新 MPG HashKey（32 位元組）。", bytes_meter=True, bytes_need=32),
+        key_input("ts-iv", "HashIV", "藍新 MPG HashIV（16 位元組）。", bytes_meter=True, bytes_need=16),
+        '<div class="tk-field"><label class="tk-lbl" for="ts-info">TradeInfo</label>'
+        '<textarea id="ts-info" class="tk-input tk-mono tk-ta" rows="6" data-sensitive-input %s aria-describedby="ts-info-hint" '
+        'placeholder="ff91c8aa01379e4d..."></textarea>'
+        '<p class="tk-hint" id="ts-info-hint">請貼上完整 TradeInfo 字串（大小寫依原文計算，不會自動改寫）。'
+        '若還沒有密文，可先用<a href="/tools/newebpay-tradeinfo/">TradeInfo 加解密工具</a>產生。</p></div>' % NOFILL,
+        verify,
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>計算 TradeSha</span></button>',
+        example_button("載入官方 MPG 範例"), reset_button(), jump_result_button(), "</div>",
+        example_note("藍新 MPG_1.1.1 公開範例：預期 TradeSha 為 "
+                     "EA0A6CC37F40C1EA5692E7CBB8AE097653DF3E91365E6A9CD7E91312413C7BB8。"),
+        messages()])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="ts-result-l">TradeSha（本機計算）</span>',
+        copy_button("ts-result"), '</div>',
+        '<output id="ts-result" class="tk-val tk-mono" aria-labelledby="ts-result-l"></output></div>',
+        '<div class="tk-outrow" data-verify-out hidden><div class="tk-lrow"><span class="tk-lbl" id="ts-sup-l">待驗證的值</span></div>',
+        '<output id="ts-supplied-out" class="tk-val tk-mono" aria-labelledby="ts-sup-l"></output></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="ts-comb-l">組合字串（金鑰已遮蔽）</span>',
+        copy_button("ts-combined", sensitive=True), '</div>',
+        '<output id="ts-combined" class="tk-val tk-mono" aria-labelledby="ts-comb-l"></output></div>',
+        '<div class="tk-notes" data-notes hidden></div>',
+        steps_block()])
+    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>TradeSha 一致，只代表 HashKey、TradeInfo、HashIV 的組合與雜湊相符。'
+              '它不代表付款成功，也沒有驗證訂單金額或商店端業務狀態；請另確認 Status／訂單內容與查詢結果。</p>')
+    widget = '<div class="tk" data-tool="tradesha">%s<div class="tk-grid">%s%s</div></div>' % (
+        nocrypto(),
+        input_panel("ts-in-h", "輸入", seg("ts-mode", "模式", [("calc", "計算"), ("verify", "驗證")]), body),
+        output_panel("ts-out-h", "結果", "輸入金鑰與 TradeInfo 後執行，TradeSha 會顯示在這裡。", result, footer))
+    return privacy_notice(["本工具僅對照藍新 MPG 幕前支付 MPG_1.1.1／程式 1.6 的 TradeSha 計算方式。"]) + widget
+
+
+def invoice_req_widget():
+    presets = ('<div class="tk-field"><label class="tk-lbl" for="inv-preset">發票情境預設</label>'
+               '<select id="inv-preset" class="tk-input" aria-describedby="inv-preset-hint">'
+               '<option value="plain">一般列印（Print=1）</option>'
+               '<option value="donation">捐贈碼</option>'
+               '<option value="company">公司統編</option>'
+               '<option value="carrier">手機條碼載具</option></select>'
+               '<p class="tk-hint" id="inv-preset-hint">選擇後會填入測試用欄位草稿；產生前請再檢查金額與商品列。</p></div>')
+    env = ('<fieldset class="tk-field"><legend class="tk-lbl">環境（只顯示 Endpoint，不會送出）</legend>'
+           '<div class="tk-seg" role="radiogroup" aria-label="環境">'
+           '<label class="tk-seg-o"><input type="radio" name="inv-env" value="stage" checked><span>測試 stage</span></label>'
+           '<label class="tk-seg-o"><input type="radio" name="inv-env" value="prod"><span>正式 prod</span></label></div>'
+           '<p class="tk-endpoint" data-endpoint aria-live="polite"></p></fieldset>')
+    items = ('<div class="tk-field"><div class="tk-lrow"><span class="tk-lbl">商品明細</span>'
+             '<button type="button" class="tk-btn tk-btn-sm" data-add-item>新增商品</button></div>'
+             '<div class="tk-kv-wrap"><table class="tk-kv tk-items"><caption class="sr-only">發票商品</caption>'
+             '<thead><tr><th scope="col">品名</th><th scope="col">數量</th><th scope="col">單位</th>'
+             '<th scope="col">單價</th><th scope="col">小計</th><th scope="col"><span class="sr-only">刪除</span></th></tr></thead>'
+             '<tbody data-items></tbody></table></div></div>')
+    body = "".join([
+        '<div class="tk-field"><label class="tk-lbl" for="inv-mid">MerchantID</label>'
+        '<input id="inv-mid" class="tk-input tk-mono" type="text" data-sensitive-input %s aria-describedby="inv-mid-hint">'
+        '<p class="tk-hint" id="inv-mid-hint">電子發票特店編號（與金流特店可能不同）。</p></div>' % NOFILL,
+        key_input("inv-key", "HashKey", "電子發票 HashKey，必須剛好 16 位元組。", bytes_meter=True, bytes_need=16),
+        key_input("inv-iv", "HashIV", "電子發票 HashIV，必須剛好 16 位元組。", bytes_meter=True, bytes_need=16),
+        env, presets,
+        '<div class="tk-field"><label class="tk-lbl" for="inv-relate">RelateNumber（自訂編號）</label>'
+        '<input id="inv-relate" class="tk-input tk-mono" type="text" data-sensitive-input %s></div>' % NOFILL,
+        '<div class="tk-grid-2">'
+        '<div class="tk-field"><label class="tk-lbl" for="inv-sales">SalesAmount</label>'
+        '<input id="inv-sales" class="tk-input tk-mono" type="text" inputmode="numeric" data-sensitive-input %s></div>'
+        '<div class="tk-field"><label class="tk-lbl" for="inv-tax">TaxType</label>'
+        '<select id="inv-tax" class="tk-input"><option value="1">1 應稅</option><option value="2">2 零稅率</option>'
+        '<option value="3">3 免稅</option><option value="9">9 混稅</option></select></div></div>' % NOFILL,
+        items,
+        '<div class="tk-field"><label class="tk-lbl" for="inv-json">Data JSON（可手動微調）</label>'
+        '<textarea id="inv-json" class="tk-input tk-mono tk-ta" rows="10" data-sensitive-input %s '
+        'aria-describedby="inv-json-hint"></textarea>'
+        '<p class="tk-hint" id="inv-json-hint">產生封包時以此文字為準。可用下方按鈕從表單同步草稿，或直接貼上完整 Data。</p>'
+        '<div class="tk-row"><button type="button" class="tk-btn" data-sync-json>由表單同步到 JSON</button>'
+        '<button type="button" class="tk-btn" data-json-format>格式化 JSON</button></div></div>' % NOFILL,
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>產生開立封包</span></button>',
+        example_button(), reset_button(), jump_result_button(), "</div>",
+        example_note("綠界 B2C 電子發票公開測試特店 2000132（HashKey／HashIV 為官方測試金鑰）。本工具只產生本機封包，不會呼叫綠界主機。"),
+        messages()])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<div class="tk-coverage" data-coverage hidden></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="inv-ep-l">Endpoint</span></div>'
+        '<output id="inv-endpoint" class="tk-val tk-mono" aria-labelledby="inv-ep-l"></output></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="inv-ct-l">Content-Type</span></div>'
+        '<output id="inv-ct" class="tk-val tk-mono" aria-labelledby="inv-ct-l"></output></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="inv-dj-l">Data JSON（加密前）</span>',
+        copy_button("inv-data-json", sensitive=True), '</div>',
+        '<pre id="inv-data-json" class="tk-pre" tabindex="0" aria-labelledby="inv-dj-l"></pre></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="inv-enc-l">URL Encode 後</span>',
+        copy_button("inv-encoded", sensitive=True), '</div>',
+        '<pre id="inv-encoded" class="tk-pre" tabindex="0" aria-labelledby="inv-enc-l"></pre></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="inv-aes-l">AES Data（Base64）</span>',
+        copy_button("inv-aes", sensitive=True), '</div>',
+        '<output id="inv-aes" class="tk-val tk-mono" aria-labelledby="inv-aes-l"></output></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="inv-req-l">完整 Request JSON</span>',
+        copy_button("inv-request", sensitive=True), '</div>',
+        '<pre id="inv-request" class="tk-pre" tabindex="0" aria-labelledby="inv-req-l"></pre></div>',
+        '<div class="tk-notes" data-notes hidden></div>',
+        steps_block()])
+    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>本工具只在瀏覽器產生 B2C「一般開立發票」（Issue）第一版封包，沒有送出按鈕，也不會呼叫綠界。'
+              '本機欄位檢查通過不代表綠界伺服器一定接受；正式上線前請以官方文件與測試環境實測為準。'
+              'AES 成功不代表完整性已驗證。</p>')
+    widget = '<div class="tk" data-tool="invreq">%s<div class="tk-grid">%s%s</div></div>' % (
+        nocrypto(),
+        input_panel("inv-in-h", "輸入", "", body),
+        output_panel("inv-out-h", "結果", "填入特店與發票資料後按「產生開立封包」，Endpoint 與 Request 會顯示在這裡。", result, footer))
+    return privacy_notice(["不會呼叫綠界 API；請自行用你的後端或 API 測試工具送出。"]) + widget
+
+
+def webhook_widget():
+    body = "".join([
+        '<div class="tk-field">%s</div>' % textarea(
+            "wh-body", "Webhook／通知原文",
+            "貼上金流或發票服務商 POST 到你伺服器的 body。不會向任何網址抓取內容，也不會建立公開接收端點。",
+            rows=10, placeholder="RtnCode=1&MerchantID=... 或 {\"Status\":\"SUCCESS\",...}"),
+        seg("wh-fmt", "格式", [("auto", "自動偵測"), ("form", "表單字串"), ("json", "JSON"), ("raw", "原始文字")]),
+        '<details class="tk-opt"><summary>選用：本機驗證金鑰（選填）</summary>'
+        '<p class="tk-hint">有金鑰時可嘗試驗證綠界 CheckMacValue，或解密／驗證藍新 TradeInfo／TradeSha；沒有金鑰則顯示「尚未驗證」。</p>'
+        '<div class="tk-field"><label class="tk-lbl" for="wh-key">HashKey（選填）</label>'
+        '<input id="wh-key" class="tk-input tk-mono" type="password" data-sensitive-input %s></div>'
+        '<div class="tk-field"><label class="tk-lbl" for="wh-iv">HashIV（選填）</label>'
+        '<input id="wh-iv" class="tk-input tk-mono" type="password" data-sensitive-input %s></div></details>' % (NOFILL, NOFILL),
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>解析 Payload</span></button>',
+        reset_button(), jump_result_button(), "</div>",
+        messages()])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="wh-fmt-l">偵測格式</span></div>'
+        '<output id="wh-format" class="tk-val" aria-labelledby="wh-fmt-l"></output></div>',
+        '<div class="tk-outrow" data-hl-wrap hidden><div class="tk-lrow"><span class="tk-lbl">重要欄位</span></div>'
+        '<ul class="tk-hl" data-highlights></ul></div>',
+        '<div class="tk-outrow" data-table-wrap hidden><div class="tk-lrow"><span class="tk-lbl">參數表</span>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-fmt-json>格式化 JSON</button></div>'
+        '<div class="tk-kv-wrap"><table class="tk-kv"><thead><tr><th scope="col">名稱</th><th scope="col">值</th>'
+        '<th scope="col">URL Decode</th></tr></thead><tbody data-wh-rows></tbody></table></div></div>',
+        '<div class="tk-outrow" data-raw-wrap hidden><div class="tk-lrow"><span class="tk-lbl" id="wh-raw-l">原始文字</span>',
+        copy_button("wh-raw", sensitive=True), '</div>',
+        '<pre id="wh-raw" class="tk-pre" tabindex="0" aria-labelledby="wh-raw-l"></pre></div>',
+        '<div class="tk-verify" data-wh-verify hidden></div>',
+        '<div class="tk-notes" data-notes hidden></div>'])
+    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>本工具只在瀏覽器解析與（選填）本機比對簽章，不會代你接收 Webhook，也不會自動向任何 URL 取值。'
+              '即使檢查碼或 TradeSha 一致，仍須在你的伺服器端完成完整驗證與業務邏輯；請勿把瀏覽器工具當成正式驗證流程。</p>')
+    widget = '<div class="tk" data-tool="webhook"><div class="tk-grid">%s%s</div></div>' % (
+        input_panel("wh-in-h", "輸入", "", body),
+        output_panel("wh-out-h", "結果", "貼上通知原文後按「解析」，欄位表與重點會顯示在這裡。", result, footer))
+    return privacy_notice([
+        "不會自動抓取網址內容，也不提供公開的 Webhook 接收端點。",
+        "輸出一律以文字節點顯示，不會把 Payload 當成 HTML 執行。",
+    ]) + widget

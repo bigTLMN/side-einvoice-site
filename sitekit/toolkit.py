@@ -19,9 +19,10 @@ def esc(s):
     return html.escape(s, quote=True)
 
 
-def key_input(fid, label, hint, bytes_meter=False):
-    """Key Input：預設空白、遮蔽，使用者可切換顯示。"""
-    meter = '<span class="tk-meter" data-keymeter="%s" aria-live="polite"></span>' % fid if bytes_meter else ""
+def key_input(fid, label, hint, bytes_meter=False, bytes_need=16):
+    """Key Input：預設空白、遮蔽，使用者可切換顯示。bytes_meter 時以 data-keyneed 標示預期位元組長度。"""
+    meter = ('<span class="tk-meter" data-keymeter="%s" data-keyneed="%d" aria-live="polite"></span>'
+             % (fid, int(bytes_need))) if bytes_meter else ""
     return ('<div class="tk-field tk-key"><div class="tk-lrow"><label class="tk-lbl" for="{id}">{label}</label>{meter}</div>'
             '<div class="tk-key-row"><input id="{id}" class="tk-input tk-mono" type="password" data-sensitive-input {nofill} aria-describedby="{id}-hint">'
             '<button type="button" class="tk-btn tk-reveal" data-reveal="{id}" aria-pressed="false" aria-controls="{id}" aria-label="顯示 {label}">顯示</button></div>'
@@ -48,6 +49,11 @@ def example_button(label="載入官方測試範例"):
     return '<button type="button" class="btn btn-ghost btn-sm" data-example>%s</button>' % esc(label)
 
 
+def jump_result_button(label="查看結果"):
+    """窄螢幕成功運算後顯示：聚焦結果面板標題，不在運算當下強制捲動。"""
+    return ('<button type="button" class="tk-btn tk-jump" data-jump-result hidden>%s</button>' % esc(label))
+
+
 def example_note(text):
     """Load Test Example 的標示：載入後顯示「公開測試資料」說明。"""
     return '<p class="tk-example" data-example-note hidden><span class="tk-tag">公開測試資料</span>%s</p>' % text
@@ -71,17 +77,21 @@ def input_panel(pid, title, head_extra, body):
 
 
 def output_panel(pid, title, empty_text, body, footer=""):
-    return ('<section class="tk-panel tk-out" aria-labelledby="%s"><div class="tk-panel-hd"><h2 class="tk-panel-t" id="%s">%s</h2></div>'
+    return ('<section class="tk-panel tk-out" aria-labelledby="%s" data-out-panel>'
+            '<div class="tk-panel-hd"><h2 class="tk-panel-t" id="%s" data-result-heading tabindex="-1">%s</h2></div>'
             '<p class="tk-empty" data-empty>%s</p><div class="tk-result" data-result hidden>%s</div>%s</section>') % (
         pid, pid, esc(title), empty_text, body, footer)
 
 
 def steps_block(title="逐步計算", sensitive=True):
-    """Step-by-step Calculation：含金鑰的步驟預設遮蔽，需二次確認才顯示或複製。"""
+    """Step-by-step Calculation：含金鑰的步驟預設遮蔽；整體以 details 收合，新結果預設收合。"""
     reveal = ('<button type="button" class="tk-btn" data-reveal-steps aria-expanded="false">顯示含金鑰的中間結果</button>' if sensitive else "")
     confirm = ('<div class="tk-confirm" data-confirm hidden role="group" aria-labelledby="tk-confirm-t"><p id="tk-confirm-t">下列中間結果含有 HashKey 與 HashIV。請確認螢幕周圍沒有其他人，也不要截圖或貼到公開的地方。</p>'
                '<div class="tk-row"><button type="button" class="btn btn-primary btn-sm" data-confirm-yes>我了解，顯示</button><button type="button" class="btn btn-ghost btn-sm" data-confirm-no>取消</button></div></div>') if sensitive else ""
-    return ('<div class="tk-steps-hd"><h3 class="tk-sub">%s</h3>%s</div>%s<ol class="tk-steps" data-steps></ol>') % (esc(title), reveal, confirm)
+    return ('<details class="tk-steps-wrap" data-steps-wrap>'
+            '<summary class="tk-steps-sum"><span class="tk-sub">%s</span><span class="tk-steps-hint">點擊展開中間步驟</span></summary>'
+            '<div class="tk-steps-hd">%s</div>%s<ol class="tk-steps" data-steps></ol></details>') % (
+        esc(title), reveal, confirm)
 
 
 def nocrypto():

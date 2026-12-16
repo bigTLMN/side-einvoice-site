@@ -84,23 +84,224 @@ def aes_docs():
 """.strip()
 
 
+def tradeinfo_docs():
+    return """
+<section id="about" aria-labelledby="about-h">
+<h2 id="about-h">這個工具做什麼</h2>
+<p>依藍新金流 <strong>MPG 幕前支付</strong>技術串接手冊（文件版本 MPG_1.1.1、程式版本 1.6）的 TradeInfo 規格，在瀏覽器本機做 AES-256-CBC 加密與解密。密文為小寫十六進位；可選同時計算 TradeSha。</p>
+</section>
+<section id="scope" aria-labelledby="scope-h">
+<h2 id="scope-h">實際支援範圍</h2>
+<ul>
+<li>演算法：AES-256、CBC；填充對齊官方 OPENSSL_ZERO_PADDING（本工具以 32-byte PKCS7 風格實作並剝除 Web Crypto 額外區塊）</li>
+<li>HashKey 32 位元組、HashIV 16 位元組；長度不符時拒絕計算</li>
+<li>參數組字串：PHP <code>http_build_query</code> 風格（保留輸入順序）</li>
+<li>模式：加密、解密；加密可同時計算 TradeSha</li>
+</ul>
+<p>不支援：呼叫藍新 API、產生可付款表單、或涵蓋非 MPG 幕前支付的其他藍新產品線。</p>
+</section>
+<section id="vectors" aria-labelledby="vectors-h">
+<h2 id="vectors-h">官方測試向量（MPG_1.1.1）</h2>
+<p>Key <code>12345678901234567890123456789012</code>／IV <code>1234567890123456</code>；參數含 MerchantID=3430112、Amt=40、ItemDesc=UnitTest 等。預期 TradeInfo 以 <code>ff91c8aa01379e4d...</code> 開頭，TradeSha 為 <code>EA0A6CC37F40C1EA5692E7CBB8AE097653DF3E91365E6A9CD7E91312413C7BB8</code>。可用「載入官方 MPG 範例」驗證。</p>
+</section>
+<section id="faq" aria-labelledby="faq-h">
+<h2 id="faq-h">常見錯誤</h2>
+<dl class="tk-faq">
+<dt>密文對不上官方範例</dt>
+<dd>確認參數順序、HashKey／HashIV 長度，以及是否誤用綠界的 AES-128／URL Encode 規則。</dd>
+<dt>解密成功就代表交易可信嗎？</dt>
+<dd>不是。AES 成功只表示密文可解密；完整性請另驗 TradeSha，業務結果請依通知狀態與查詢 API。</dd>
+<dt>和其他藍新 API 通用嗎？</dt>
+<dd>本工具只對照 MPG 幕前支付 MPG_1.1.1／程式 1.6；其他產品線請以官方文件為準。</dd>
+</dl>
+</section>
+""".strip()
+
+
+def tradesha_docs():
+    return """
+<section id="about" aria-labelledby="about-h">
+<h2 id="about-h">這個工具做什麼</h2>
+<p>依藍新金流 MPG 幕前支付規格，在瀏覽器本機計算或驗證 TradeSha：對 <code>HashKey={key}&amp;{TradeInfo}&amp;HashIV={iv}</code> 做 SHA-256 後轉大寫十六進位。</p>
+</section>
+<section id="scope" aria-labelledby="scope-h">
+<h2 id="scope-h">實際支援範圍</h2>
+<ul>
+<li>雜湊：SHA-256 → 大寫 Hex</li>
+<li>不做綠界式參數排序、整串 URL Encode 或轉小寫</li>
+<li>模式：計算、驗證（本機重算後比對）</li>
+</ul>
+<p>TradeInfo 請先由<a href="/tools/newebpay-tradeinfo/">TradeInfo 工具</a>產生或貼上通知原文；本工具不會呼叫藍新主機。</p>
+</section>
+<section id="steps" aria-labelledby="steps-h">
+<h2 id="steps-h">計算步驟</h2>
+<ol>
+<li>準備完整 TradeInfo 字串（大小寫依原文）</li>
+<li>組成 <code>HashKey=...&amp;TradeInfo...&amp;HashIV=...</code></li>
+<li>SHA-256，再轉大寫十六進位</li>
+</ol>
+<p>官方 MPG_1.1.1 範例預期值：<code>EA0A6CC37F40C1EA5692E7CBB8AE097653DF3E91365E6A9CD7E91312413C7BB8</code>。</p>
+</section>
+<section id="faq" aria-labelledby="faq-h">
+<h2 id="faq-h">常見錯誤</h2>
+<dl class="tk-faq">
+<dt>TradeSha 不一致</dt>
+<dd>常見原因是 TradeInfo 被截斷、大小寫被改寫，或 HashKey／HashIV 與加密時不同。</dd>
+<dt>一致就代表付款成功嗎？</dt>
+<dd>不代表。TradeSha 只驗證組合字串與金鑰；仍須確認 Status、金額與訂單狀態。</dd>
+</dl>
+</section>
+""".strip()
+
+
+def invreq_docs():
+    return """
+<section id="about" aria-labelledby="about-h">
+<h2 id="about-h">這個工具做什麼</h2>
+<p>依綠界 <strong>B2C 電子發票「一般開立發票」</strong>（Issue）規格，在瀏覽器本機組出外層 Request JSON：含 MerchantID、RqHeader.Timestamp，以及 AES 加密後的 Data。不會送出請求。</p>
+</section>
+<section id="scope" aria-labelledby="scope-h">
+<h2 id="scope-h">實際支援範圍</h2>
+<ul>
+<li>第一版只涵蓋 B2C Issue；不涵蓋作廢、折讓、查詢或其他發票 API</li>
+<li>AES-128-CBC Data 加密流程與本站「電子發票 AES」工具相同</li>
+<li>Timestamp 使用 Unix 秒（瀏覽器本機時間），不另加 GMT+8 偏移</li>
+<li>顯示測試／正式 Endpoint 與 Content-Type，但沒有送出按鈕</li>
+</ul>
+<p>本機欄位檢查會標示「已涵蓋」與「未涵蓋」的規則；通過本機檢查不代表綠界伺服器一定接受。</p>
+</section>
+<section id="steps" aria-labelledby="steps-h">
+<h2 id="steps-h">產生流程</h2>
+<ol>
+<li>準備 Data JSON（含 Items 等欄位）</li>
+<li>URL Encode → AES-128-CBC → Base64 得到 Data</li>
+<li>組出 <code>{"MerchantID","RqHeader":{"Timestamp"},"Data"}</code></li>
+</ol>
+<p>測試特店 2000132 的官方測試金鑰可一鍵載入；Endpoint 請對照官方文件 7896／7958。</p>
+</section>
+<section id="faq" aria-labelledby="faq-h">
+<h2 id="faq-h">常見錯誤</h2>
+<dl class="tk-faq">
+<dt>本機通過但綠界退回</dt>
+<dd>可能是字軌、統編即時驗證、平台商綁定等伺服器端規則；請看「未涵蓋」清單並以測試環境實測。</dd>
+<dt>為什麼沒有送出按鈕？</dt>
+<dd>金鑰與交易資料不應經由本站轉送。請複製 Request 到你的後端或 API 測試工具送出。</dd>
+</dl>
+</section>
+""".strip()
+
+
+def webhook_docs():
+    return """
+<section id="about" aria-labelledby="about-h">
+<h2 id="about-h">這個工具做什麼</h2>
+<p>把金流或發票服務商 POST 到你伺服器的通知原文，在瀏覽器本機解析成表格、標出常見重要欄位，並可選填金鑰做綠界 CheckMacValue 或藍新 TradeSha／TradeInfo 的本機驗證。不會代收 Webhook。</p>
+</section>
+<section id="scope" aria-labelledby="scope-h">
+<h2 id="scope-h">實際支援範圍</h2>
+<ul>
+<li>格式：自動偵測、表單字串、JSON、原始文字</li>
+<li>顯示參數表、URL Decode 對照、重要欄位標示</li>
+<li>選填金鑰時：綠界 CheckMacValue 比對；藍新 TradeSha 比對與 TradeInfo 解密</li>
+<li>沒有金鑰時顯示「尚未驗證」</li>
+</ul>
+<p>不支援：自動向 URL 抓取、公開接收端點、把 Payload 當 HTML 渲染，或以瀏覽器工具取代伺服器端正式驗證。</p>
+</section>
+<section id="steps" aria-labelledby="steps-h">
+<h2 id="steps-h">建議使用方式</h2>
+<ol>
+<li>從伺服器 log 或測試工具複製原始 body</li>
+<li>貼上後解析，核對金額、訂單編號與狀態欄位</li>
+<li>若有測試金鑰，再勾選驗證簽章／密文</li>
+<li>正式環境仍須在伺服器完成完整驗證與冪等處理</li>
+</ol>
+</section>
+<section id="faq" aria-labelledby="faq-h">
+<h2 id="faq-h">常見錯誤</h2>
+<dl class="tk-faq">
+<dt>為什麼顯示尚未驗證？</dt>
+<dd>未填 HashKey／HashIV，或 Payload 缺少對應簽章欄位。這不代表通知無效，只是本工具沒有執行比對。</dd>
+<dt>可以貼網址讓工具去抓嗎？</dt>
+<dd>不行。請自行貼上 body 原文，避免金鑰與交易資料經由本站轉送。</dd>
+</dl>
+</section>
+""".strip()
+
+
+DOCS_BY_WIDGET = {
+    "cmv": cmv_docs,
+    "aes": aes_docs,
+    "tradeinfo": tradeinfo_docs,
+    "tradesha": tradesha_docs,
+    "invreq": invreq_docs,
+    "webhook": webhook_docs,
+}
+
+
+def docs_for(widget):
+    fn = DOCS_BY_WIDGET.get(widget)
+    return fn() if fn else ""
+
+
 def index_body(tools, aurl_fn, articles_by_slug):
-    """工具首頁：標題、用途、已完成工具、分類、隱私、相關教學。"""
-    cards = []
-    for t in tools:
+    """工具首頁：分類、搜尋／篩選、已上線工具（無 Coming Soon）。"""
+    n = len(tools)
+    cats = [
+        ("ecpay", "綠界 ECPay", "payment-einvoice",
+         lambda t: t.get("provider") == "ecpay"),
+        ("newebpay", "藍新 NewebPay", "payment",
+         lambda t: t.get("provider") == "newebpay"),
+        ("debug", "通用 · API 除錯", "debug",
+         lambda t: t.get("category") == "debug" or t.get("widget") == "webhook"),
+    ]
+
+    def card_html(t):
         chips = "".join('<span class="chip">%s</span>' % esc(c) for c in t.get("chips", []))
         arts = []
         for slug in t.get("articles", []):
             a = articles_by_slug.get(slug)
             if a:
                 arts.append('<a class="tk-tut" href="%s">相關教學</a>' % aurl_fn(a))
-        cards.append(
-            '<li><article class="tk-card"><p class="tk-cat">%s</p><h3><a href="/tools/%s/">%s</a></h3>'
+        purpose = t.get("category") or ""
+        provider = t.get("provider") or ""
+        text = " ".join([
+            t["title"], t.get("short", ""), t.get("description", ""),
+            t.get("category_label", ""), " ".join(t.get("chips", [])),
+            provider, purpose,
+        ]).lower()
+        purpose_v = t.get("purpose") or purpose
+        return (
+            '<li class="tk-hub-item" data-tool-card data-provider="%s" data-purpose="%s" data-text="%s">'
+            '<article class="tk-card"><p class="tk-cat">%s</p><h3><a href="/tools/%s/">%s</a></h3>'
             '<p>%s</p><div class="tk-chips">%s</div>'
             '<div class="tk-card-ft"><a class="btn btn-primary btn-sm" href="/tools/%s/">開啟工具</a>%s</div></article></li>'
-            % (esc(t.get("category_label", "")), esc(t["slug"]), esc(t["title"]), esc(t["description"]),
-               chips, esc(t["slug"]), "".join(arts))
+            % (esc(provider), esc(purpose_v), esc(text), esc(t.get("category_label", "")),
+               esc(t["slug"]), esc(t["title"]), esc(t["description"]), chips,
+               esc(t["slug"]), "".join(arts))
         )
+
+    sections = []
+    used = set()
+    for cid, title, _purpose, pred in cats:
+        items = [t for t in tools if pred(t)]
+        if not items:
+            continue
+        for t in items:
+            used.add(t["slug"])
+        sections.append(
+            '<section class="tk-hub-cat" data-hub-cat="%s" aria-labelledby="hub-%s-h">'
+            '<h2 class="tk-sec-h" id="hub-%s-h">%s</h2>'
+            '<ul class="tk-index-grid">%s</ul></section>'
+            % (esc(cid), esc(cid), esc(cid), esc(title), "".join(card_html(t) for t in items))
+        )
+    rest = [t for t in tools if t["slug"] not in used]
+    if rest:
+        sections.append(
+            '<section class="tk-hub-cat" data-hub-cat="other" aria-labelledby="hub-other-h">'
+            '<h2 class="tk-sec-h" id="hub-other-h">其他</h2>'
+            '<ul class="tk-index-grid">%s</ul></section>' % "".join(card_html(t) for t in rest)
+        )
+
     privacy = (
         '<aside class="tk-privacy" aria-labelledby="tools-privacy-h">'
         '<p class="tk-privacy-h" id="tools-privacy-h">本機運算與資料隱私</p>'
@@ -126,22 +327,41 @@ def index_body(tools, aurl_fn, articles_by_slug):
     if rel:
         related = ('<section aria-labelledby="tools-rel-h"><h2 class="tk-sec-h" id="tools-rel-h">相關技術教學</h2>'
                    '<ul class="tk-rel-list">%s</ul></section>' % "".join(rel))
+
+    filters = (
+        '<div class="tk-hub-filters" role="search">'
+        '<label class="sr-only" for="tk-tool-q">搜尋工具</label>'
+        '<input id="tk-tool-q" class="tk-input" type="search" placeholder="搜尋工具名稱或關鍵字" '
+        'data-tool-search autocomplete="off" spellcheck="false">'
+        '<label class="tk-filter-l" for="tk-filter-provider">服務商'
+        '<select id="tk-filter-provider" class="tk-input" data-filter-provider>'
+        '<option value="">全部服務商</option>'
+        '<option value="ecpay">綠界 ECPay</option>'
+        '<option value="newebpay">藍新 NewebPay</option>'
+        '<option value="__none__">通用／未指定</option></select></label>'
+        '<label class="tk-filter-l" for="tk-filter-purpose">用途'
+        '<select id="tk-filter-purpose" class="tk-input" data-filter-purpose>'
+        '<option value="">全部用途</option>'
+        '<option value="checksum">檢查碼／簽章</option>'
+        '<option value="crypto">加解密</option>'
+        '<option value="packet">API 封包</option>'
+        '<option value="debug">Webhook／除錯</option></select></label>'
+        '<p class="tk-hub-count" data-hub-count aria-live="polite">共 %d 個工具</p></div>' % n
+    )
+
     return (
-        '<div class="wrap tk-page">'
+        '<div class="wrap tk-page" data-tools-hub>'
         '<nav class="crumbs" aria-label="麵包屑"><ol><li><a href="/">首頁</a></li>'
         '<li><a href="/tools/" aria-current="page">開發者工具</a></li></ol></nav>'
         '<header class="tk-hd"><h1>開發者工具箱</h1>'
-        '<p class="tk-lead">台灣金流與電子發票串接常用的檢查碼、加解密輔助工具。'
-        '全部在瀏覽器本機運算，方便對照官方規格與除錯。</p>'
-        '<div class="tk-chips"><span class="chip">綠界 ECPay</span><span class="chip">本機運算</span>'
-        '<span class="chip">不上傳資料</span></div></header>%s'
-        '<h2 class="tk-sec-h">已完成的工具</h2>'
-        '<ul class="tk-index-grid">%s</ul>'
-        '<h2 class="tk-sec-h">服務商與分類</h2>'
-        '<p>目前已上線的工具皆屬綠界（ECPay）：金流 CheckMacValue、B2C 電子發票 AES Data。'
-        '其他服務商工具會在後續階段完成後再加入，此處不預告尚未驗收的項目。</p>'
+        '<p class="tk-lead">台灣金流與電子發票串接常用的檢查碼、加解密與封包除錯工具。'
+        '涵蓋綠界與藍新，全部在瀏覽器本機運算，方便對照官方規格。</p>'
+        '<div class="tk-chips"><span class="chip">綠界 ECPay</span><span class="chip">藍新 NewebPay</span>'
+        '<span class="chip">本機運算</span><span class="chip">不上傳資料</span></div></header>%s%s'
+        '%s'
+        '<p class="tk-hub-empty" data-hub-empty hidden>沒有符合篩選條件的工具。</p>'
         '%s</div>'
-    ) % (privacy, "".join(cards), related)
+    ) % (privacy, filters, "".join(sections), related)
 
 
 def tool_aside(tool, arts, aurl_fn, docs_links):

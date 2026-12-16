@@ -213,6 +213,162 @@ const AES_LOWER = "ZD/z07UvdmL3aYz0tsVo+bFXF5VldNcns6ezyfea777KOmLiizrUNDYe+v1bh
     assert.notStrictEqual(C.ecpayUrlEncode("~"), encodeURIComponent("~")); // encodeURIComponent 保留 ~，綠界要 %7e
   });
 
+  // ---------- Phase 5B：藍新 TradeInfo / TradeSha（官方 MPG_1.1.1 範例）----------
+  const NP_KEY = "12345678901234567890123456789012";
+  const NP_IV = "1234567890123456";
+  const NP_PARAMS = [
+    ["MerchantID", "3430112"], ["RespondType", "JSON"], ["TimeStamp", "1485232229"],
+    ["Version", "1.4"], ["MerchantOrderNo", "S_1485232229"], ["Amt", "40"], ["ItemDesc", "UnitTest"],
+  ];
+  const NP_TRADEINFO = "ff91c8aa01379e4de621a44e5f11f72e4d25bdb1a18242db6cef9ef07d80b0165e476fd1d9acaa53170272c82d122961e1a0700a7427cfa1cf90db7f6d6593bbc93102a4d4b9b66d9974c13c31a7ab4bba1d4e0790f0cbbbd7ad64c6d3c8012a601ceaa808bff70f94a8efa5a4f984b9d41304ffd879612177c622f75f4214fa";
+  const NP_TRADESHA = "EA0A6CC37F40C1EA5692E7CBB8AE097653DF3E91365E6A9CD7E91312413C7BB8";
+
+  await t("TradeInfo official encrypt vector (MPG_1.1.1)", async () => {
+    const params = NP_PARAMS.map(([k, v]) => ({ key: k, value: v }));
+    const r = await C.tradeInfoEncrypt(params, NP_KEY, NP_IV);
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.tradeInfo, NP_TRADEINFO);
+    assert.strictEqual(r.query, "MerchantID=3430112&RespondType=JSON&TimeStamp=1485232229&Version=1.4&MerchantOrderNo=S_1485232229&Amt=40&ItemDesc=UnitTest");
+  });
+
+  await t("TradeInfo official decrypt vector", async () => {
+    const r = await C.tradeInfoDecrypt(NP_TRADEINFO, NP_KEY, NP_IV);
+    assert.strictEqual(r.ok, true);
+    assert.ok(r.form);
+    assert.strictEqual(r.form.find((p) => p.key === "Amt").value, "40");
+    assert.strictEqual(r.text.includes("ItemDesc=UnitTest"), true);
+  });
+
+  await t("TradeInfo round-trip with Chinese and specials", async () => {
+    const params = [
+      { key: "MerchantID", value: "3430112" },
+      { key: "ItemDesc", value: "促銷方案 A+B 測試" },
+      { key: "Amt", value: "100" },
+    ];
+    const enc = await C.tradeInfoEncrypt(params, NP_KEY, NP_IV);
+    assert.ok(enc.ok);
+    const dec = await C.tradeInfoDecrypt(enc.tradeInfo, NP_KEY, NP_IV);
+    assert.ok(dec.ok);
+    assert.strictEqual(dec.form.find((p) => p.key === "ItemDesc").value, "促銷方案 A+B 測試");
+  });
+
+  await t("TradeInfo rejects wrong key length", async () => {
+    const r = await C.tradeInfoEncrypt([{ key: "A", value: "1" }], "short", NP_IV);
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.errors.some((e) => /32 個位元組/.test(e)));
+  });
+
+  await t("TradeInfo rejects corrupt hex / bad padding", async () => {
+    const badHex = await C.tradeInfoDecrypt("zz", NP_KEY, NP_IV);
+    assert.strictEqual(badHex.ok, false);
+    const odd = await C.tradeInfoDecrypt("abc", NP_KEY, NP_IV);
+    assert.strictEqual(odd.ok, false);
+    const garbled = await C.tradeInfoDecrypt("00".repeat(32), NP_KEY, NP_IV);
+    assert.strictEqual(garbled.ok, false);
+  });
+
+  await t("TradeInfo does not reorder params", async () => {
+    const params = [
+      { key: "Zed", value: "1" },
+      { key: "Alpha", value: "2" },
+    ];
+    const r = await C.tradeInfoEncrypt(params, NP_KEY, NP_IV);
+    assert.ok(r.query.startsWith("Zed=1&Alpha=2"));
+  });
+
+  await t("TradeSha official vector", async () => {
+    const r = await C.tradeSha(NP_TRADEINFO, NP_KEY, NP_IV);
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.tradeSha, NP_TRADESHA);
+  });
+
+  await t("TradeSha verify match / mismatch / case of TradeInfo preserved", async () => {
+    const upperInfo = NP_TRADEINFO.toUpperCase();
+    const a = await C.tradeSha(NP_TRADEINFO, NP_KEY, NP_IV);
+    const b = await C.tradeSha(upperInfo, NP_KEY, NP_IV);
+    assert.notStrictEqual(a.tradeSha, b.tradeSha); // 大小寫不同 → 簽章不同；不得自動改寫
+    assert.strictEqual(C.compareTradeSha(a.tradeSha, NP_TRADESHA).status, "match");
+    assert.strictEqual(C.compareTradeSha(a.tradeSha, "00".repeat(32)).status, "mismatch");
+    assert.strictEqual(C.compareTradeSha(a.tradeSha, a.tradeSha.toLowerCase()).status, "match");
+  });
+
+  await t("TradeSha wrong key differs", async () => {
+    const a = await C.tradeSha(NP_TRADEINFO, NP_KEY, NP_IV);
+    const b = await C.tradeSha(NP_TRADEINFO, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", NP_IV);
+    assert.ok(a.ok && b.ok);
+    assert.notStrictEqual(a.tradeSha, b.tradeSha);
+  });
+
+  // ---------- 電子發票封包 ----------
+  await t("Invoice Issue packet: Data decrypts to original JSON; no network", async () => {
+    const data = {
+      MerchantID: "2000132",
+      RelateNumber: "TEST20261216001",
+      CustomerName: "測試",
+      CustomerAddr: "台北市測試路1號",
+      CustomerEmail: "test@example.com",
+      CustomerPhone: "",
+      CustomerIdentifier: "",
+      ClearanceMark: "",
+      Print: "1",
+      Donation: "0",
+      LoveCode: "",
+      CarrierType: "",
+      CarrierNum: "",
+      TaxType: "1",
+      SalesAmount: 100,
+      InvType: "07",
+      vat: "1",
+      Items: [
+        { ItemSeq: 1, ItemName: "商品A", ItemCount: 1, ItemWord: "件", ItemPrice: 100, ItemAmount: 100 },
+      ],
+    };
+    const dataJson = JSON.stringify(data);
+    const r = await C.buildInvoiceIssueRequest({
+      merchantId: "2000132", hashKey: AES_KEY, hashIV: AES_IV,
+      dataJson, env: "stage", timestamp: 1525168923, urlEncodeUpper: true,
+    });
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.endpoint, "https://einvoice-stage.ecpay.com.tw/B2CInvoice/Issue");
+    assert.strictEqual(r.contentType, "application/json");
+    assert.strictEqual(r.timestamp, 1525168923);
+    assert.strictEqual(r.request.RqHeader.Timestamp, 1525168923);
+    const dec = await C.aesDecrypt(r.dataCipher, AES_KEY, AES_IV);
+    assert.strictEqual(dec.ok, true);
+    assert.strictEqual(dec.text, dataJson);
+  });
+
+  await t("Invoice validation: donation + company ID conflict; amount mismatch warning", async () => {
+    const bad = C.validateInvoiceData({
+      MerchantID: "2000132", RelateNumber: "X", Print: "1", Donation: "1",
+      CustomerIdentifier: "12345678", TaxType: "1", SalesAmount: 50, InvType: "07",
+      Items: [{ ItemName: "a", ItemCount: 1, ItemWord: "件", ItemPrice: 100, ItemAmount: 100 }],
+    });
+    assert.ok(bad.errors.some((e) => /Donation/.test(e) || /統編/.test(e)));
+    assert.ok(bad.warnings.some((e) => /SalesAmount/.test(e) || /加總/.test(e)));
+    assert.ok(bad.uncovered.length >= 1);
+  });
+
+  // ---------- Webhook ----------
+  await t("Webhook parse JSON / form / duplicate / XSS payload as text", async () => {
+    const j = C.parseWebhookPayload('{"RtnCode":"1","CheckMacValue":"ABC"}', "auto");
+    assert.ok(j.ok);
+    assert.strictEqual(j.providerGuess, "ecpay");
+    const f = C.parseWebhookPayload("Status=SUCCESS&TradeSha=EE&TradeInfo=aa", "auto");
+    assert.ok(f.ok);
+    assert.strictEqual(f.providerGuess, "newebpay");
+    const dup = C.parseWebhookPayload("A=1&A=2", "form");
+    assert.ok(dup.warnings.some((w) => /重複/.test(w)));
+    const xss = C.parseWebhookPayload('<script>alert(1)</script>RtnCode=1&x=1', "form");
+    // 表單解析可能失敗或當參數；重點是回傳文字而非 HTML 執行（執行層在 UI）
+    assert.ok(xss.raw.indexOf("<script>") >= 0);
+  });
+
+  await t("Webhook without keys must not claim verified (compare helpers empty)", async () => {
+    assert.strictEqual(C.compareCheckMac("AA", "").status, "empty");
+    assert.strictEqual(C.compareTradeSha("AA", "").status, "empty");
+  });
+
   console.log(failed ? "\n" + failed + " FAILED" : "\nALL PASS");
   process.exit(failed ? 1 : 0);
 })();

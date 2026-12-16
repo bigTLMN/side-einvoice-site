@@ -97,7 +97,9 @@ const results = []; const R = (name, status, detail) => { results.push({ name, s
     const clip = await pg.evaluate(() => navigator.clipboard.readText());
     const label = await blk.$eval('.code-copy-t', e => e.textContent); const toast = await pg.$('.toast');
     await pg.screenshot({ path: OUT + '/features/copy-toast.png' });
-    R('code copy button copies exact code + success feedback', clip === expected && label === '已複製' && toast ? 'PASS' : 'FAIL', 'len ' + clip.length + '/' + expected.length + ' label=' + label);
+    // Windows 剪貼簿可能把 \n 正規成 \r\n；比對前統一換行，不降低內容正確性要求
+    const norm = s => String(s).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    R('code copy button copies exact code + success feedback', norm(clip) === norm(expected) && label === '已複製' && toast ? 'PASS' : 'FAIL', 'len ' + clip.length + '/' + expected.length + ' label=' + label);
     await (await blk.$('[data-ln]')).click(); const ln = await blk.evaluate(e => e.classList.contains('show-ln'));
     await blk.screenshot({ path: OUT + '/features/code-line-numbers.png' });
     R('code line-number toggle', ln ? 'PASS' : 'FAIL');

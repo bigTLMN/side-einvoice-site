@@ -168,6 +168,53 @@ legend.tk-lbl{margin:0 0 6px}
 .tk-faq dt{font-weight:700;font-size:14.5px}
 .tk-faq dd{margin:2px 0 0;color:var(--text-2);font-size:14.5px;line-height:1.7}
 
+/* 可收合步驟 */
+.tk-steps-wrap{margin:16px 0 0;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);padding:0}
+.tk-steps-sum{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;cursor:pointer;list-style:none;padding:10px 12px;font-weight:700}
+.tk-steps-sum::-webkit-details-marker{display:none}
+.tk-steps-hint{font-size:12.5px;font-weight:600;color:var(--muted)}
+.tk-steps-wrap[open] .tk-steps-hint{display:none}
+.tk-steps-wrap .tk-steps-hd{padding:0 12px 8px;margin:0}
+.tk-steps-wrap .tk-steps{padding:0 12px 12px}
+.tk-steps-wrap .tk-confirm{margin:0 12px 10px}
+
+/* 查看結果（窄螢幕） */
+.tk-jump{border-color:var(--brand);color:var(--brand)}
+@media (min-width:900px){.tk-jump{display:none!important}}
+
+/* 發票／Webhook 輔助 */
+.tk-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:640px){.tk-grid-2{grid-template-columns:1fr}}
+.tk-endpoint{margin:8px 0 0;font-family:var(--mono);font-size:12.5px;color:var(--text-2);overflow-wrap:anywhere}
+.tk-items{min-width:560px}
+.tk-check{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;cursor:pointer}
+.tk-check input{width:16px;height:16px}
+.tk-opt{margin:0 0 14px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2)}
+.tk-opt>summary{cursor:pointer;font-weight:700;font-size:14px}
+.tk-coverage{margin:0 0 12px}
+.tk-cov{margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);font-size:13.5px}
+.tk-cov ul{margin:6px 0 0;padding-left:1.2em;color:var(--text-2)}
+.tk-cov ul+ul{margin-top:8px}
+.tk-hl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tk-hl-item{display:grid;gap:2px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--brand) 28%,var(--border));border-radius:var(--r-sm);background:var(--accent-soft)}
+.tk-hl-k{font-family:var(--mono);font-size:12.5px;font-weight:700;color:var(--brand)}
+.tk-hl-l{font-size:12.5px;color:var(--text-2)}
+.tk-hl-v{font-size:13px;overflow-wrap:anywhere}
+.tk-kv tr.is-hl td{background:color-mix(in srgb,var(--accent-soft) 70%,transparent)}
+.tk-verify{margin:0 0 12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);font-size:13.5px}
+.tk-verify-pending{margin:0;color:var(--c-warn);font-weight:600}
+select.tk-input{height:42px;cursor:pointer}
+
+/* 工具首頁：搜尋／篩選／分類 */
+.tk-hub-filters{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,.8fr) auto;gap:10px;align-items:end;margin:0 0 20px;padding:14px 16px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+@media (max-width:900px){.tk-hub-filters{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.tk-hub-filters{grid-template-columns:1fr}}
+.tk-filter-l{display:grid;gap:4px;font-size:12.5px;font-weight:700;color:var(--text-2)}
+.tk-hub-count{margin:0;font-size:13.5px;color:var(--muted);align-self:center;white-space:nowrap}
+.tk-hub-cat{margin:0 0 8px}
+.tk-hub-empty{margin:8px 0 24px;padding:12px 14px;border:1px dashed var(--border-strong);border-radius:var(--r-md);color:var(--muted);font-size:14.5px}
+.tk-hub-item[hidden]{display:none!important}
+
 @media (max-width:640px){
   .tk-page{padding-top:18px}
   .tk-panel{padding:14px 14px 16px}

@@ -6,7 +6,7 @@ const OUT = process.env.OUT || '/workspace/einvoice-redesign/shots/p3/p3qa.json'
 const WIDTHS = [1920, 1440, 1280, 1024, 768, 390, 320];
 const results = []; const R = (name, ok, detail) => { results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: detail || '' }); console.log(ok ? 'PASS' : 'FAIL', name, detail || ''); };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || process.env.EDGE || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const M = {};
   for (const theme of ['light', 'dark']) for (const w of WIDTHS) {
     const ctx = await b.newContext({ viewport: { width: w, height: w < 700 ? 844 : 900 }, colorScheme: theme, deviceScaleFactor: 1 });

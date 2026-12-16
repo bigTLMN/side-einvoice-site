@@ -8,9 +8,10 @@
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function clear(node) { while (node && node.firstChild) node.removeChild(node.firstChild); }
+  function narrow() { return window.innerWidth < 900; }
 
   /* ---------- Validation Message ---------- */
-  var FIELD_RULES = [[/^(請輸入 )?HashKey/, "key"], [/^(請輸入 )?HashIV/, "iv"], [/^(JSON|參數|表格|第 \d+ 段|表單|沒有可計算|沒有輸入 JSON|明文)/, "params"], [/^(密文|Base64|沒有輸入 Data)/, "data"]];
+  var FIELD_RULES = [[/^(請輸入 )?HashKey/, "key"], [/^(請輸入 )?HashIV/, "iv"], [/^(JSON|參數|表格|第 \d+ 段|表單|沒有可計算|沒有輸入 JSON|明文|TradeInfo|Payload)/, "params"], [/^(密文|Base64|沒有輸入 Data)/, "data"]];
   function setMsgs(tool, errors, warnings) {
     var eBox = $("[data-errors]", tool.root), wBox = $("[data-warnings]", tool.root);
     clear(eBox); clear(wBox);
@@ -59,8 +60,13 @@
     writeClipboard(text).then(function () { flash(btn, "已複製"); if (sensitive) clipWarn(tool, true); },
       function () { flash(btn, "複製失敗"); });
   }
+  function bindCopy(tool, sel, getText, sensitive) {
+    var b = $(sel, tool.root);
+    if (!b) return;
+    b.addEventListener("click", function (e) { doCopy(tool, e.currentTarget, typeof getText === "function" ? getText() : getText, !!sensitive); });
+  }
 
-  /* ---------- Key Input：顯示／遮蔽、位元組計數 ---------- */
+  /* ---------- Key Input：顯示／遮蔽、位元組計數（data-keyneed，預設 16） ---------- */
   function setupKeys(tool) {
     $$("[data-reveal]", tool.root).forEach(function (b) {
       var inp = document.getElementById(b.getAttribute("data-reveal"));
@@ -72,10 +78,12 @@
     });
     $$("[data-keymeter]", tool.root).forEach(function (m) {
       var inp = document.getElementById(m.getAttribute("data-keymeter"));
+      var need = parseInt(m.getAttribute("data-keyneed") || "16", 10) || 16;
       var upd = function () {
         if (!inp.value) { m.textContent = ""; m.className = "tk-meter"; return; }
-        var k = C.keyInfo(inp.value);
-        m.textContent = k.bytes + " / 16 位元組"; m.className = "tk-meter " + (k.bytes === 16 ? "is-ok" : "is-bad");
+        var k = C.keyInfoBytes ? C.keyInfoBytes(inp.value, need) : C.keyInfo(inp.value);
+        m.textContent = k.bytes + " / " + need + " 位元組";
+        m.className = "tk-meter " + (k.bytes === need ? "is-ok" : "is-bad");
       };
       inp.addEventListener("input", upd); m._upd = upd;
     });
@@ -86,10 +94,13 @@
       inp.type = "password"; b.setAttribute("aria-pressed", "false"); b.textContent = "顯示";
     });
   }
+  function refreshMeters(tool) {
+    $$("[data-keymeter]", tool.root).forEach(function (m) { if (m._upd) m._upd(); });
+  }
 
   /* ---------- Step-by-step Calculation ---------- */
   function renderSteps(tool) {
-    var ol = $("[data-steps]", tool.root); clear(ol);
+    var ol = $("[data-steps]", tool.root); if (!ol) return; clear(ol);
     (tool.steps || []).forEach(function (s, i) {
       var li = el("li", "tk-step" + (s.masked ? " is-masked" : ""));
       var hd = el("div", "tk-step-hd");
@@ -121,19 +132,40 @@
       rb.setAttribute("aria-expanded", tool.revealed ? "true" : "false");
     }
   }
+  function collapseSteps(tool) {
+    var wrap = $("[data-steps-wrap]", tool.root);
+    if (wrap) wrap.open = false;
+  }
   function setupReveal(tool) {
     var rb = $("[data-reveal-steps]", tool.root), box = $("[data-confirm]", tool.root);
     if (!rb) return;
     rb.addEventListener("click", function () {
       if (tool.revealed) { tool.revealed = false; renderSteps(tool); return; }
-      box.hidden = false; $("[data-confirm-yes]", box).focus();
+      if (box) { box.hidden = false; $("[data-confirm-yes]", box).focus(); }
+      else { tool.revealed = true; renderSteps(tool); }
     });
+    if (!box) return;
     $("[data-confirm-yes]", box).addEventListener("click", function () { box.hidden = true; tool.revealed = true; renderSteps(tool); rb.focus(); });
     $("[data-confirm-no]", box).addEventListener("click", function () { box.hidden = true; rb.focus(); });
   }
 
   function showResult(tool, on) {
     $("[data-empty]", tool.root).hidden = on; $("[data-result]", tool.root).hidden = !on;
+    var jump = $("[data-jump-result]", tool.root);
+    if (jump) {
+      jump.hidden = !(on && narrow());
+    }
+    if (on) collapseSteps(tool);
+  }
+  function setupJump(tool) {
+    var jump = $("[data-jump-result]", tool.root);
+    if (!jump) return;
+    jump.addEventListener("click", function () {
+      var h = $("[data-result-heading]", tool.root) || $("[data-out-panel] .tk-panel-t", tool.root);
+      if (!h) return;
+      try { h.focus({ preventScroll: true }); } catch (e) { try { h.focus(); } catch (e2) {} }
+      try { h.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e3) {}
+    });
   }
   function verdict(tool, kind, text) {
     var v = $("[data-verdict]", tool.root);
@@ -141,47 +173,65 @@
     v.hidden = false; v.className = "tk-verdict is-" + kind; v.textContent = text;
   }
   function notes(tool, list) {
-    var n = $("[data-notes]", tool.root); clear(n);
+    var n = $("[data-notes]", tool.root); if (!n) return; clear(n);
     if (!list || !list.length) { n.hidden = true; return; }
     list.forEach(function (t) { n.appendChild(el("p", null, t)); });
     n.hidden = false;
   }
 
-  /* ---------- 共用：模式、清除、範例 ---------- */
+  /* ---------- 共用：模式、清除、範例、分頁 ---------- */
   function modeOf(tool) { var r = $("input[type=radio][name$='-mode']:checked", tool.root); return r ? r.value : ""; }
   function resetOutput(tool) {
     tool.steps = null; tool.revealed = false; tool.last = null;
     setMsgs(tool, [], []); verdict(tool, null); notes(tool, []);
     var c = $("[data-confirm]", tool.root); if (c) c.hidden = true;
     $$("output", tool.root).forEach(function (o) { o.textContent = ""; });
+    $$("pre.tk-pre[id]", tool.root).forEach(function (o) { if (o.id) o.textContent = ""; });
     var hints = $("[data-hints]", tool.root); if (hints) hints.hidden = true;
     var vo = $("[data-verify-out]", tool.root); if (vo) vo.hidden = true;
+    var jump = $("[data-jump-result]", tool.root); if (jump) jump.hidden = true;
+    var cov = $("[data-coverage]", tool.root); if (cov) { clear(cov); cov.hidden = true; }
     renderSteps(tool); showResult(tool, false);
   }
   function resetAll(tool) {
     $$("input[type=text], input[type=password], textarea", tool.root).forEach(function (i) { i.value = ""; i.removeAttribute("aria-invalid"); });
     maskKeys(tool);
-    $$("[data-keymeter]", tool.root).forEach(function (m) { if (m._upd) m._upd(); });
+    refreshMeters(tool);
     if (tool.resetExtra) tool.resetExtra();
     var note = $("[data-example-note]", tool.root); if (note) note.hidden = true;
     resetOutput(tool);
   }
-
-  /* ---------- CheckMacValue 工具 ---------- */
-  var CMV_EX = {
-    key: "pwFHCqoQZGmho4w6", iv: "EkRm7iFT261dpevs",
-    params: [["TradeDesc", "促銷方案"], ["PaymentType", "aio"], ["MerchantTradeDate", "2023/03/12 15:30:23"], ["MerchantTradeNo", "ecpay20230312153023"],
-      ["MerchantID", "3002607"], ["ReturnURL", "https://www.ecpay.com.tw/receive.php"], ["ItemName", "Apple iphone 15"], ["TotalAmount", "30000"],
-      ["ChoosePayment", "ALL"], ["EncryptType", "1"]],
-    mac: "6C51C9E6888DE861FD62FB1DD17029FC742634498FD813DC43D4243B5685B840"
-  };
-  function initCmv(root) {
-    var tool = { root: root, steps: null, revealed: false };
-    var rows = $("[data-rows]", root), fmt = "json";
-    tool.field = function (k) { return { key: $("#cmv-key"), iv: $("#cmv-iv"), params: fmt === "json" ? $("#cmv-json") : fmt === "form" ? $("#cmv-form") : $(".tk-kv", root) }[k] || null; };
-    tool.fields = function () { return [$("#cmv-key"), $("#cmv-iv"), $("#cmv-json"), $("#cmv-form"), $(".tk-kv", root), $("#cmv-supplied")]; };
+  function setupFmtTabs(root, onChange) {
+    var tabs = $$("[role=tab]", root), fmt = "json";
+    function selectTab(t, focus) {
+      fmt = t.getAttribute("data-fmt");
+      tabs.forEach(function (x) {
+        var on = x === t; x.setAttribute("aria-selected", on ? "true" : "false"); x.tabIndex = on ? 0 : -1;
+        var p = document.getElementById(x.getAttribute("aria-controls")); if (p) p.hidden = !on;
+      });
+      if (focus) t.focus();
+      if (onChange) onChange(fmt);
+    }
+    tabs.forEach(function (t, i) {
+      t.addEventListener("click", function () { selectTab(t); });
+      t.addEventListener("keydown", function (e) {
+        var j = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null;
+        if (j === null) return; e.preventDefault(); selectTab(tabs[(j + tabs.length) % tabs.length], true);
+      });
+    });
+    return function () { return fmt; };
+  }
+  function setupKvRows(root) {
+    var rows = $("[data-rows]", root);
+    function relabel() {
+      $$("tr", rows).forEach(function (tr, i) {
+        $("[data-k]", tr).setAttribute("aria-label", "第 " + (i + 1) + " 列參數名稱");
+        $("[data-v]", tr).setAttribute("aria-label", "第 " + (i + 1) + " 列值");
+        $(".tk-del", tr).setAttribute("aria-label", "刪除第 " + (i + 1) + " 列");
+      });
+    }
     function addRow(k, v) {
-      var tr = el("tr"), n = rows.children.length + 1;
+      var tr = el("tr");
       var td1 = el("td"), td2 = el("td"), td3 = el("td");
       var a = el("input", "tk-input tk-mono"), b = el("input", "tk-input tk-mono");
       [a, b].forEach(function (x) {
@@ -197,33 +247,26 @@
       tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); rows.appendChild(tr); relabel();
       return a;
     }
-    function relabel() {
-      $$("tr", rows).forEach(function (tr, i) {
-        $("[data-k]", tr).setAttribute("aria-label", "第 " + (i + 1) + " 列參數名稱");
-        $("[data-v]", tr).setAttribute("aria-label", "第 " + (i + 1) + " 列值");
-        $(".tk-del", tr).setAttribute("aria-label", "刪除第 " + (i + 1) + " 列");
-      });
-    }
     function setRows(list) { clear(rows); (list.length ? list : [["", ""], ["", ""], ["", ""]]).forEach(function (p) { addRow(p[0], p[1]); }); }
-    tool.resetExtra = function () { setRows([]); };
-    $("[data-add-row]", root).addEventListener("click", function () { addRow().focus(); });
-    // 輸入格式分頁（方向鍵切換）
-    var tabs = $$("[role=tab]", root);
-    function selectTab(t, focus) {
-      fmt = t.getAttribute("data-fmt");
-      tabs.forEach(function (x) {
-        var on = x === t; x.setAttribute("aria-selected", on ? "true" : "false"); x.tabIndex = on ? 0 : -1;
-        document.getElementById(x.getAttribute("aria-controls")).hidden = !on;
-      });
-      if (focus) t.focus();
-    }
-    tabs.forEach(function (t, i) {
-      t.addEventListener("click", function () { selectTab(t); });
-      t.addEventListener("keydown", function (e) {
-        var j = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null;
-        if (j === null) return; e.preventDefault(); selectTab(tabs[(j + tabs.length) % tabs.length], true);
-      });
-    });
+    var addBtn = $("[data-add-row]", root);
+    if (addBtn) addBtn.addEventListener("click", function () { addRow().focus(); });
+    return { rows: rows, addRow: addRow, setRows: setRows };
+  }
+
+  /* ---------- CheckMacValue 工具 ---------- */
+  var CMV_EX = {
+    key: "pwFHCqoQZGmho4w6", iv: "EkRm7iFT261dpevs",
+    params: [["TradeDesc", "促銷方案"], ["PaymentType", "aio"], ["MerchantTradeDate", "2023/03/12 15:30:23"], ["MerchantTradeNo", "ecpay20230312153023"],
+      ["MerchantID", "3002607"], ["ReturnURL", "https://www.ecpay.com.tw/receive.php"], ["ItemName", "Apple iphone 15"], ["TotalAmount", "30000"],
+      ["ChoosePayment", "ALL"], ["EncryptType", "1"]],
+    mac: "6C51C9E6888DE861FD62FB1DD17029FC742634498FD813DC43D4243B5685B840"
+  };
+  function initCmv(root) {
+    var tool = { root: root, steps: null, revealed: false };
+    var kv = setupKvRows(root), getFmt = setupFmtTabs(root);
+    tool.field = function (k) { return { key: $("#cmv-key"), iv: $("#cmv-iv"), params: getFmt() === "json" ? $("#cmv-json") : getFmt() === "form" ? $("#cmv-form") : $(".tk-kv", root) }[k] || null; };
+    tool.fields = function () { return [$("#cmv-key"), $("#cmv-iv"), $("#cmv-json"), $("#cmv-form"), $(".tk-kv", root), $("#cmv-supplied")]; };
+    tool.resetExtra = function () { kv.setRows([]); };
     function applyMode() {
       var verify = modeOf(tool) === "verify";
       $$("[data-verify-only]", root).forEach(function (x) { x.hidden = !verify; });
@@ -235,20 +278,20 @@
       $("#cmv-key").value = CMV_EX.key; $("#cmv-iv").value = CMV_EX.iv;
       var o = {}; CMV_EX.params.forEach(function (p) { o[p[0]] = p[1]; });
       $("#cmv-json").value = JSON.stringify(o, null, 2);
-      setRows(CMV_EX.params);
+      kv.setRows(CMV_EX.params);
       $("#cmv-form").value = CMV_EX.params.map(function (p) { return C.invoiceUrlEncode(p[0], true) + "=" + C.invoiceUrlEncode(p[1], true); }).join("&");
       if (modeOf(tool) === "verify") $("#cmv-supplied").value = CMV_EX.mac;
       $("[data-example-note]", root).hidden = false;
       resetOutput(tool);
     });
     $("[data-reset]", root).addEventListener("click", function () { resetAll(tool); $("#cmv-key").focus(); });
-    $("[data-copy=cmv-result]", root).addEventListener("click", function (e) { doCopy(tool, e.currentTarget, $("#cmv-result").textContent, false); });
+    bindCopy(tool, "[data-copy=cmv-result]", function () { return $("#cmv-result").textContent; }, false);
     async function run() {
       resetOutput(tool);
-      var parsed;
+      var fmt = getFmt(), parsed;
       if (fmt === "json") parsed = C.paramsFromJson($("#cmv-json").value);
       else if (fmt === "form") parsed = C.paramsFromForm($("#cmv-form").value);
-      else parsed = C.paramsFromRows($$("tr", rows).map(function (tr) { return { key: $("[data-k]", tr).value, value: $("[data-v]", tr).value }; }));
+      else parsed = C.paramsFromRows($$("tr", kv.rows).map(function (tr) { return { key: $("[data-k]", tr).value, value: $("[data-v]", tr).value }; }));
       if (parsed.errors.length) { setMsgs(tool, parsed.errors.concat(!$("#cmv-key").value ? ["請輸入 HashKey。"] : [], !$("#cmv-iv").value ? ["請輸入 HashIV。"] : []), parsed.warnings); return; }
       var r;
       try { r = await C.checkMacValue(parsed.params, $("#cmv-key").value, $("#cmv-iv").value); }
@@ -286,7 +329,7 @@
     }
     tool.run = run;
     $("[data-run]", root).addEventListener("click", run);
-    setupKeys(tool); setupReveal(tool);
+    setupKeys(tool); setupReveal(tool); setupJump(tool);
     return tool;
   }
 
@@ -321,8 +364,7 @@
     $("[data-json-format]", root).addEventListener("click", fmtBtn("  "));
     $("[data-json-compact]", root).addEventListener("click", fmtBtn(""));
     $("[data-example]", root).addEventListener("click", function () {
-      $("#aes-key").value = AES_EX.key; $("#aes-iv").value = AES_EX.iv;
-      $$("[data-keymeter]", root).forEach(function (m) { if (m._upd) m._upd(); });
+      $("#aes-key").value = AES_EX.key; $("#aes-iv").value = AES_EX.iv; refreshMeters(tool);
       if (modeOf(tool) === "dec") $("#aes-data").value = upper() ? AES_EX.upper : AES_EX.lower;
       else $("#aes-plain").value = AES_EX.plain;
       $("[data-example-note]", root).hidden = false;
@@ -380,27 +422,496 @@
     }
     tool.run = run;
     $("[data-run]", root).addEventListener("click", run);
-    setupKeys(tool); setupReveal(tool);
+    setupKeys(tool); setupReveal(tool); setupJump(tool);
     return tool;
+  }
+
+  /* ---------- 藍新 TradeInfo ---------- */
+  var TI_EX = {
+    key: "12345678901234567890123456789012", iv: "1234567890123456",
+    params: [
+      ["MerchantID", "3430112"], ["RespondType", "JSON"], ["TimeStamp", "1485232229"], ["Version", "1.4"],
+      ["MerchantOrderNo", "S_1485232229"], ["Amt", "40"], ["ItemDesc", "UnitTest"]
+    ],
+    tradeInfo: "ff91c8aa01379e4de621a44e5f11f72e4d25bdb1a18242db6cef9ef07d80b0165e476fd1d9acaa53170272c82d122961e1a0700a7427cfa1cf90db7f6d6593bbc93102a4d4b9b66d9974c13c31a7ab4bba1d4e0790f0cbbbd7ad64c6d3c8012a601ceaa808bff70f94a8efa5a4f984b9d41304ffd879612177c622f75f4214fa",
+    tradeSha: "EA0A6CC37F40C1EA5692E7CBB8AE097653DF3E91365E6A9CD7E91312413C7BB8"
+  };
+  function initTradeInfo(root) {
+    var tool = { root: root, steps: null, revealed: false };
+    var kv = setupKvRows(root), getFmt = setupFmtTabs(root);
+    tool.field = function (k) { return { key: $("#ti-key"), iv: $("#ti-iv"), params: $("#ti-json"), data: $("#ti-hex") }[k] || null; };
+    tool.fields = function () { return [$("#ti-key"), $("#ti-iv"), $("#ti-json"), $("#ti-form"), $("#ti-hex")]; };
+    tool.resetExtra = function () { kv.setRows([]); };
+    function applyMode() {
+      var dec = modeOf(tool) === "dec";
+      $$("[data-enc-only]", root).forEach(function (x) { x.hidden = dec; });
+      $$("[data-dec-only]", root).forEach(function (x) { x.hidden = !dec; });
+      $("[data-run-label]", root).textContent = dec ? "解密 TradeInfo" : "加密 TradeInfo";
+      resetOutput(tool);
+    }
+    $$("input[name=ti-mode]", root).forEach(function (r) { r.addEventListener("change", applyMode); });
+    $("[data-example]", root).addEventListener("click", function () {
+      $("#ti-key").value = TI_EX.key; $("#ti-iv").value = TI_EX.iv; refreshMeters(tool);
+      var o = {}; TI_EX.params.forEach(function (p) { o[p[0]] = p[1]; });
+      $("#ti-json").value = JSON.stringify(o, null, 2);
+      kv.setRows(TI_EX.params);
+      $("#ti-form").value = TI_EX.params.map(function (p) { return C.invoiceUrlEncode(p[0], true) + "=" + C.invoiceUrlEncode(p[1], true); }).join("&");
+      $("#ti-hex").value = TI_EX.tradeInfo;
+      $("[data-example-note]", root).hidden = false;
+      resetOutput(tool);
+    });
+    $("[data-reset]", root).addEventListener("click", function () { resetAll(tool); $("#ti-key").focus(); });
+    bindCopy(tool, "[data-copy=ti-info]", function () { return $("#ti-info").textContent; }, true);
+    bindCopy(tool, "[data-copy=ti-sha]", function () { return $("#ti-sha").textContent; }, false);
+    bindCopy(tool, "[data-copy=ti-plain]", function () { return $("#ti-plain").textContent; }, true);
+    async function run() {
+      resetOutput(tool);
+      $$("[data-enc-out],[data-sha-out],[data-dec-out],[data-dec-table]", root).forEach(function (x) { x.hidden = true; });
+      var dec = modeOf(tool) === "dec";
+      if (!dec) {
+        var fmt = getFmt(), parsed;
+        if (fmt === "json") parsed = C.paramsFromJson($("#ti-json").value);
+        else if (fmt === "form") parsed = C.paramsFromForm($("#ti-form").value);
+        else parsed = C.paramsFromRows($$("tr", kv.rows).map(function (tr) { return { key: $("[data-k]", tr).value, value: $("[data-v]", tr).value }; }));
+        if (parsed.errors.length) { setMsgs(tool, parsed.errors, parsed.warnings); return; }
+        var r;
+        try { r = await C.tradeInfoEncrypt(parsed.params, $("#ti-key").value, $("#ti-iv").value); }
+        catch (e) { setMsgs(tool, [e && e.code === "NO_WEBCRYPTO" ? "此瀏覽器不支援 Web Crypto API，無法執行。" : "執行時發生未預期的錯誤。"], []); return; }
+        if (!r.ok) { setMsgs(tool, r.errors, parsed.warnings.concat(r.warnings || [])); return; }
+        var warns = parsed.warnings.concat(r.warnings || []);
+        var sha = null;
+        if ($("#ti-with-sha") && $("#ti-with-sha").checked) {
+          try { sha = await C.tradeSha(r.tradeInfo, $("#ti-key").value, $("#ti-iv").value); }
+          catch (e2) { setMsgs(tool, ["TradeInfo 已算出，但 TradeSha 計算失敗。"], warns); return; }
+          if (!sha.ok) { setMsgs(tool, sha.errors, warns.concat(sha.warnings || [])); return; }
+          warns = warns.concat(sha.warnings || []);
+        }
+        setMsgs(tool, [], warns);
+        $("#ti-info").textContent = r.tradeInfo; $("[data-enc-out]", root).hidden = false;
+        if (sha) { $("#ti-sha").textContent = sha.tradeSha; $("[data-sha-out]", root).hidden = false; }
+        var lines = function (ps) { return ps.map(function (p) { return p.key + "=" + p.value; }).join("\n"); };
+        tool.steps = [
+          { title: "原始參數", desc: "依輸入順序列出 " + r.original.length + " 個參數，值未做任何修改。", value: lines(r.original), sensitive: true },
+          { title: "組查詢字串", desc: "PHP http_build_query 風格，保留輸入順序。", value: r.query, sensitive: true },
+          { title: "AES-256-CBC 加密", desc: "明文 " + r.queryBytes + " 位元組 → 填充後 " + r.paddedBytes + " → 密文 " + r.cipherBytes + " 位元組（對齊官方 ZERO_PADDING）。" },
+          { title: "轉小寫十六進位，得到 TradeInfo", value: r.tradeInfo, sensitive: true }
+        ];
+        if (sha) {
+          tool.steps.push({ title: "TradeSha 組合字串", desc: "HashKey={key}&{TradeInfo}&HashIV={iv}（金鑰已遮蔽）。", value: sha.combinedMasked, sensitive: true });
+          tool.steps.push({ title: "TradeSha 結果（大寫）", value: sha.tradeSha });
+        }
+        verdict(tool, "ok", "加密完成。AES 成功不代表完整性已驗證" + (sha ? "；下方 TradeSha 可供對照。" : "，建議另算 TradeSha。"));
+        renderSteps(tool); showResult(tool, true); return;
+      }
+      var d;
+      try { d = await C.tradeInfoDecrypt($("#ti-hex").value, $("#ti-key").value, $("#ti-iv").value); }
+      catch (e) { setMsgs(tool, [e && e.code === "NO_WEBCRYPTO" ? "此瀏覽器不支援 Web Crypto API，無法執行。" : "執行時發生未預期的錯誤。"], []); return; }
+      if (!d.ok) { setMsgs(tool, d.errors, d.warnings); return; }
+      setMsgs(tool, [], d.warnings);
+      $("#ti-plain").textContent = d.text; $("[data-dec-out]", root).hidden = false;
+      var tbody = $("[data-dec-rows]", root); clear(tbody);
+      if (d.form && d.form.length) {
+        d.form.forEach(function (p) {
+          var tr = el("tr"); tr.appendChild(el("td", null, p.key)); tr.appendChild(el("td", "tk-mono", p.value)); tbody.appendChild(tr);
+        });
+        $("[data-dec-table]", root).hidden = false;
+      } else if (d.json) {
+        var f = C.formatJson(d.text, "  ");
+        var tr = el("tr"); tr.appendChild(el("td", null, "(JSON)")); tr.appendChild(el("td", "tk-mono", f.ok ? f.text : d.text)); tbody.appendChild(tr);
+        $("[data-dec-table]", root).hidden = false;
+      }
+      var st = d.steps || {};
+      tool.steps = [];
+      if (st.cipherBytes != null) tool.steps.push({ title: "Hex 解碼", desc: "密文 " + st.cipherBytes + " 位元組。" });
+      if (st.paddedBytes != null) tool.steps.push({ title: "AES-256-CBC 解密", desc: "含填充 " + st.paddedBytes + " 位元組。" });
+      if (st.plainBytes != null) tool.steps.push({ title: "移除 32-byte 填充", desc: "得到 " + st.plainBytes + " 位元組明文。" });
+      tool.steps.push({ title: "解密原文", value: d.text, sensitive: true });
+      verdict(tool, "ok", "解密完成。成功解密不代表資料未被竄改；請另驗 TradeSha。");
+      renderSteps(tool); showResult(tool, true);
+    }
+    tool.run = run;
+    $("[data-run]", root).addEventListener("click", run);
+    setupKeys(tool); setupReveal(tool); setupJump(tool);
+    return tool;
+  }
+
+  /* ---------- 藍新 TradeSha ---------- */
+  function initTradeSha(root) {
+    var tool = { root: root, steps: null, revealed: false };
+    tool.field = function (k) { return { key: $("#ts-key"), iv: $("#ts-iv"), params: $("#ts-info") }[k] || null; };
+    tool.fields = function () { return [$("#ts-key"), $("#ts-iv"), $("#ts-info"), $("#ts-supplied")]; };
+    tool.resetExtra = function () {};
+    function applyMode() {
+      var verify = modeOf(tool) === "verify";
+      $$("[data-verify-only]", root).forEach(function (x) { x.hidden = !verify; });
+      $("[data-run-label]", root).textContent = verify ? "驗證 TradeSha" : "計算 TradeSha";
+      resetOutput(tool);
+    }
+    $$("input[name=ts-mode]", root).forEach(function (r) { r.addEventListener("change", applyMode); });
+    $("[data-example]", root).addEventListener("click", function () {
+      $("#ts-key").value = TI_EX.key; $("#ts-iv").value = TI_EX.iv; refreshMeters(tool);
+      $("#ts-info").value = TI_EX.tradeInfo;
+      if (modeOf(tool) === "verify") $("#ts-supplied").value = TI_EX.tradeSha;
+      $("[data-example-note]", root).hidden = false;
+      resetOutput(tool);
+    });
+    $("[data-reset]", root).addEventListener("click", function () { resetAll(tool); $("#ts-key").focus(); });
+    bindCopy(tool, "[data-copy=ts-result]", function () { return $("#ts-result").textContent; }, false);
+    bindCopy(tool, "[data-copy=ts-combined]", function () { return tool.last ? tool.last.combined : $("#ts-combined").textContent; }, true);
+    async function run() {
+      resetOutput(tool);
+      var r;
+      try { r = await C.tradeSha($("#ts-info").value, $("#ts-key").value, $("#ts-iv").value); }
+      catch (e) { setMsgs(tool, [e && e.code === "NO_WEBCRYPTO" ? "此瀏覽器不支援 Web Crypto API，無法計算。" : "計算時發生未預期的錯誤。"], []); return; }
+      if (!r.ok) { setMsgs(tool, r.errors, r.warnings); return; }
+      var verify = modeOf(tool) === "verify", warns = r.warnings || [], cmp = null;
+      if (verify) {
+        cmp = C.compareTradeSha(r.tradeSha, $("#ts-supplied").value);
+        if (cmp.status === "empty") { setMsgs(tool, ["請輸入待驗證的 TradeSha。"], warns); return; }
+      }
+      setMsgs(tool, [], warns);
+      tool.last = r;
+      $("#ts-result").textContent = r.tradeSha;
+      $("#ts-combined").textContent = r.combinedMasked;
+      tool.steps = [
+        { title: "組合字串", desc: "HashKey={key}&{TradeInfo}&HashIV={iv}（不做排序或整串 URL Encode）。", value: r.combined, maskedValue: r.combinedMasked, masked: true, sensitive: true },
+        { title: "SHA-256 後轉大寫", value: r.tradeSha }
+      ];
+      if (verify) {
+        $("#ts-supplied-out").textContent = cmp.supplied; $("[data-verify-out]", root).hidden = false;
+        if (cmp.status === "match") {
+          verdict(tool, "ok", "一致：本機重新計算的 TradeSha 與待驗證的值相同。這不代表付款成功。");
+          notes(tool, cmp.notes);
+        } else {
+          verdict(tool, "bad", "不一致：本機重新計算的 TradeSha 與待驗證的值不同。");
+          notes(tool, (cmp.notes || []).concat([
+            "請確認 TradeInfo 大小寫與空白未改寫、HashKey／HashIV 與環境相符。",
+            "TradeSha 不做綠界式排序或整串 URL Encode；組合字串為 HashKey={key}&{TradeInfo}&HashIV={iv}。"
+          ]));
+        }
+      } else verdict(tool, "ok", "計算完成。");
+      renderSteps(tool); showResult(tool, true);
+    }
+    tool.run = run;
+    $("[data-run]", root).addEventListener("click", run);
+    setupKeys(tool); setupReveal(tool); setupJump(tool);
+    return tool;
+  }
+
+  /* ---------- 綠界發票封包 ---------- */
+  var INV_EX = { mid: "2000132", key: "ejCk326UnaZWKisg", iv: "q9jcZX8Ib9LM8wYk" };
+  function initInvReq(root) {
+    var tool = { root: root, steps: null, revealed: false };
+    var items = $("[data-items]", root);
+    tool.field = function (k) { return { key: $("#inv-key"), iv: $("#inv-iv"), params: $("#inv-json") }[k] || null; };
+    tool.fields = function () { return [$("#inv-mid"), $("#inv-key"), $("#inv-iv"), $("#inv-json"), $("#inv-relate"), $("#inv-sales")]; };
+    function addItem(it) {
+      it = it || {};
+      var tr = el("tr");
+      function cell(name, val, ph) {
+        var td = el("td"); var inp = el("input", "tk-input tk-mono");
+        inp.type = "text"; inp.value = val == null ? "" : String(val); inp.placeholder = ph || "";
+        inp.setAttribute("data-" + name, ""); inp.setAttribute("data-sensitive-input", "");
+        inp.setAttribute("autocomplete", "off"); inp.spellcheck = false;
+        td.appendChild(inp); return td;
+      }
+      tr.appendChild(cell("name", it.ItemName, "品名"));
+      tr.appendChild(cell("count", it.ItemCount, "1"));
+      tr.appendChild(cell("word", it.ItemWord, "式"));
+      tr.appendChild(cell("price", it.ItemPrice, "50"));
+      tr.appendChild(cell("amount", it.ItemAmount, "50"));
+      var td = el("td"); var del = el("button", "tk-btn tk-btn-sm tk-del", "刪除"); del.type = "button";
+      del.addEventListener("click", function () { tr.parentNode.removeChild(tr); if (!items.children.length) addItem(); });
+      td.appendChild(del); tr.appendChild(td); items.appendChild(tr);
+    }
+    function readItems() {
+      return $$("tr", items).map(function (tr) {
+        return {
+          ItemName: $("[data-name]", tr).value,
+          ItemCount: $("[data-count]", tr).value,
+          ItemWord: $("[data-word]", tr).value,
+          ItemPrice: $("[data-price]", tr).value,
+          ItemAmount: $("[data-amount]", tr).value
+        };
+      }).filter(function (x) { return x.ItemName || x.ItemCount || x.ItemPrice || x.ItemAmount; });
+    }
+    function presetObj(kind) {
+      var mid = $("#inv-mid").value || INV_EX.mid;
+      var rel = $("#inv-relate").value || ("TEST" + C.unixTimestampNow());
+      var sales = $("#inv-sales").value || "50";
+      var tax = $("#inv-tax").value || "1";
+      var base = {
+        MerchantID: mid, RelateNumber: rel, CustomerID: "", CustomerIdentifier: "", CustomerName: "測試",
+        CustomerAddr: "台北市測試路 1 號", CustomerPhone: "0912345678", CustomerEmail: "test@example.com",
+        ClearanceMark: "", Print: "1", Donation: "0", LoveCode: "", CarrierType: "", CarrierNum: "",
+        TaxType: tax, SalesAmount: sales, InvoiceRemark: "", InvType: "07", vat: "1",
+        Items: readItems().length ? readItems() : [{ ItemName: "測試商品", ItemCount: "1", ItemWord: "式", ItemPrice: sales, ItemAmount: sales, ItemTaxType: "" }]
+      };
+      if (kind === "donation") {
+        base.Print = "0"; base.Donation = "1"; base.LoveCode = "168001"; base.CustomerName = ""; base.CustomerAddr = "";
+      } else if (kind === "company") {
+        base.CustomerIdentifier = "12345678"; base.CustomerName = "測試股份有限公司"; base.Print = "1"; base.Donation = "0";
+      } else if (kind === "carrier") {
+        base.Print = "0"; base.Donation = "0"; base.CarrierType = "3"; base.CarrierNum = "/AB12345"; base.CustomerName = ""; base.CustomerAddr = "";
+      }
+      return base;
+    }
+    function syncJson() {
+      var o = presetObj($("#inv-preset").value);
+      $("#inv-json").value = JSON.stringify(o, null, 2);
+    }
+    function updateEndpoint() {
+      var env = ($("input[name=inv-env]:checked", root) || {}).value || "stage";
+      var ep = (C.INV_ENDPOINTS && C.INV_ENDPOINTS[env]) || "";
+      var box = $("[data-endpoint]", root); if (box) box.textContent = "Endpoint：" + ep;
+    }
+    $("[data-add-item]", root).addEventListener("click", function () { addItem(); });
+    $("[data-sync-json]", root).addEventListener("click", syncJson);
+    $("[data-json-format]", root).addEventListener("click", function () {
+      var f = C.formatJson($("#inv-json").value, "  ");
+      if (!f.ok) { setMsgs(tool, [f.error], []); return; }
+      $("#inv-json").value = f.text; setMsgs(tool, [], ["已格式化 JSON。"]);
+    });
+    $$("input[name=inv-env]", root).forEach(function (r) { r.addEventListener("change", updateEndpoint); });
+    $("#inv-preset").addEventListener("change", function () { syncJson(); });
+    tool.resetExtra = function () {
+      clear(items); addItem({ ItemName: "測試商品", ItemCount: "1", ItemWord: "式", ItemPrice: "50", ItemAmount: "50" });
+      $("#inv-tax").value = "1";
+      var st = $("input[name=inv-env][value=stage]", root); if (st) st.checked = true;
+      updateEndpoint();
+    };
+    $("[data-example]", root).addEventListener("click", function () {
+      $("#inv-mid").value = INV_EX.mid; $("#inv-key").value = INV_EX.key; $("#inv-iv").value = INV_EX.iv; refreshMeters(tool);
+      $("#inv-relate").value = "TEST" + C.unixTimestampNow(); $("#inv-sales").value = "50";
+      clear(items); addItem({ ItemName: "測試商品", ItemCount: "1", ItemWord: "式", ItemPrice: "50", ItemAmount: "50" });
+      $("#inv-preset").value = "plain"; syncJson();
+      $("[data-example-note]", root).hidden = false; resetOutput(tool);
+    });
+    $("[data-reset]", root).addEventListener("click", function () { resetAll(tool); $("#inv-mid").focus(); });
+    ["inv-data-json", "inv-encoded", "inv-aes", "inv-request"].forEach(function (id) {
+      bindCopy(tool, "[data-copy=" + id + "]", function () { return document.getElementById(id).textContent; }, true);
+    });
+    async function run() {
+      resetOutput(tool);
+      if (!$("#inv-json").value.trim()) syncJson();
+      var env = ($("input[name=inv-env]:checked", root) || {}).value || "stage";
+      var r;
+      try {
+        r = await C.buildInvoiceIssueRequest({
+          merchantId: $("#inv-mid").value, hashKey: $("#inv-key").value, hashIV: $("#inv-iv").value,
+          dataJson: $("#inv-json").value, env: env, urlEncodeUpper: true
+        });
+      } catch (e) { setMsgs(tool, [e && e.code === "NO_WEBCRYPTO" ? "此瀏覽器不支援 Web Crypto API，無法執行。" : "執行時發生未預期的錯誤。"], []); return; }
+      var cov = $("[data-coverage]", root);
+      if (cov) {
+        clear(cov);
+        var box = el("div", "tk-cov");
+        box.appendChild(el("p", "tk-sub", "本機檢查範圍"));
+        var ul1 = el("ul"); (r.covered || []).forEach(function (t) { ul1.appendChild(el("li", null, "已涵蓋：" + t)); }); box.appendChild(ul1);
+        var ul2 = el("ul"); (r.uncovered || []).forEach(function (t) { ul2.appendChild(el("li", null, "未涵蓋：" + t)); }); box.appendChild(ul2);
+        cov.appendChild(box); cov.hidden = false;
+      }
+      if (!r.ok) { setMsgs(tool, r.errors, r.warnings); return; }
+      setMsgs(tool, [], r.warnings);
+      $("#inv-endpoint").textContent = r.endpoint;
+      $("#inv-ct").textContent = r.contentType;
+      $("#inv-data-json").textContent = r.dataJson;
+      $("#inv-encoded").textContent = r.encoded;
+      $("#inv-aes").textContent = r.dataCipher;
+      $("#inv-request").textContent = C.formatJson(r.requestJson, "  ").ok ? C.formatJson(r.requestJson, "  ").text : r.requestJson;
+      tool.steps = [
+        { title: "Timestamp", desc: "Unix 秒（瀏覽器本機時間），未加 GMT+8 偏移。", value: String(r.timestamp) },
+        { title: "Data JSON", value: r.dataJson, sensitive: true },
+        { title: "URL Encode 後", value: r.encoded, sensitive: true },
+        { title: "AES Data（Base64）", value: r.dataCipher, sensitive: true },
+        { title: "完整 Request", value: r.requestJson, sensitive: true }
+      ];
+      verdict(tool, "ok", "封包已產生（未送出）。請複製到你的後端或 API 測試工具；本機通過不代表綠界一定接受。");
+      renderSteps(tool); showResult(tool, true);
+    }
+    tool.run = run;
+    $("[data-run]", root).addEventListener("click", run);
+    setupKeys(tool); setupReveal(tool); setupJump(tool);
+    tool.resetExtra();
+    return tool;
+  }
+
+  /* ---------- Webhook Inspector ---------- */
+  function initWebhook(root) {
+    var tool = { root: root, steps: null, revealed: false, last: null };
+    tool.field = function (k) { return { key: $("#wh-key"), iv: $("#wh-iv"), params: $("#wh-body") }[k] || null; };
+    tool.fields = function () { return [$("#wh-body"), $("#wh-key"), $("#wh-iv")]; };
+    tool.resetExtra = function () {
+      $$("[data-hl-wrap],[data-table-wrap],[data-raw-wrap],[data-wh-verify]", root).forEach(function (x) { x.hidden = true; });
+      clear($("[data-highlights]", root)); clear($("[data-wh-rows]", root)); clear($("[data-wh-verify]", root));
+    };
+    $("[data-reset]", root).addEventListener("click", function () { resetAll(tool); $("#wh-body").focus(); });
+    bindCopy(tool, "[data-copy=wh-raw]", function () { return $("#wh-raw").textContent; }, true);
+    $("[data-fmt-json]", root).addEventListener("click", function () {
+      if (!tool.last || !tool.last.jsonText) { flash($("[data-fmt-json]", root), "沒有 JSON"); return; }
+      var f = C.formatJson(tool.last.jsonText, "  ");
+      if (!f.ok) { setMsgs(tool, [f.error], []); return; }
+      $("#wh-raw").textContent = f.text; $("[data-raw-wrap]", root).hidden = false;
+      flash($("[data-fmt-json]", root), "已格式化");
+    });
+    async function run() {
+      resetOutput(tool); tool.resetExtra();
+      var hint = ($("input[name=wh-fmt]:checked", root) || {}).value || "auto";
+      var parsed = C.parseWebhookPayload($("#wh-body").value, hint);
+      if (!parsed.ok) { setMsgs(tool, parsed.errors, parsed.warnings); return; }
+      setMsgs(tool, [], parsed.warnings);
+      tool.last = parsed;
+      $("#wh-format").textContent = (parsed.detect && parsed.detect.detail ? parsed.detect.detail + " → " : "") + parsed.format +
+        (parsed.providerGuess ? "（推測：" + (parsed.providerGuess === "ecpay" ? "綠界" : "藍新") + "）" : "");
+      var hl = $("[data-highlights]", root); clear(hl);
+      if (parsed.highlights && parsed.highlights.length) {
+        parsed.highlights.forEach(function (h) {
+          var li = el("li", "tk-hl-item");
+          li.appendChild(el("span", "tk-hl-k", h.key));
+          li.appendChild(el("span", "tk-hl-l", h.label));
+          li.appendChild(el("span", "tk-hl-v tk-mono", h.value));
+          hl.appendChild(li);
+        });
+        $("[data-hl-wrap]", root).hidden = false;
+      }
+      var tbody = $("[data-wh-rows]", root); clear(tbody);
+      if (parsed.params && parsed.params.length) {
+        parsed.params.forEach(function (p) {
+          var tr = el("tr");
+          if (parsed.highlights && parsed.highlights.some(function (h) { return h.key === p.key; })) tr.className = "is-hl";
+          tr.appendChild(el("td", null, p.key));
+          tr.appendChild(el("td", "tk-mono", p.value));
+          var decoded = p.value;
+          try { decoded = C.urlDecode(String(p.value)); } catch (e) {}
+          tr.appendChild(el("td", "tk-mono", decoded));
+          tbody.appendChild(tr);
+        });
+        $("[data-table-wrap]", root).hidden = false;
+      }
+      $("#wh-raw").textContent = parsed.raw;
+      $("[data-raw-wrap]", root).hidden = false;
+
+      var vbox = $("[data-wh-verify]", root); clear(vbox); vbox.hidden = false;
+      var key = $("#wh-key").value, iv = $("#wh-iv").value;
+      var title = el("p", "tk-sub", "本機驗證");
+      vbox.appendChild(title);
+      if (!key || !iv) {
+        vbox.appendChild(el("p", "tk-verify-pending", "尚未驗證（未提供 HashKey／HashIV）。解析結果仍可供人工核對欄位。"));
+      } else if (parsed.providerGuess === "ecpay" || (parsed.params && parsed.params.some(function (p) { return p.key === "CheckMacValue"; }))) {
+        try {
+          var params = (parsed.params || []).map(function (p) { return { key: p.key, value: String(p.value) }; });
+          var mac = await C.checkMacValue(params, key, iv);
+          if (!mac.ok) vbox.appendChild(el("p", null, "CheckMacValue 無法計算：" + (mac.errors || []).join(" ")));
+          else {
+            var supplied = "";
+            params.forEach(function (p) { if (p.key.toLowerCase() === "checkmacvalue") supplied = p.value; });
+            var cmp = C.compareCheckMac(mac.checkMacValue, supplied);
+            var line = el("p", null, cmp.status === "match" ? "綠界 CheckMacValue：一致（仍須在伺服器端完整驗證）。" : cmp.status === "empty" ? "綠界 CheckMacValue：Payload 沒有檢查碼欄位。" : "綠界 CheckMacValue：不一致。");
+            vbox.appendChild(line);
+            vbox.appendChild(el("p", "tk-mono", "本機計算：" + mac.checkMacValue));
+          }
+        } catch (e) { vbox.appendChild(el("p", null, "CheckMacValue 驗證時發生錯誤。")); }
+      } else if (parsed.providerGuess === "newebpay" || (parsed.params && parsed.params.some(function (p) { return p.key === "TradeInfo" || p.key === "TradeSha"; }))) {
+        var info = "", sha = "";
+        (parsed.params || []).forEach(function (p) {
+          if (p.key === "TradeInfo") info = String(p.value);
+          if (p.key === "TradeSha") sha = String(p.value);
+        });
+        if (sha && info) {
+          try {
+            var ts = await C.tradeSha(info, key, iv);
+            if (!ts.ok) vbox.appendChild(el("p", null, "TradeSha 無法計算：" + (ts.errors || []).join(" ")));
+            else {
+              var c2 = C.compareTradeSha(ts.tradeSha, sha);
+              vbox.appendChild(el("p", null, c2.status === "match" ? "藍新 TradeSha：一致（仍須在伺服器端完整驗證）。" : "藍新 TradeSha：不一致。"));
+              vbox.appendChild(el("p", "tk-mono", "本機計算：" + ts.tradeSha));
+            }
+          } catch (e2) { vbox.appendChild(el("p", null, "TradeSha 驗證時發生錯誤。")); }
+        } else vbox.appendChild(el("p", "tk-verify-pending", "尚未驗證（缺少 TradeInfo 或 TradeSha 欄位）。"));
+        if (info) {
+          try {
+            var dec = await C.tradeInfoDecrypt(info, key, iv);
+            if (dec.ok) {
+              vbox.appendChild(el("p", null, "TradeInfo 解密成功（不代表完整性已單獨成立）。"));
+              var pre = el("pre", "tk-pre", dec.text); pre.tabIndex = 0; vbox.appendChild(pre);
+            } else vbox.appendChild(el("p", null, "TradeInfo 解密失敗：" + (dec.errors || []).join(" ")));
+          } catch (e3) { vbox.appendChild(el("p", null, "TradeInfo 解密時發生錯誤。")); }
+        }
+      } else {
+        vbox.appendChild(el("p", "tk-verify-pending", "尚未驗證（無法判斷服務商或缺少簽章欄位）。"));
+      }
+      verdict(tool, "ok", "解析完成。請在伺服器端完成正式驗證與業務處理。");
+      showResult(tool, true);
+    }
+    tool.run = run;
+    $("[data-run]", root).addEventListener("click", run);
+    setupKeys(tool); setupJump(tool);
+    return tool;
+  }
+
+  /* ---------- 工具首頁篩選 ---------- */
+  function initToolsHub(root) {
+    var q = $("[data-tool-search]", root);
+    var fp = $("[data-filter-provider]", root);
+    var fu = $("[data-filter-purpose]", root);
+    var count = $("[data-hub-count]", root);
+    var empty = $("[data-hub-empty]", root);
+    var items = $$(".tk-hub-item", root);
+    function purposeMatch(li, purpose) {
+      if (!purpose) return true;
+      var p = li.getAttribute("data-purpose") || "";
+      if (p === purpose) return true;
+      // 篩選選項為 payment|einvoice|debug（category）；data-purpose 可能是 checksum|crypto|packet|debug
+      var text = " " + (li.getAttribute("data-text") || "") + " ";
+      return text.indexOf(" " + purpose + " ") >= 0;
+    }
+    function apply() {
+      var term = (q && q.value || "").trim().toLowerCase();
+      var prov = fp ? fp.value : "";
+      var purpose = fu ? fu.value : "";
+      var n = 0;
+      items.forEach(function (li) {
+        var ok = true;
+        if (term && (li.getAttribute("data-text") || "").indexOf(term) < 0) ok = false;
+        if (prov === "__none__") { if (li.getAttribute("data-provider")) ok = false; }
+        else if (prov && li.getAttribute("data-provider") !== prov) ok = false;
+        if (!purposeMatch(li, purpose)) ok = false;
+        li.hidden = !ok; if (ok) n++;
+      });
+      $$(".tk-hub-cat", root).forEach(function (sec) {
+        var any = $$(".tk-hub-item", sec).some(function (li) { return !li.hidden; });
+        sec.hidden = !any;
+      });
+      if (count) count.textContent = "顯示 " + n + " / " + items.length + " 個工具";
+      if (empty) empty.hidden = n > 0;
+    }
+    if (q) q.addEventListener("input", apply);
+    if (fp) fp.addEventListener("change", apply);
+    if (fu) fu.addEventListener("change", apply);
+    apply();
   }
 
   /* ---------- 啟動與生命週期 ---------- */
   var tools = [];
+  var INIT = { cmv: initCmv, aes: initAes, tradeinfo: initTradeInfo, tradesha: initTradeSha, invreq: initInvReq, webhook: initWebhook };
   $$("[data-tool]").forEach(function (root) {
     var kind = root.getAttribute("data-tool");
-    var t = kind === "cmv" ? initCmv(root) : kind === "aes" ? initAes(root) : null;
+    var fn = INIT[kind];
+    if (!fn) return;
+    var t = fn(root);
     if (!t) return;
     tools.push(t);
     if (!C.hasWebCrypto()) {
-      $("[data-nocrypto]", root).hidden = false;
+      var nc = $("[data-nocrypto]", root);
+      if (nc) nc.hidden = false;
       $$("[data-run], [data-example]", root).forEach(function (b) { b.disabled = true; });
     }
-    // Ctrl/⌘ + Enter 執行
     root.addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); t.run(); } });
     resetAll(t);
   });
+  var hub = $("[data-tools-hub]");
+  if (hub) initToolsHub(hub);
   function wipe() { tools.forEach(resetAll); }
-  // 離開頁面時清空；從 BFCache 返回時再清一次（瀏覽器可能保留整個頁面狀態）
   window.addEventListener("pagehide", wipe);
   window.addEventListener("pageshow", function (e) { if (e.persisted) wipe(); });
   window.ToolUI = { wipe: wipe };

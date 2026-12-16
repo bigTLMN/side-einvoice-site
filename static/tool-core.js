@@ -436,11 +436,403 @@
     return { ok: true, text: fmtNode(r.root, indent || "", 0) };
   }
 
+  /* ---------- 藍新 MPG TradeInfo／TradeSha（AES-256-CBC、32-byte PKCS7 風格填充、Hex） ----------
+     官方文件：MPG 技術串接手冊（文件版本 MPG_1.1.1，程式版本 1.6；查閱 2026-12-16）。
+     與綠界電子發票差異：金鑰 32／16 位元組、密文為小寫十六進位、填充 blocksize=32、不做綠界 .NET 編碼規則。
+     Web Crypto 的 AES-CBC 一律再套一層 16-byte PKCS7；加密後剝除最後區塊、解密前補上假填充區塊，以對齊官方 OPENSSL_ZERO_PADDING。 */
+  function keyInfoBytes(s, need) {
+    var b = s ? utf8(s).length : 0;
+    return { chars: s ? Array.from(s).length : 0, bytes: b, ok: b === need && wellFormed(s || ""), ascii: !/[^\x20-\x7e]/.test(s || "") };
+  }
+  function newebKeyErrors(hashKey, hashIV) {
+    var out = [];
+    [["HashKey", hashKey, 32], ["HashIV", hashIV, 16]].forEach(function (x) {
+      var v = x[1], need = x[2];
+      if (!v) { out.push("請輸入 " + x[0] + "。"); return; }
+      if (!wellFormed(v)) { out.push(x[0] + " 含有無效字元。"); return; }
+      var k = keyInfoBytes(v, need);
+      if (k.bytes !== need) out.push(x[0] + " 必須剛好是 " + need + " 個位元組（藍新 AES-256）；目前是 " + k.chars + " 個字元、" + k.bytes + " 個 UTF-8 位元組。本工具不會自動補齊或截斷。");
+    });
+    return out;
+  }
+  function newebKeyWarnings(hashKey, hashIV) {
+    var out = [];
+    [["HashKey", hashKey, 32], ["HashIV", hashIV, 16]].forEach(function (x) {
+      if (x[1] && keyInfoBytes(x[1], x[2]).bytes === x[2] && !keyInfoBytes(x[1], x[2]).ascii) out.push(x[0] + " 含有非 ASCII 字元；藍新提供的金鑰是英數字，請確認是否輸入正確。");
+      if (x[1] && /^\s|\s$/.test(x[1])) out.push(x[0] + " 前後含有空白，已依原樣使用。");
+    });
+    return out;
+  }
+  function padPkcs7Custom(bytes, blockSize) {
+    var pad = blockSize - (bytes.length % blockSize);
+    var out = new Uint8Array(bytes.length + pad);
+    out.set(bytes);
+    out.fill(pad, bytes.length);
+    return out;
+  }
+  function stripPkcs7Custom(bytes, blockSize) {
+    if (!bytes.length) throw err("PAD_EMPTY", "解密結果是空的，無法檢查填充。");
+    var pad = bytes[bytes.length - 1];
+    if (pad < 1 || pad > blockSize) throw err("PAD_RANGE", "填充長度是 " + pad + "，不在 1～" + blockSize + " 範圍內。");
+    if (bytes.length < pad) throw err("PAD_LEN", "填充長度大於資料長度。");
+    for (var i = 0; i < pad; i++) {
+      if (bytes[bytes.length - 1 - i] !== pad) throw err("PAD_MISMATCH", "填充位元組不一致。");
+    }
+    return bytes.subarray(0, bytes.length - pad);
+  }
+  async function importAes256(keyStr, usage) {
+    return subtle().importKey("raw", utf8(keyStr), { name: "AES-CBC" }, false, [usage]);
+  }
+  function hexDecodeStrict(input) {
+    var warnings = [];
+    var t = String(input || "").replace(/[\t\n\r ]+/g, "");
+    if (t !== String(input || "")) warnings.push("已忽略密文中的空白與換行。");
+    if (!t) throw err("HEX_EMPTY", "沒有輸入 TradeInfo 密文。");
+    if (/[^0-9A-Fa-f]/.test(t)) throw err("HEX_CHARS", "密文含有十六進位以外的字元。");
+    if (t.length % 2 !== 0) throw err("HEX_LEN_ODD", "十六進位密文長度是奇數，可能複製不完整。");
+    var out = new Uint8Array(t.length / 2);
+    for (var i = 0; i < out.length; i++) out[i] = parseInt(t.substr(i * 2, 2), 16);
+    return { bytes: out, warnings: warnings, normalized: t.toLowerCase(), originalCase: t };
+  }
+  // PHP http_build_query 風格：鍵與值各自做 PHP urlencode（等同 invoiceUrlEncode 大寫 %XX），保留輸入順序，不重排。
+  function buildPhpQuery(params) {
+    return params.map(function (p) {
+      return invoiceUrlEncode(p.key, true) + "=" + invoiceUrlEncode(p.value, true);
+    }).join("&");
+  }
+  function paramsForNeweb(params) {
+    var errors = [], warnings = [], kept = [], seen = Object.create(null);
+    params.forEach(function (p) {
+      if (typeof p.key !== "string" || typeof p.value !== "string") { errors.push("參數名稱與值必須是文字。"); return; }
+      if (!wellFormed(p.key) || !wellFormed(p.value)) { errors.push("參數 " + (wellFormed(p.key) ? p.key : "(名稱含無效字元)") + " 含有未成對的代理字元。"); return; }
+      if (seen[p.key]) { errors.push("參數名稱 " + p.key + " 重複出現。本工具不會自動選擇其中一個值。"); return; }
+      seen[p.key] = 1;
+      if (/^\s|\s$/.test(p.key)) warnings.push("參數名稱前後含有空白，已依原樣編碼。");
+      if (/^\s|\s$/.test(p.value)) warnings.push("參數 " + p.key + " 的值前後含有空白，已依原樣編碼。");
+      kept.push(p);
+    });
+    if (!kept.length && !errors.length) errors.push("沒有可加密的交易參數。");
+    return { errors: errors, warnings: warnings, kept: kept };
+  }
+  async function tradeInfoEncrypt(params, hashKey, hashIV) {
+    if (!subtle()) throw err("NO_WEBCRYPTO", "此瀏覽器不支援 Web Crypto API。");
+    var errors = newebKeyErrors(hashKey, hashIV), warnings = newebKeyWarnings(hashKey, hashIV);
+    var chk = paramsForNeweb(params);
+    errors = errors.concat(chk.errors); warnings = warnings.concat(chk.warnings);
+    if (errors.length) return { ok: false, errors: errors, warnings: warnings };
+    var query = buildPhpQuery(chk.kept);
+    var padded = padPkcs7Custom(utf8(query), 32);
+    var key = await importAes256(hashKey, "encrypt");
+    var full = new Uint8Array(await subtle().encrypt({ name: "AES-CBC", iv: utf8(hashIV) }, key, padded));
+    // 剝除 Web Crypto 自動追加的 16-byte PKCS7 區塊，對齊官方 ZERO_PADDING 輸出
+    if (full.length < 16) return { ok: false, errors: ["AES 加密結果異常短。"], warnings: warnings };
+    var ct = full.subarray(0, full.length - 16);
+    return {
+      ok: true, errors: [], warnings: warnings,
+      original: chk.kept.map(function (p) { return { key: p.key, value: p.value }; }),
+      query: query, queryBytes: utf8(query).length, paddedBytes: padded.length,
+      cipherBytes: ct.length, tradeInfo: hex(ct, false)
+    };
+  }
+  async function tradeInfoDecrypt(tradeInfoHex, hashKey, hashIV) {
+    if (!subtle()) throw err("NO_WEBCRYPTO", "此瀏覽器不支援 Web Crypto API。");
+    var errors = newebKeyErrors(hashKey, hashIV), warnings = newebKeyWarnings(hashKey, hashIV), steps = {};
+    var dec;
+    try { dec = hexDecodeStrict(tradeInfoHex); warnings = warnings.concat(dec.warnings); }
+    catch (e) { errors.push(e.message); }
+    if (dec) {
+      steps.cipherBytes = dec.bytes.length;
+      if (dec.bytes.length === 0) errors.push("密文解碼後是空的。");
+      else if (dec.bytes.length % 16 !== 0) errors.push("密文解碼後是 " + dec.bytes.length + " 個位元組，不是 16 的倍數；AES-CBC 密文長度一定是 16 的倍數。");
+      if (dec.originalCase !== dec.normalized) warnings.push("密文含有大寫十六進位字母；藍新範例輸出為小寫，已依原樣解碼。");
+    }
+    if (errors.length) return { ok: false, stage: "input", errors: errors, warnings: warnings, steps: steps };
+    var keyEnc = await importAes256(hashKey, "encrypt");
+    var keyDec = await importAes256(hashKey, "decrypt");
+    // 補上一個以最後密文區塊為 IV、內容為 16×0x10 的加密區塊，讓 Web Crypto 的 PKCS7 檢查通過
+    var last = dec.bytes.subarray(dec.bytes.length - 16);
+    var padPlain = new Uint8Array(16); padPlain.fill(16);
+    var encPad = new Uint8Array(await subtle().encrypt({ name: "AES-CBC", iv: last }, keyEnc, padPlain));
+    var full = new Uint8Array(dec.bytes.length + 16);
+    full.set(dec.bytes); full.set(encPad.subarray(0, 16), dec.bytes.length);
+    var plainPadded;
+    try {
+      plainPadded = new Uint8Array(await subtle().decrypt({ name: "AES-CBC", iv: utf8(hashIV) }, keyDec, full));
+    } catch (e) {
+      return { ok: false, stage: "aes", steps: steps, warnings: warnings, errors: ["AES 解密失敗。可能原因包括 HashKey／HashIV 不正確、密文損毀，或不是藍新 MPG AES-256-CBC 密文。"] };
+    }
+    steps.paddedBytes = plainPadded.length;
+    var plainBytes;
+    try { plainBytes = stripPkcs7Custom(plainPadded, 32); }
+    catch (e) {
+      return { ok: false, stage: "padding", steps: steps, warnings: warnings, errors: ["AES 解密完成，但 32-byte 填充檢查失敗：" + e.message] };
+    }
+    steps.plainBytes = plainBytes.length;
+    var text;
+    try { text = utf8DecodeFatal(plainBytes, "AES_UTF8", ""); }
+    catch (e) {
+      return { ok: false, stage: "utf8", steps: steps, warnings: warnings, errors: ["AES 解密與填充正確，但結果不是有效的 UTF-8 文字。"] };
+    }
+    steps.raw = text;
+    // 回傳明文可能是 URL 編碼參數或 JSON；依實際內容判斷，不強制假設
+    var asJson = parseJson(text);
+    var asForm = null;
+    if (!asJson.ok && text.indexOf("=") >= 0) {
+      asForm = paramsFromForm(text);
+    }
+    var res = {
+      ok: true, stage: "done", errors: [], warnings: warnings, steps: steps, text: text,
+      json: asJson.ok, jsonError: asJson.ok ? "" : (asJson.error ? jsonErrorText(asJson) : ""),
+      form: asForm && !asForm.errors.length ? asForm.params : null,
+      formErrors: asForm ? asForm.errors : [], formWarnings: asForm ? asForm.warnings : []
+    };
+    if (asForm && asForm.warnings.length) res.warnings = res.warnings.concat(asForm.warnings);
+    if (!asJson.ok && !(asForm && !asForm.errors.length)) {
+      res.warnings.push("解密結果既不是有效 JSON，也無法完整解析成表單字串；已顯示原始文字。");
+    }
+    return res;
+  }
+  async function tradeSha(tradeInfo, hashKey, hashIV) {
+    if (!subtle()) throw err("NO_WEBCRYPTO", "此瀏覽器不支援 Web Crypto API。");
+    var errors = newebKeyErrors(hashKey, hashIV), warnings = newebKeyWarnings(hashKey, hashIV);
+    if (typeof tradeInfo !== "string" || tradeInfo === "") errors.push("請輸入 TradeInfo。");
+    else if (!wellFormed(tradeInfo)) errors.push("TradeInfo 含有無效字元。");
+    else if (/^\s|\s$/.test(tradeInfo)) warnings.push("TradeInfo 前後含有空白，已依原樣計算（不會自動刪除或改寫大小寫）。");
+    if (errors.length) return { ok: false, errors: errors, warnings: warnings };
+    // 保留 TradeInfo 原文；規格為 HashKey={key}&{TradeInfo}&HashIV={iv}，不做綠界式排序或整串 URL Encode／轉小寫
+    var combined = "HashKey=" + hashKey + "&" + tradeInfo + "&HashIV=" + hashIV;
+    var combinedMasked = "HashKey=" + MASK + "&" + tradeInfo + "&HashIV=" + MASK;
+    var digest = new Uint8Array(await subtle().digest("SHA-256", utf8(combined)));
+    var lower = hex(digest, false);
+    return {
+      ok: true, errors: [], warnings: warnings,
+      tradeInfo: tradeInfo, combined: combined, combinedMasked: combinedMasked,
+      hashLower: lower, tradeSha: lower.toUpperCase()
+    };
+  }
+  function compareTradeSha(computed, supplied) {
+    var s = String(supplied == null ? "" : supplied);
+    var t = s.trim();
+    var notes = [];
+    if (t !== s) notes.push("待驗證值前後有空白，比對時已忽略。");
+    if (!t) return { status: "empty", notes: ["沒有輸入待驗證的 TradeSha。"], supplied: t };
+    if (!/^[0-9A-Fa-f]+$/.test(t)) notes.push("待驗證值含有十六進位以外的字元。");
+    else if (t.length !== 64) notes.push("待驗證值長度是 " + t.length + " 個字元；SHA-256 應為 64 個十六進位字元。");
+    var match = t.toUpperCase() === computed.toUpperCase();
+    if (match && t !== computed.toUpperCase()) notes.push("內容一致，但待驗證值不是全大寫；藍新規格的 TradeSha 為大寫。");
+    return { status: match ? "match" : "mismatch", notes: notes, supplied: t };
+  }
+
+  /* ---------- 綠界 B2C 一般開立發票 API 封包（本機產生，不送出） ---------- */
+  var INV_ENDPOINTS = {
+    stage: "https://einvoice-stage.ecpay.com.tw/B2CInvoice/Issue",
+    prod: "https://einvoice.ecpay.com.tw/B2CInvoice/Issue"
+  };
+  function unixTimestampNow() {
+    // Unix 秒；不得再加 GMT+8 偏移。官方「GMT+8」指主機時區校正後的當下時間，不是 timestamp+28800。
+    return Math.floor(Date.now() / 1000);
+  }
+  function validateInvoiceData(dataObj) {
+    var errors = [], warnings = [], covered = [], uncovered = [];
+    covered.push("必填：MerchantID、RelateNumber、Print、Donation、TaxType、SalesAmount、InvType、Items");
+    covered.push("商品：ItemName、ItemCount、ItemWord、ItemPrice、ItemAmount；混稅時 ItemTaxType");
+    covered.push("情境限制：捐贈／統編／載具／列印互相牽制的基本規則");
+    covered.push("統編長度 8 碼數字；手機條碼載具 / 開頭 8 碼；愛心碼 3～7 碼數字");
+    uncovered.push("綠界伺服器端的統編／愛心碼／手機條碼即時驗證 API");
+    uncovered.push("字軌配號、商品服務別、平台商 PlatformID 綁定");
+    uncovered.push("特種稅額細項與混稅進階核定條件");
+    uncovered.push("實際開立是否被綠界接受（本機格式通過≠伺服器一定接受）");
+    if (!dataObj || typeof dataObj !== "object") { errors.push("Data 必須是物件。"); return { errors: errors, warnings: warnings, covered: covered, uncovered: uncovered }; }
+    var mid = dataObj.MerchantID, rel = dataObj.RelateNumber;
+    if (!mid) errors.push("缺少 MerchantID。");
+    else if (String(mid).length > 10) errors.push("MerchantID 超過 10 字元。");
+    if (!rel) errors.push("缺少 RelateNumber。");
+    else if (String(rel).length > 50) errors.push("RelateNumber 超過 50 字元。");
+    var print = String(dataObj.Print == null ? "" : dataObj.Print);
+    var donation = String(dataObj.Donation == null ? "" : dataObj.Donation);
+    var taxType = String(dataObj.TaxType == null ? "" : dataObj.TaxType);
+    var invType = String(dataObj.InvType == null ? "" : dataObj.InvType);
+    var carrier = dataObj.CarrierType == null ? "" : String(dataObj.CarrierType);
+    var love = dataObj.LoveCode == null ? "" : String(dataObj.LoveCode);
+    var cid = dataObj.CustomerIdentifier == null ? "" : String(dataObj.CustomerIdentifier);
+    var cnum = dataObj.CarrierNum == null ? "" : String(dataObj.CarrierNum);
+    if (print !== "0" && print !== "1") errors.push("Print 必須是 0 或 1。");
+    if (donation !== "0" && donation !== "1") errors.push("Donation 必須是 0 或 1。");
+    if (!taxType) errors.push("缺少 TaxType。");
+    if (!invType) errors.push("缺少 InvType。");
+    if (dataObj.SalesAmount == null || dataObj.SalesAmount === "") errors.push("缺少 SalesAmount。");
+    else if (!/^-?\d+$/.test(String(dataObj.SalesAmount))) warnings.push("SalesAmount 應為整數；目前值可能無法被綠界接受。");
+    if (cid) {
+      if (!/^\d{8}$/.test(cid)) errors.push("CustomerIdentifier（統編）必須是 8 碼數字。");
+      if (donation === "1") errors.push("有統編時 Donation 不可為 1。");
+      if (print === "1" && carrier === "") { /* ok */ }
+      else if (print === "1" && carrier && carrier !== "3") errors.push("有統編且 Print=1 時，若使用載具只能用手機條碼（CarrierType=3）。");
+      if (print === "0" && carrier === "") errors.push("有統編且 Print=0 時，CarrierType 不可為空。");
+    }
+    if (donation === "1") {
+      if (print !== "0") errors.push("Donation=1 時 Print 必須為 0。");
+      if (!love) errors.push("Donation=1 時必須填 LoveCode。");
+      else if (!/^\d{3,7}$/.test(love)) errors.push("LoveCode 必須是 3～7 碼數字。");
+    }
+    if (carrier === "2" && cnum && !/^[A-Z]{2}\d{14}$/.test(cnum)) errors.push("自然人憑證載具編號應為 2 碼大寫英文 + 14 碼數字。");
+    if (carrier === "3" && cnum && !/^\/[0-9A-Z+\-.]{7}$/.test(cnum)) errors.push("手機條碼載具應為 / 開頭共 8 碼（0-9A-Z+-.）。");
+    if (carrier === "" && cnum) warnings.push("CarrierType 為空時 CarrierNum 應為空字串。");
+    if (taxType === "2" || taxType === "9") {
+      if (!dataObj.ClearanceMark) warnings.push("TaxType 為零稅率或混稅時，ClearanceMark 通常必填。");
+    }
+    var items = dataObj.Items;
+    if (!Array.isArray(items) || !items.length) errors.push("Items 必須是至少一筆的陣列。");
+    else {
+      if (items.length > 999) errors.push("Items 最多 999 筆。");
+      var sum = 0, sumOk = true;
+      items.forEach(function (it, i) {
+        var n = i + 1;
+        if (!it || typeof it !== "object") { errors.push("第 " + n + " 筆商品不是物件。"); return; }
+        if (!it.ItemName) errors.push("第 " + n + " 筆缺少 ItemName。");
+        if (it.ItemCount == null) errors.push("第 " + n + " 筆缺少 ItemCount。");
+        if (!it.ItemWord) errors.push("第 " + n + " 筆缺少 ItemWord。");
+        if (it.ItemPrice == null) errors.push("第 " + n + " 筆缺少 ItemPrice。");
+        if (it.ItemAmount == null) errors.push("第 " + n + " 筆缺少 ItemAmount。");
+        if (taxType === "9" && (it.ItemTaxType == null || it.ItemTaxType === "")) errors.push("混稅時第 " + n + " 筆必須有 ItemTaxType。");
+        var amt = Number(it.ItemAmount);
+        if (!isFinite(amt)) sumOk = false;
+        else sum += amt;
+      });
+      if (sumOk && dataObj.SalesAmount != null && Math.round(sum) !== Number(dataObj.SalesAmount)) {
+        warnings.push("商品 ItemAmount 加總（四捨五入後 " + Math.round(sum) + "）與 SalesAmount（" + dataObj.SalesAmount + "）不一致。");
+      }
+    }
+    if (!dataObj.CustomerPhone && !dataObj.CustomerEmail) warnings.push("CustomerPhone 與 CustomerEmail 至少應有一個（官方：其中一方為空時另一方必填）。");
+    if (print === "1") {
+      if (!dataObj.CustomerName) warnings.push("Print=1 時 CustomerName 通常必填。");
+      if (!dataObj.CustomerAddr) warnings.push("Print=1 時 CustomerAddr 通常必填。");
+    }
+    return { errors: errors, warnings: warnings, covered: covered, uncovered: uncovered };
+  }
+  async function buildInvoiceIssueRequest(opts) {
+    // opts: { merchantId, hashKey, hashIV, dataObj|dataJson, env: 'stage'|'prod', timestamp?, urlEncodeUpper? }
+    if (!subtle()) throw err("NO_WEBCRYPTO", "此瀏覽器不支援 Web Crypto API。");
+    var errors = [], warnings = [];
+    var mid = opts.merchantId != null ? String(opts.merchantId) : "";
+    if (!mid) errors.push("請輸入 MerchantID。");
+    var dataObj = opts.dataObj;
+    var dataJson = opts.dataJson;
+    if (dataJson != null && dataObj == null) {
+      var pj = parseJson(dataJson);
+      if (!pj.ok) errors.push(jsonErrorText(pj));
+      else if (pj.root.type !== "object") errors.push("Data JSON 最外層必須是物件。");
+      else {
+        // 保留數值原文：以 JSON.parse 會改寫大整數；此處用 members 重建時數值用 Number（封包顯示另附原始 JSON 字串）
+        try { dataObj = JSON.parse(dataJson); } catch (e) { errors.push("Data JSON 無法解析。"); }
+        if (pj.lossyNumbers.length) warnings.push("下列欄位的數值在 JavaScript 解析時會被改寫：" + pj.lossyNumbers.join("、") + "。送出時請以字串或確認綠界接受的寫法。");
+        if (pj.dupKeys.length) warnings.push("Data JSON 有重複鍵：" + pj.dupKeys.join("、") + "。");
+      }
+    }
+    if (!dataObj) errors.push("請提供發票 Data。");
+    if (dataObj && mid && dataObj.MerchantID != null && String(dataObj.MerchantID) !== mid) {
+      warnings.push("外層 MerchantID 與 Data.MerchantID 不同；已分別保留，請確認是否刻意為之。");
+    }
+    if (dataObj && mid && (dataObj.MerchantID == null || dataObj.MerchantID === "")) dataObj.MerchantID = mid;
+    var v = dataObj ? validateInvoiceData(dataObj) : { errors: [], warnings: [], covered: [], uncovered: [] };
+    errors = errors.concat(v.errors); warnings = warnings.concat(v.warnings);
+    var ke = keyErrors(opts.hashKey, opts.hashIV);
+    errors = errors.concat(ke); warnings = warnings.concat(keyWarnings(opts.hashKey, opts.hashIV));
+    if (errors.length) return { ok: false, errors: errors, warnings: warnings, covered: v.covered, uncovered: v.uncovered };
+    var rawJson = dataJson != null ? dataJson : JSON.stringify(dataObj);
+    var upper = opts.urlEncodeUpper !== false;
+    var enc = await aesEncrypt(rawJson, opts.hashKey, opts.hashIV, upper);
+    if (!enc.ok) return { ok: false, errors: enc.errors, warnings: warnings.concat(enc.warnings), covered: v.covered, uncovered: v.uncovered };
+    var ts = opts.timestamp != null ? Number(opts.timestamp) : unixTimestampNow();
+    if (!isFinite(ts) || ts < 0) return { ok: false, errors: ["Timestamp 必須是非負數字（Unix 秒）。"], warnings: warnings, covered: v.covered, uncovered: v.uncovered };
+    var env = opts.env === "prod" ? "prod" : "stage";
+    var endpoint = INV_ENDPOINTS[env];
+    var request = { MerchantID: mid, RqHeader: { Timestamp: ts }, Data: enc.data };
+    return {
+      ok: true, errors: [], warnings: warnings.concat(enc.warnings),
+      covered: v.covered, uncovered: v.uncovered,
+      dataJson: rawJson, encoded: enc.encoded, dataCipher: enc.data,
+      merchantId: mid, rqHeader: { Timestamp: ts }, timestamp: ts,
+      request: request, requestJson: JSON.stringify(request),
+      contentType: "application/json", endpoint: endpoint, env: env
+    };
+  }
+
+  /* ---------- Webhook Payload 解析（純前端；不執行／不渲染 HTML） ---------- */
+  function detectPayloadFormat(text) {
+    var t = String(text || "").replace(/^\uFEFF/, "").replace(/^[\s]+|[\s]+$/g, "");
+    if (!t) return { format: "empty", detail: "沒有輸入" };
+    if (t.charAt(0) === "{" || t.charAt(0) === "[") return { format: "json", detail: "看起來像 JSON" };
+    if (t.indexOf("=") >= 0 && t.indexOf("&") >= 0) return { format: "form", detail: "看起來像 application/x-www-form-urlencoded" };
+    if (t.indexOf("=") >= 0) return { format: "form", detail: "含有 =，嘗試以表單字串解析" };
+    return { format: "raw", detail: "無法自動辨識" };
+  }
+  function parseWebhookPayload(text, formatHint) {
+    var warnings = [], errors = [];
+    var raw = String(text == null ? "" : text);
+    if (raw.length > 500000) { errors.push("輸入超過 500,000 字元，已拒絕解析，避免瀏覽器卡住。"); return { ok: false, errors: errors, warnings: warnings }; }
+    var det = detectPayloadFormat(raw);
+    var format = formatHint && formatHint !== "auto" ? formatHint : det.format;
+    if (format === "empty") return { ok: false, errors: ["沒有輸入 Payload。"], warnings: warnings, detect: det };
+    var result = { ok: true, errors: errors, warnings: warnings, detect: det, format: format, raw: raw, params: null, jsonText: null, highlights: [], providerGuess: null };
+    if (format === "json") {
+      var pj = parseJson(raw);
+      if (!pj.ok) { result.ok = false; result.errors.push(jsonErrorText(pj)); return result; }
+      result.jsonText = raw;
+      if (pj.root.type === "object") {
+        result.params = pj.root.members.map(function (m) {
+          var val = m.value.type === "string" || m.value.type === "number" || m.value.type === "boolean" || m.value.type === "null" ? m.value.raw : fmtNode(m.value, "  ", 0);
+          return { key: m.key, value: m.value.type === "string" ? m.value.value : val, complex: m.value.type === "object" || m.value.type === "array" };
+        });
+        if (pj.dupKeys.length) result.warnings.push("JSON 有重複鍵：" + pj.dupKeys.join("、"));
+      } else {
+        result.warnings.push("JSON 最外層不是物件；已保留原始文字。");
+      }
+    } else if (format === "form") {
+      var pf = paramsFromForm(raw);
+      result.errors = result.errors.concat(pf.errors);
+      result.warnings = result.warnings.concat(pf.warnings);
+      if (pf.errors.length) { result.ok = false; return result; }
+      result.params = pf.params.map(function (p) { return { key: p.key, value: p.value, complex: false }; });
+      // 重複欄位：paramsFromForm 允許同名；另外檢查
+      var seen = Object.create(null), dups = [];
+      result.params.forEach(function (p) {
+        if (seen[p.key]) dups.push(p.key); seen[p.key] = 1;
+      });
+      if (dups.length) result.warnings.push("出現重複參數名稱：" + dups.join("、") + "。金流通知通常不應重複；請勿自動取用其中一個。");
+    } else {
+      result.warnings.push("以原始文字顯示；未自動解析。");
+    }
+    // 標記重要欄位（依常見綠界／藍新回傳）
+    var marks = {
+      CheckMacValue: "綠界檢查碼", RtnCode: "綠界回傳代碼（1 常表示付款成功，仍須自行驗證）",
+      RtnMsg: "綠界回傳訊息", TradeAmt: "綠界交易金額", MerchantTradeNo: "商店訂單編號",
+      TradeNo: "綠界／金流交易編號", SimulatePaid: "綠界模擬付款註記",
+      Status: "藍新狀態（SUCCESS 表示該次通知成功，仍須驗證）", MerchantID: "商店代號",
+      TradeInfo: "藍新 AES 密文", TradeSha: "藍新 SHA256 簽章",
+      MerchantOrderNo: "藍新商店訂單編號", Amt: "藍新金額",
+      PaymentType: "支付方式", ReturnURL: "商店返回網址"
+    };
+    if (result.params) {
+      result.params.forEach(function (p) {
+        if (marks[p.key]) result.highlights.push({ key: p.key, label: marks[p.key], value: p.value });
+      });
+      var keys = result.params.map(function (p) { return p.key; });
+      if (keys.indexOf("CheckMacValue") >= 0 || keys.indexOf("RtnCode") >= 0) result.providerGuess = "ecpay";
+      else if (keys.indexOf("TradeInfo") >= 0 || keys.indexOf("TradeSha") >= 0) result.providerGuess = "newebpay";
+    }
+    return result;
+  }
+
   return {
     hasWebCrypto: hasWebCrypto, ecpayUrlEncode: ecpayUrlEncode, invoiceUrlEncode: invoiceUrlEncode, urlDecode: urlDecode,
     percentCase: percentCase, parseJson: parseJson, paramsFromJson: paramsFromJson, paramsFromForm: paramsFromForm,
     paramsFromRows: paramsFromRows, checkParams: checkParams, checkMacValue: checkMacValue, compareCheckMac: compareCheckMac,
-    keyInfo: keyInfo, keyErrors: keyErrors, aesEncrypt: aesEncrypt, aesDecrypt: aesDecrypt, b64decodeStrict: b64decodeStrict,
-    b64encode: b64encode, formatJson: formatJson, MASK: MASK, wellFormed: wellFormed
+    keyInfo: keyInfo, keyInfoBytes: keyInfoBytes, keyErrors: keyErrors, aesEncrypt: aesEncrypt, aesDecrypt: aesDecrypt,
+    b64decodeStrict: b64decodeStrict, b64encode: b64encode, formatJson: formatJson, MASK: MASK, wellFormed: wellFormed,
+    newebKeyErrors: newebKeyErrors, tradeInfoEncrypt: tradeInfoEncrypt, tradeInfoDecrypt: tradeInfoDecrypt,
+    tradeSha: tradeSha, compareTradeSha: compareTradeSha, buildPhpQuery: buildPhpQuery, hexDecodeStrict: hexDecodeStrict,
+    padPkcs7Custom: padPkcs7Custom, stripPkcs7Custom: stripPkcs7Custom, unixTimestampNow: unixTimestampNow,
+    validateInvoiceData: validateInvoiceData, buildInvoiceIssueRequest: buildInvoiceIssueRequest, INV_ENDPOINTS: INV_ENDPOINTS,
+    detectPayloadFormat: detectPayloadFormat, parseWebhookPayload: parseWebhookPayload, hex: hex
   };
 });

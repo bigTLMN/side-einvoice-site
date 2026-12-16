@@ -2,7 +2,7 @@
   "name": "台灣發票金流串接筆記",
   "base_url": "https://einvoice.tmfdesk.com",
   "description": "自架網站的電子發票、金流、物流串接教學與代串接服務：綠界、藍新、ezPay、Amego 等台灣服務商的 API 實作筆記，以及從測試環境到上線維護的完整協助。",
-  "asset_version": "8",
+  "asset_version": "9",
   "nav": [
     [
       "/articles/",
@@ -46,8 +46,8 @@
     "tools": {
       "path": "/tools/",
       "title": "開發者工具",
-      "description": "綠界 CheckMacValue 與電子發票 AES 加解密等開發者工具：在瀏覽器本機運算，不上傳金鑰或交易資料。",
-      "updated": "2026-03-16"
+      "description": "綠界與藍新金流／電子發票開發者工具：CheckMacValue、AES、TradeInfo、TradeSha、發票封包與 Webhook 檢視，皆在瀏覽器本機運算。",
+      "updated": "2026-12-16"
     }
   },
   "contact": {
@@ -254,6 +254,7 @@
       "provider": "ecpay",
       "category": "payment",
       "category_label": "綠界 · 金流",
+      "purpose": "checksum",
       "chips": ["SHA-256", "本機運算", "官方範例"],
       "widget": "cmv",
       "articles": ["ecpay-checkmacvalue-guide"],
@@ -272,6 +273,7 @@
       "provider": "ecpay",
       "category": "einvoice",
       "category_label": "綠界 · 電子發票",
+      "purpose": "crypto",
       "chips": ["AES-128-CBC", "PKCS7", "本機運算"],
       "widget": "aes",
       "articles": ["ecpay-einvoice-api-tutorial"],
@@ -280,6 +282,81 @@
         ["B2C 電子發票 API", "https://developers.ecpay.com.tw/7896/", "API 技術文件入口"]
       ],
       "updated": "2026-03-16"
+    },
+    {
+      "slug": "ecpay-invoice-request",
+      "title": "綠界電子發票 API 封包產生器",
+      "short": "電子發票封包產生器",
+      "description": "依綠界 B2C 一般開立發票（Issue）規格，在瀏覽器本機組出 Data JSON、AES 加密與完整 Request；不上傳、不呼叫綠界。",
+      "status": "live",
+      "provider": "ecpay",
+      "category": "einvoice",
+      "category_label": "綠界 · 電子發票",
+      "purpose": "packet",
+      "chips": ["B2C Issue", "AES Data", "本機運算"],
+      "widget": "invreq",
+      "articles": ["ecpay-einvoice-api-tutorial"],
+      "docs": [
+        ["一般開立發票", "https://developers.ecpay.com.tw/7896/", "B2C Invoice Issue 參數"],
+        ["參數加密方式說明", "https://developers.ecpay.com.tw/7958/", "AES-128-CBC"]
+      ],
+      "updated": "2026-12-16"
+    },
+    {
+      "slug": "newebpay-tradeinfo",
+      "title": "藍新金流 TradeInfo 加解密工具",
+      "short": "TradeInfo 加解密",
+      "description": "依藍新 MPG 幕前支付（文件 MPG_1.1.1／程式 1.6）規格，在瀏覽器本機做 AES-256-CBC TradeInfo 加解密。",
+      "status": "live",
+      "provider": "newebpay",
+      "category": "payment",
+      "category_label": "藍新 · 金流",
+      "purpose": "crypto",
+      "chips": ["AES-256-CBC", "Hex", "MPG 1.6"],
+      "widget": "tradeinfo",
+      "articles": [],
+      "docs": [
+        ["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新官方 API 文件區"],
+        ["MPG 技術串接手冊 MPG_1.1.1", "https://www.newebpay.com/website/Page/content/download_api", "幕前支付（查閱 2026-12-16）"]
+      ],
+      "updated": "2026-12-16"
+    },
+    {
+      "slug": "newebpay-tradesha",
+      "title": "藍新金流 TradeSha 計算器",
+      "short": "TradeSha 計算器",
+      "description": "依藍新 MPG 規格計算或驗證 TradeSha（SHA-256 大寫十六進位）；保留 TradeInfo 原文大小寫。",
+      "status": "live",
+      "provider": "newebpay",
+      "category": "payment",
+      "category_label": "藍新 · 金流",
+      "purpose": "checksum",
+      "chips": ["SHA-256", "TradeSha", "本機運算"],
+      "widget": "tradesha",
+      "articles": [],
+      "docs": [
+        ["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新官方 API 文件區"]
+      ],
+      "updated": "2026-12-16"
+    },
+    {
+      "slug": "webhook-inspector",
+      "title": "金流 Webhook Payload 檢視器",
+      "short": "Webhook 檢視器",
+      "description": "解析綠界 ReturnURL 或藍新 NotifyURL 等通知原文：格式化、欄位表、選填本機驗證；不建立公開接收端點。",
+      "status": "live",
+      "provider": "",
+      "category": "debug",
+      "category_label": "通用 · API 除錯",
+      "purpose": "debug",
+      "chips": ["JSON／表單", "CheckMacValue", "TradeSha"],
+      "widget": "webhook",
+      "articles": ["ecpay-checkmacvalue-guide", "woocommerce-ecpay-faq"],
+      "docs": [
+        ["檢查碼機制說明", "https://developers.ecpay.com.tw/2902/", "綠界 ReturnURL 檢查碼"],
+        ["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新 NotifyURL／TradeInfo"]
+      ],
+      "updated": "2026-12-16"
     }
   ],
   "learn": {

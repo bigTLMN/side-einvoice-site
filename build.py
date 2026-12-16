@@ -886,11 +886,48 @@ def main():
     tools = live_tools()
     bys_tools = {a["slug"]: a for a in articles}
     if tools:
+        widget_fn = {
+            "cmv": toolpages.cmv_widget, "aes": toolpages.aes_widget,
+            "tradeinfo": toolpages.tradeinfo_widget, "tradesha": toolpages.tradesha_widget,
+            "invreq": toolpages.invoice_req_widget, "webhook": toolpages.webhook_widget,
+        }
+        docs_fn = {
+            "cmv": tooldocs.cmv_docs, "aes": tooldocs.aes_docs,
+            "tradeinfo": tooldocs.tradeinfo_docs, "tradesha": tooldocs.tradesha_docs,
+            "invreq": tooldocs.invreq_docs, "webhook": tooldocs.webhook_docs,
+        }
+        faq_by_widget = {
+            "cmv": [
+                ("檢查碼對不上怎麼辦？", "確認 URL Encode 是否符合綠界 .NET 規則、是否誤把 CheckMacValue 算進去，以及參數值是否被裁切。"),
+                ("驗證一致代表付款成功嗎？", "不代表。檢查碼一致只表示參數與金鑰相符，仍須確認 RtnCode、金額與訂單狀態。"),
+            ],
+            "aes": [
+                ("HashKey 長度不對可以自動補齊嗎？", "不可以。必須剛好 16 個 UTF-8 位元組，工具不會自動補齊或截斷。"),
+                ("解密成功就代表資料可信嗎？", "不代表。AES-CBC 不提供完整性驗證，請搭配 HTTPS、RtnCode 與查詢 API。"),
+            ],
+            "tradeinfo": [
+                ("TradeInfo 與綠界 AES 可以共用實作嗎？", "不可以直接共用。藍新是 AES-256、Hex、32-byte 填充；綠界電子發票是 AES-128、Base64、標準 PKCS7。"),
+                ("解密成功代表交易可信嗎？", "不代表。仍須以 TradeSha 驗證，並確認商店代號、金額與訂單狀態。"),
+            ],
+            "tradesha": [
+                ("TradeSha 一致代表付款成功嗎？", "不代表。只表示簽章相符，仍須確認 Status、金額與訂單內容。"),
+                ("TradeInfo 大小寫會影響結果嗎？", "會。本工具保留原文，不會自動改寫大小寫。"),
+            ],
+            "invreq": [
+                ("這個工具會開立真實發票嗎？", "不會。只在瀏覽器產生測試用 Request，沒有送出按鈕，也不呼叫綠界。"),
+                ("Timestamp 要加時區偏移嗎？", "不要。使用標準 Unix 秒即可，勿再加 28800。"),
+            ],
+            "webhook": [
+                ("沒有金鑰時可以顯示驗證通過嗎？", "不可以。未提供金鑰時只顯示「尚未驗證」。"),
+                ("工具會幫我接收 Webhook 嗎？", "不會。本工具是純前端解析輔助，不提供公開接收端點。"),
+            ],
+        }
         for t in tools:
             path = "/tools/%s/" % t["slug"]
             arts = [bys_tools[s] for s in t.get("articles", []) if s in bys_tools]
-            docs_html = tooldocs.cmv_docs() if t.get("widget") == "cmv" else tooldocs.aes_docs()
-            widget = toolpages.cmv_widget() if t.get("widget") == "cmv" else toolpages.aes_widget()
+            w = t.get("widget")
+            docs_html = docs_fn.get(w, tooldocs.aes_docs)()
+            widget = widget_fn.get(w, toolpages.aes_widget)()
             crumbs = ('<li><a href="/">首頁</a></li><li><a href="/tools/">開發者工具</a></li>'
                       '<li><a href="%s" aria-current="page">%s</a></li>' % (path, esc(t.get("short") or t["title"])))
             aside = tooldocs.tool_aside(t, arts, aurl, [(x[0], x[1], x[2]) for x in t.get("docs", [])])
@@ -908,26 +945,18 @@ def main():
                 {"@type": "ListItem", "position": 2, "name": "開發者工具", "item": BASE + "/tools/"},
                 {"@type": "ListItem", "position": 3, "name": t["title"], "item": BASE + path},
             ]}
-            faq_q = []
-            if t.get("widget") == "cmv":
-                faq_q = [
-                    ("檢查碼對不上怎麼辦？", "確認 URL Encode 是否符合綠界 .NET 規則、是否誤把 CheckMacValue 算進去，以及參數值是否被裁切。"),
-                    ("驗證一致代表付款成功嗎？", "不代表。檢查碼一致只表示參數與金鑰相符，仍須確認 RtnCode、金額與訂單狀態。"),
-                ]
-            else:
-                faq_q = [
-                    ("HashKey 長度不對可以自動補齊嗎？", "不可以。必須剛好 16 個 UTF-8 位元組，工具不會自動補齊或截斷。"),
-                    ("解密成功就代表資料可信嗎？", "不代表。AES-CBC 不提供完整性驗證，請搭配 HTTPS、RtnCode 與查詢 API。"),
-                ]
+            faq_q = faq_by_widget.get(w, faq_by_widget["aes"])
             faq = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
                 {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq_q]}
             extra = ("\n".join('<script type="application/ld+json">%s</script>' % json.dumps(x, ensure_ascii=False)
                                for x in (ld, bl, faq)))
             write(path, layout(t["title"], t["description"], path, body, extra_head=extra, page="tool"))
+            prov = {"ecpay": "綠界", "newebpay": "藍新"}.get(t.get("provider") or "", "開發者工具")
             index.append({
                 "x": "tool", "t": t["title"], "u": path, "d": t["description"],
                 "c": t.get("category_label", "開發者工具"),
-                "k": " ".join([t["title"], t.get("short", ""), "開發者工具", "綠界"] + t.get("chips", [])),
+                "k": " ".join([t["title"], t.get("short", ""), "開發者工具", prov, t.get("provider") or "",
+                               "TradeInfo", "TradeSha", "Webhook", "電子發票封包"] + t.get("chips", [])),
                 "b": plain(docs_html)[:4000],
             })
         tools_meta = SITE["pages"].get("tools", {})
@@ -938,7 +967,7 @@ def main():
         index.append({
             "x": "tool", "t": tools_meta.get("title", "開發者工具"), "u": "/tools/",
             "d": tools_meta.get("description", ""), "c": "開發者工具",
-            "k": "開發者工具 CheckMacValue AES 綠界 本機", "b": "",
+            "k": "開發者工具 CheckMacValue AES TradeInfo TradeSha Webhook 綠界 藍新 本機", "b": "",
         })
     write("/assets/search.json", json.dumps(index, ensure_ascii=False, separators=(",", ":")))
     # 404
