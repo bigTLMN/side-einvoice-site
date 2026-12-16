@@ -215,7 +215,8 @@ select.tk-input{height:42px;cursor:pointer}
 @media (max-width:640px){.tk-err-filters{grid-template-columns:1fr}}
 .tk-err-meta{margin:0 0 10px;font-size:13.5px;color:var(--muted)}
 .tk-err-list{display:grid;gap:12px;min-width:0}
-.tk-err-card{border:1px solid var(--border);border-radius:var(--r-md);padding:12px 14px;background:var(--surface);min-width:0}
+.tk-err-card{border:1px solid var(--border);border-radius:var(--r-md);padding:12px 14px;background:var(--surface);min-width:0;max-width:100%;overflow-wrap:anywhere}
+.tk-err-card a{display:inline;max-width:100%;overflow-wrap:anywhere;word-break:break-word}
 .tk-err-card.is-exact{border-color:color-mix(in srgb,var(--brand) 45%,var(--border));box-shadow:0 0 0 1px color-mix(in srgb,var(--brand) 18%,transparent)}
 .tk-err-code{font-family:var(--mono);font-size:16px;font-weight:750;color:var(--brand);overflow-wrap:anywhere}
 .tk-err-msg{margin:6px 0 0;font-size:14.5px;line-height:1.55;overflow-wrap:anywhere}
