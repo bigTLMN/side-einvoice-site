@@ -194,7 +194,7 @@
     renderSteps(tool); showResult(tool, false);
   }
   function resetAll(tool) {
-    $$("input[type=text], input[type=password], textarea", tool.root).forEach(function (i) { i.value = ""; i.removeAttribute("aria-invalid"); });
+    $$("input[type=text], input[type=password], input[type=search], textarea", tool.root).forEach(function (i) { i.value = ""; i.removeAttribute("aria-invalid"); });
     maskKeys(tool);
     refreshMeters(tool);
     if (tool.resetExtra) tool.resetExtra();
@@ -858,10 +858,25 @@
   var ERR_SCOPE = {
     http_status: "HTTP 狀態", transport: "傳輸層",
     transaction_status: "交易狀態", logistics_status: "物流狀態",
-    business_error: "業務錯誤", tax_id_verification: "統編驗證"
+    success: "成功回應碼", business_error: "業務錯誤", tax_id_verification: "統編驗證"
   };
+  // 於腳本執行當下讀取自己的 ?v=（build 的 asset_version），供知識庫 JSON 做版本化請求
+  var ASSET_V = (function () {
+    try {
+      var s = document.currentScript, m = s && s.src ? /[?&]v=([\w.-]+)/.exec(s.src) : null;
+      return m ? m[1] : "";
+    } catch (e) { return ""; }
+  })();
   function initErrcodes(root) {
     var tool = { root: root, steps: null, revealed: false, kb: null, loading: false };
+    // 工具／文章名稱由 build 寫在 data-link-labels（JSON），避免資料檔與站台標題各存一份
+    var LINK_LABELS = { tools: {}, articles: {} };
+    try {
+      var rawLabels = JSON.parse(root.getAttribute("data-link-labels") || "{}");
+      if (rawLabels && typeof rawLabels === "object") {
+        LINK_LABELS.tools = rawLabels.tools || {}; LINK_LABELS.articles = rawLabels.articles || {};
+      }
+    } catch (ex) { /* 沒有標籤時退回 slug */ }
     tool.field = function (k) { return { params: $("#err-q") }[k] || null; };
     tool.fields = function () { return [$("#err-q")]; };
     tool.resetExtra = function () {
@@ -939,14 +954,19 @@
         doCopy(tool, copyBtn, lines.join("\n"), false);
       });
       acts.appendChild(copyBtn);
+      // 連結文字帶上工具／文章名稱與代碼脈絡，不用籠統的「相關工具」「相關教學」
       (e.related_tools || []).forEach(function (slug) {
-        var link = el("a", "btn btn-ghost btn-sm", "相關工具");
+        var name = LINK_LABELS.tools[slug] || slug;
+        var link = el("a", "btn btn-ghost btn-sm", "工具：" + name);
         link.href = "/tools/" + slug + "/";
+        link.title = "開啟工具：" + name + "（錯誤代碼 " + e.code + " 的相關工具）";
         acts.appendChild(link);
       });
       (e.related_articles || []).forEach(function (slug) {
-        var link = el("a", "btn btn-ghost btn-sm", "相關教學");
+        var name = LINK_LABELS.articles[slug] || slug;
+        var link = el("a", "btn btn-ghost btn-sm", "教學：" + name);
         link.href = "/articles/" + slug + "/";
+        link.title = "閱讀文章：" + name + "（錯誤代碼 " + e.code + " 的相關教學）";
         acts.appendChild(link);
       });
       card.appendChild(acts);
@@ -1008,7 +1028,8 @@
     tool.loading = true;
     var st = $("[data-err-status]", root);
     if (st) st.textContent = "正在載入知識庫…";
-    fetch("/data/api-error-codes.json", { credentials: "same-origin", cache: "force-cache" })
+    // ?v= 取自本腳本的 asset_version；cache:"no-cache" 每次向伺服器驗證（ETag／Last-Modified），資料更新不會被舊快取卡住
+    fetch("/data/api-error-codes.json" + (ASSET_V ? "?v=" + encodeURIComponent(ASSET_V) : ""), { credentials: "same-origin", cache: "no-cache" })
       .then(function (r) {
         if (!r.ok) throw new Error("load");
         return r.json();

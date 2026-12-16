@@ -46,7 +46,7 @@
     "tools": {
       "path": "/tools/",
       "title": "開發者工具",
-      "description": "綠界與藍新金流／電子發票開發者工具共九項：CheckMacValue、AES、TradeInfo、TradeSha、發票封包、Webhook、API 錯誤代碼、JSON 格式化與 URL 編碼，皆在瀏覽器本機運算。",
+      "description": "綠界與藍新金流／電子發票開發者工具：CheckMacValue、AES、TradeInfo、TradeSha、發票封包、Webhook、API 錯誤代碼、JSON 格式化與 URL 編碼，皆在瀏覽器本機運算。",
       "updated": "2026-12-16"
     }
   },
@@ -380,7 +380,7 @@
       "related_tools": ["ecpay-checkmacvalue", "ecpay-invoice-aes", "newebpay-tradeinfo", "webhook-inspector"],
       "docs": [
         ["綠界開發者文件", "https://developers.ecpay.com.tw/", "公開技術文件入口"],
-        ["藍新 API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "會員區下載最新 PDF"]
+        ["藍新 API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "含幕前支付技術串接手冊（錯誤代碼表）"]
       ],
       "updated": "2026-12-16"
     },

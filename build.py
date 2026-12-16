@@ -864,14 +864,17 @@ def main():
         shutil.rmtree(OUT)
     os.makedirs(OUT)
     shutil.copytree(STATIC, os.path.join(OUT, "assets"))
+    # 只發佈前端實際需要的資料檔（白名單）；研究筆記（*.md）與其他 data/ 檔案不得進入 public/
+    PUBLIC_DATA_FILES = ("api-error-codes.json",)
     data_src = os.path.join(ROOT, "data")
     if os.path.isdir(data_src):
         data_out = os.path.join(OUT, "data")
         os.makedirs(data_out, exist_ok=True)
-        for fn in os.listdir(data_src):
+        for fn in PUBLIC_DATA_FILES:
             src = os.path.join(data_src, fn)
-            if os.path.isfile(src) and fn.endswith((".json", ".md")):
-                shutil.copy2(src, os.path.join(data_out, fn))
+            if not os.path.isfile(src):
+                raise SystemExit("缺少公開資料檔 data/%s" % fn)
+            shutil.copy2(src, os.path.join(data_out, fn))
 
     feat_slug = next((s for s in SITE.get("featured", []) if s in bys), None)
     featured = bys[feat_slug] if feat_slug else (articles[0] if articles else None)
@@ -988,7 +991,14 @@ def main():
             arts = [bys_tools[s] for s in t.get("articles", []) if s in bys_tools]
             w = t.get("widget")
             docs_html = docs_fn.get(w, tooldocs.aes_docs)()
-            widget = widget_fn.get(w, toolpages.aes_widget)()
+            if w == "errcodes":
+                # 錯誤卡片的相關連結使用工具／文章名稱，不顯示籠統的「相關工具」
+                widget = toolpages.errcodes_widget({
+                    "tools": {x["slug"]: (x.get("short") or x["title"]) for x in tools},
+                    "articles": {a["slug"]: a["title"] for a in articles},
+                })
+            else:
+                widget = widget_fn.get(w, toolpages.aes_widget)()
             crumbs = ('<li><a href="/">首頁</a></li><li><a href="/tools/">開發者工具</a></li>'
                       '<li><a href="%s" aria-current="page">%s</a></li>' % (path, esc(t.get("short") or t["title"])))
             aside = tooldocs.tool_aside(t, arts, aurl, [(x[0], x[1], x[2]) for x in t.get("docs", [])], tools_by_slug)
@@ -1016,8 +1026,8 @@ def main():
             index.append({
                 "x": "tool", "t": t["title"], "u": path, "d": t["description"],
                 "c": t.get("category_label", "開發者工具"),
-                "k": " ".join([t["title"], t.get("short", ""), "開發者工具", prov, t.get("provider") or "",
-                               "TradeInfo", "TradeSha", "Webhook", "電子發票封包", "錯誤代碼", "JSON", "URL Encode"]
+                # 只放該工具自己的名稱與標籤；不把其他工具的關鍵字塞進每一筆（避免搜尋結果失準）
+                "k": " ".join([t["title"], t.get("short", ""), "開發者工具", prov, t.get("provider") or ""]
                               + t.get("chips", [])),
                 "b": plain(docs_html)[:4000],
             })
@@ -1029,7 +1039,7 @@ def main():
         index.append({
             "x": "tool", "t": tools_meta.get("title", "開發者工具"), "u": "/tools/",
             "d": tools_meta.get("description", ""), "c": "開發者工具",
-            "k": "開發者工具 CheckMacValue AES TradeInfo TradeSha Webhook 錯誤代碼 JSON URL Encode 綠界 藍新 本機", "b": "",
+            "k": " ".join(["開發者工具", "綠界", "藍新"] + [x.get("short") or x["title"] for x in tools]), "b": "",
         })
     write("/assets/search.json", json.dumps(index, ensure_ascii=False, separators=(",", ":")))
     # 404

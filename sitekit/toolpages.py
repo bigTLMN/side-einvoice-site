@@ -312,7 +312,12 @@ def webhook_widget():
     ]) + widget
 
 
-def errcodes_widget():
+def errcodes_widget(link_labels=None):
+    """link_labels：{"tools": {slug: 名稱}, "articles": {slug: 標題}}，供錯誤卡片的相關連結顯示描述性文字。"""
+    import html
+    import json
+    labels_attr = html.escape(json.dumps(link_labels or {"tools": {}, "articles": {}}, ensure_ascii=False,
+                                         separators=(",", ":")), quote=True)
     body = "".join([
         '<div class="tk-field"><label class="tk-lbl" for="err-q">搜尋代碼、官方訊息或中文關鍵字</label>',
         '<input id="err-q" class="tk-input" type="search" data-err-q placeholder="例如 10100058、付款失敗、字軌" ',
@@ -341,7 +346,7 @@ def errcodes_widget():
         '<div class="tk-err-list" data-err-list hidden></div>',
         '<div class="tk-err-empty" data-err-empty hidden>',
         '<p><strong>目前知識庫查無符合的錯誤代碼。</strong></p>',
-        '<p>請調整關鍵字或篩選條件。本站只收錄可自公開官方文件驗證的代碼；綠界完整交易狀態／發票錯誤表與藍新最新 PDF 可能需登入廠商後台取得。</p>',
+        '<p>請調整關鍵字或篩選條件。本站只收錄可自公開官方文件驗證的代碼；綠界完整交易狀態／發票錯誤表需登入廠商後台查詢；藍新僅收錄 MPG 幕前支付章節，其他代碼請查官方手冊。</p>',
         '<ul class="tk-err-official">',
         '<li><a href="https://developers.ecpay.com.tw/" target="_blank" rel="noopener noreferrer">綠界開發者文件</a></li>',
         '<li><a href="https://www.newebpay.com/website/Page/content/download_api" target="_blank" rel="noopener noreferrer">藍新 API 文件下載區</a></li>',
@@ -349,7 +354,8 @@ def errcodes_widget():
         '<div class="tk-notes" data-notes hidden></div>'])
     footer = ('<p class="tk-disclaimer"><strong>注意：</strong>官方訊息與本站補充說明已分開標示。'
               '排查步驟若標「（建議）」則為實務延伸，非官方逐步指令原文。正式串接請以服務商後台／最新文件為準。</p>')
-    widget = '<div class="tk" data-tool="errcodes"><div class="tk-grid">%s%s</div></div>' % (
+    widget = '<div class="tk" data-tool="errcodes" data-link-labels="%s"><div class="tk-grid">%s%s</div></div>' % (
+        labels_attr,
         input_panel("err-in-h", "查詢", "", body),
         output_panel("err-out-h", "結果", "輸入代碼或關鍵字後按「查詢」。知識庫為同源靜態資料，搜尋只在瀏覽器本機進行。", result, footer))
     return privacy_notice([
