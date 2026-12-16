@@ -67,11 +67,15 @@ async function safeClick(page, sel) {
     { w: 1440, h: 900, tag: "desktop1440", dsf: 1 },
     { w: 390, h: 844, tag: "mobile390", dsf: 1 },
     { w: 320, h: 720, tag: "mobile320", dsf: 1 },
+    // 交接要求含 dsf 2 或 3：僅手機 390 淺色補一組，避免爆炸成長
+    { w: 390, h: 844, tag: "mobile390", dsf: 2 },
   ];
   const files = [];
 
   for (const theme of themes) {
     for (const vp of vps) {
+      // dsf2 只跑淺色，節省時間
+      if (vp.dsf > 1 && theme !== "light") continue;
       const name = (...parts) => metaName([...parts, vp.tag, theme, `dsf${vp.dsf}`]);
       const ctx = await browser.newContext({
         viewport: { width: vp.w, height: vp.h },
@@ -88,7 +92,7 @@ async function safeClick(page, sel) {
       await page.goto(BASE + "/", { waitUntil: "networkidle" });
       await page.waitForTimeout(400);
       await shot(page, name("home", "after"));
-      if (vp.w === 390 && theme === "light") {
+      if (vp.w === 390 && theme === "light" && vp.dsf === 1) {
         const el = await page.$(".sec-home-tools");
         if (el) {
           const f = path.join(OUT, name("home-tools-entry", "visible"));
@@ -178,17 +182,66 @@ async function safeClick(page, sel) {
       await page.waitForTimeout(250);
       await shot(page, name("urlcodec", "illegal-percent"));
 
-      // TradeSha + steps
+      // CheckMacValue：計算、驗證一致／不一致
+      await page.goto(BASE + "/tools/ecpay-checkmacvalue/", { waitUntil: "networkidle" });
+      await safeClick(page, "[data-example]");
+      await safeClick(page, "[data-run]");
+      await page.waitForSelector("#cmv-result:not(:empty)", { timeout: 12000 }).catch(() => {});
+      await shot(page, name("cmv", "after-calc"));
+      const cmvVal = (await page.locator("#cmv-result").innerText().catch(() => "")).trim();
+      if (cmvVal) {
+        await page.locator('input[name=cmv-mode][value=verify]').click({ force: true }).catch(() => {});
+        await page.waitForSelector("#cmv-supplied", { state: "visible", timeout: 5000 }).catch(() => {});
+        await page.fill("#cmv-supplied", cmvVal).catch(() => {});
+        await safeClick(page, "[data-run]");
+        await page.waitForSelector(".tk-verdict.is-ok", { timeout: 8000 }).catch(() => {});
+        await shot(page, name("cmv", "verify-match"));
+        await page.fill("#cmv-supplied", "DEADBEEF_MISMATCH").catch(() => {});
+        await safeClick(page, "[data-run]");
+        await page.waitForSelector(".tk-verdict.is-bad", { timeout: 8000 }).catch(() => {});
+        await shot(page, name("cmv", "verify-mismatch"));
+      }
+
+      // TradeInfo：加密、解密成功
+      await page.goto(BASE + "/tools/newebpay-tradeinfo/", { waitUntil: "networkidle" });
+      await safeClick(page, "[data-example]");
+      await safeClick(page, "[data-run]");
+      await page.waitForSelector("#ti-info:not(:empty)", { timeout: 15000 }).catch(() => {});
+      await shot(page, name("tradeinfo", "after-encrypt"));
+      const tiHex = (await page.locator("#ti-info").innerText().catch(() => "")).trim();
+      if (tiHex) {
+        await page.check('input[name=ti-mode][value=dec]').catch(() => {});
+        await page.waitForTimeout(150);
+        await page.fill("#ti-hex", tiHex).catch(() => {});
+        await safeClick(page, "[data-run]");
+        await page.waitForSelector("#ti-plain:not(:empty), [data-dec-out]:not([hidden])", { timeout: 12000 }).catch(() => {});
+        await shot(page, name("tradeinfo", "after-decrypt"));
+      }
+
+      // TradeSha：計算、驗證一致／不一致、步驟展開
       await page.goto(BASE + "/tools/newebpay-tradesha/", { waitUntil: "networkidle" });
       await safeClick(page, "[data-example]");
       await safeClick(page, "[data-run]");
       await page.waitForSelector("#ts-result:not(:empty)", { timeout: 12000 }).catch(() => {});
       await shot(page, name("tradesha", "after-calc"));
+      const tsVal = (await page.locator("#ts-result").innerText().catch(() => "")).trim();
       const steps = page.locator("[data-steps-wrap], details.tk-steps").first();
       if (await steps.count()) {
         await steps.evaluate((el) => { if ("open" in el) el.open = true; }).catch(() => {});
         await page.waitForTimeout(200);
         await shot(page, name("tradesha", "steps-open"));
+      }
+      if (tsVal) {
+        await page.check('input[name=ts-mode][value=verify]').catch(() => {});
+        await page.waitForTimeout(150);
+        await page.fill("#ts-supplied", tsVal).catch(() => {});
+        await safeClick(page, "[data-run]");
+        await page.waitForSelector(".tk-verdict.is-ok", { timeout: 8000 }).catch(() => {});
+        await shot(page, name("tradesha", "verify-match"));
+        await page.fill("#ts-supplied", "00".repeat(32)).catch(() => {});
+        await safeClick(page, "[data-run]");
+        await page.waitForSelector(".tk-verdict.is-bad", { timeout: 8000 }).catch(() => {});
+        await shot(page, name("tradesha", "verify-mismatch"));
       }
 
       // Invreq + items table readability at 320
@@ -198,34 +251,78 @@ async function safeClick(page, sel) {
       await page.waitForSelector("#inv-aes:not(:empty)", { timeout: 20000 }).catch(() => {});
       await shot(page, name("invreq", "after-gen"));
 
-      // AES encrypt/decrypt
+      // AES encrypt / 成功解密（官方範例切解密模式）
       await page.goto(BASE + "/tools/ecpay-invoice-aes/", { waitUntil: "networkidle" });
       await safeClick(page, "[data-example]");
       await safeClick(page, "[data-run]");
       await page.waitForTimeout(500);
       await shot(page, name("aes", "after-run"));
+      await page.check('input[name=aes-mode][value=dec]').catch(() => {});
+      await page.waitForTimeout(150);
+      await safeClick(page, "[data-example]");
+      await safeClick(page, "[data-run]");
+      await page.waitForSelector(".tk-verdict.is-ok, .tk-verdict.is-warn, [data-result]:not([hidden])", { timeout: 12000 }).catch(() => {});
+      await shot(page, name("aes", "after-decrypt"));
 
-      // Webhook
+      // Webhook + 長 payload
       await page.goto(BASE + "/tools/webhook-inspector/", { waitUntil: "networkidle" });
       await safeClick(page, "[data-example]");
       await safeClick(page, "[data-run]");
       await page.waitForTimeout(400);
       await shot(page, name("webhook", "after-parse"));
+      const longWh = "RtnCode=1&MerchantTradeNo=LONG_" + "X".repeat(400) + "&CheckMacValue=ABC&Custom=" + encodeURIComponent("測".repeat(80));
+      await page.locator("textarea").first().fill(longWh).catch(() => {});
+      await safeClick(page, "[data-run]");
+      await page.waitForTimeout(400);
+      await shot(page, name("webhook", "long-payload"));
+
+      // 長 JSON
+      await page.goto(BASE + "/tools/json-formatter/", { waitUntil: "networkidle" });
+      const longJson = JSON.stringify({
+        marker: "P5C_SHOT_LONG",
+        pad: "Z".repeat(1200),
+        rows: Array.from({ length: 40 }, (_, i) => ({ i, v: "val-" + i })),
+      });
+      await page.fill("#jf-in", longJson).catch(() => {});
+      await safeClick(page, "[data-run]");
+      await page.waitForTimeout(400);
+      await shot(page, name("jsonfmt", "long-input"));
 
       await ctx.close();
     }
   }
 
-  // Copy home-before from 5b703a8 overflow/lh artifacts if present is not feasible; mark in manifest
+  // 首頁修改前：對 5b703a8 worktree 預覽拍攝（BASE_BEFORE）
+  const beforeBase = (process.env.BASE_BEFORE || "http://127.0.0.1:8821").replace(/\/$/, "");
+  let homeBeforeNote = "skipped";
+  try {
+    const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: "light" });
+    const bp = await bctx.newPage();
+    const res = await bp.goto(beforeBase + "/", { waitUntil: "networkidle", timeout: 20000 });
+    if (res && res.ok()) {
+      await shot(bp, metaName(["home", "before", "mobile390", "light", "dsf1"]));
+      homeBeforeNote = "captured from BASE_BEFORE=" + beforeBase;
+    } else {
+      homeBeforeNote = "BASE_BEFORE returned " + (res && res.status());
+    }
+    await bctx.close();
+  } catch (e) {
+    homeBeforeNote = "failed: " + String(e.message || e).slice(0, 160);
+  }
+
   const all = fs.readdirSync(OUT).filter((f) => f.endsWith(".png"));
   fs.writeFileSync(
     path.join(OUT, "manifest.json"),
     JSON.stringify({
       base: BASE,
+      base_before: beforeBase,
       commit_sha: commitSha,
+      script: "qa/p5cshot.js",
+      script_note: "fix2: cmv/tradeinfo/verify/decrypt/long/dsf2/home-before",
       created_at: new Date().toISOString(),
-      note: "Filenames include viewport tag, theme, and dsf. Home-before (5b703a8) not captured in this run — see overflow/lighthouse folders for pre-change evidence.",
+      home_before: homeBeforeNote,
       files: all,
+      count: all.length,
     }, null, 2)
   );
   await browser.close();
