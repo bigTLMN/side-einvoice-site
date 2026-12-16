@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from urllib.parse import urlsplit
 
@@ -38,6 +39,9 @@ SUCCESS_NOT_ERROR = {
     ("ecpay", "b2c_invoice", "1"), ("ecpay", "b2c_invoice", "4000003"), ("ecpay", "b2c_invoice", "4000004"),
 }
 SUGGEST = "（建議）"
+OFFICIAL_PREFIX = "（官方）"
+# 固定格式的官方出處註記：必須是句尾完整括號標籤，例如（官方訊息）（官方備註）
+OFFICIAL_TAG_RE = re.compile(r"（官方[^）]*）\s*$")
 
 
 def host_allowed(provider, url):
@@ -58,9 +62,24 @@ def host_allowed(provider, url):
 
 
 def step_is_marked(step):
-    """排查步驟必須以「（建議）」開頭（站內自行延伸），或句中註明官方依據（含「官方」字樣）。"""
+    """排查步驟必須以「（建議）」開頭，或以固定格式註明官方出處。
+
+    官方出處只接受：
+    - 句首「（官方）」
+    - 句尾「（官方…）」標籤（例如「（官方訊息）」「（官方備註）」）
+
+    僅因句中含有「官方」兩字不得放行（例如「依官方規則調整…」）。
+    """
     t = step.strip()
-    return t.startswith(SUGGEST) or "官方" in t
+    if not t:
+        return False
+    if t.startswith(SUGGEST):
+        return True
+    if t.startswith(OFFICIAL_PREFIX):
+        return True
+    if OFFICIAL_TAG_RE.search(t):
+        return True
+    return False
 
 
 def main() -> int:
@@ -143,7 +162,11 @@ def main() -> int:
         for j, step in enumerate(e.get("troubleshooting_steps") or []):
             if isinstance(step, str) and step.strip():
                 if not step_is_marked(step):
-                    errors.append("%s.troubleshooting_steps[%d]: 非官方原文的步驟必須以「（建議）」開頭，或在句中註明官方依據：%s" % (loc, j, step.strip()[:40]))
+                    errors.append(
+                        "%s.troubleshooting_steps[%d]: 必須以「（建議）」開頭，或以固定格式註明官方出處"
+                        "（句首「（官方）」或句尾「（官方…）」）；僅含「官方」兩字不算：%s"
+                        % (loc, j, step.strip()[:40])
+                    )
                 if SUGGEST in step and not step.strip().startswith(SUGGEST):
                     errors.append("%s.troubleshooting_steps[%d]: 「（建議）」標記必須放在句首" % (loc, j))
 
