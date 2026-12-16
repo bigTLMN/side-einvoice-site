@@ -35,6 +35,8 @@ import markdown
 from sitekit.covers import TOPIC_MOTIF, cover_svg, tone_of, mini_vis
 from sitekit.highlight import LANG_LABEL, highlight
 from sitekit.icons import LOGO, icon, _P as ICON_PATHS
+from sitekit import toolpages, tooldocs
+from sitekit.toolkit import tool_layout
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CONTENT = os.path.join(ROOT, "content")
@@ -282,13 +284,16 @@ def contact_email(cls=""):
         ' class="%s"' % cls if cls else "", CONTACT["email"], CONTACT["email"])
 
 
+def live_tools():
+    return [t for t in SITE.get("tools", []) if t.get("status") == "live"]
+
+
 def header_html(path):
     nav = []
     for href, label in SITE["nav"]:
         cur = ' aria-current="page"' if href == path else ""
         nav.append('<a href="%s"%s>%s</a>' % (href, cur, esc(label)))
-    tools = [t for t in SITE.get("tools", []) if t.get("status") == "live"]
-    if tools:
+    if live_tools():
         nav.append('<a href="/tools/"%s>開發者工具</a>' % (' aria-current="page"' if path.startswith("/tools/") else ""))
     mnav = "".join(nav) + '<a href="/about/"%s>關於與聯絡</a>' % (' aria-current="page"' if path == "/about/" else "")
     return """<a class="skip" href="#main">跳到主要內容</a>
@@ -309,6 +314,14 @@ def header_html(path):
 
 def footer_html():
     topics = "".join('<li><a href="/articles/?topic=%s">%s</a></li>' % (t["id"], esc(t["name"])) for t in TOPICS)
+    tools = live_tools()
+    tool_items = "".join('<li><a href="/tools/%s/">%s</a></li>' % (t["slug"], esc(t.get("short") or t["title"])) for t in tools)
+    tools_col = ""
+    if tools:
+        tools_col = ('<div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" '
+                     'aria-controls="ftr-l-tools" disabled>開發者工具{ichev}</button></h2>'
+                     '<ul id="ftr-l-tools"><li><a href="/tools/">工具首頁</a></li>{items}</ul></div>').format(
+            ichev=icon("arrow", "ic ftr-chev"), items=tool_items)
     return """<footer class="ftr"><div class="wrap ftr-grid">
 <div class="ftr-brand"><a class="brand" href="/">{logo}<span class="brand-name">{site}</span></a>
 <p>{site}：專注台灣電子發票、金流、物流的串接與維護。整理各服務商官方文件中容易卡住的地方，也替自架網站代為串接。</p>
@@ -316,13 +329,14 @@ def footer_html():
 <p class="ftr-contact">{ichat}<a href="{line}" target="_blank" rel="noopener">LINE 官方帳號 {lineid}</a>（<a href="{line}" target="_blank" rel="noopener">點此加好友</a>）</p>
 </div>
 <div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l1" disabled>技術教學{ichev}</button></h2><ul id="ftr-l1"><li><a href="/articles/">全部文章</a></li>{topics}</ul></div>
+{tools_col}
 <div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l2" disabled>串接服務{ichev}</button></h2><ul id="ftr-l2"><li><a href="/services/">服務項目</a></li><li><a href="/services/#process">合作流程</a></li><li><a href="/services/#pricing">費用</a></li><li><a href="/services/#contact">聯絡諮詢</a></li></ul></div>
 <div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l3" disabled>關於{ichev}</button></h2><ul id="ftr-l3"><li><a href="/about/">關於與聯絡</a></li><li><a href="/about/#principles">我們的原則</a></li><li><a href="/feed.xml">{irss}RSS 訂閱</a></li><li><a href="/sitemap.xml">網站地圖</a></li></ul></div>
 </div>
 <div class="wrap ftr-bottom">
 <p class="muted">本站文章僅供技術參考，不構成法律或稅務意見。API 規格以各服務商官方文件為準。服務商名稱與商標屬各公司所有，本站為獨立技術整理，與各服務商沒有合作或代理關係。</p>
 <p class="muted">© {year} {site}</p>
-</div></footer>""".format(logo=LOGO, site=esc(SITE["name"]), topics=topics, email=contact_email(), line=CONTACT["line_url"],
+</div></footer>""".format(logo=LOGO, site=esc(SITE["name"]), topics=topics, tools_col=tools_col, email=contact_email(), line=CONTACT["line_url"],
                          lineid=CONTACT["line_id"], imail=icon("mail"), ichat=icon("chat"), irss=icon("rss"), ichev=icon("arrow", "ic ftr-chev"),
                          year=date.today().year)
 
@@ -340,9 +354,27 @@ THEME_JS = ("<script>(function(){try{var t=localStorage.getItem('theme');if(t!==
             "document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>")
 
 
+# 工具頁較嚴格的 CSP（meta）：僅同源靜態資源；允許主題腳本的 inline；禁止 form 外送。
+# frame-ancestors 只能由 HTTP 標頭送出（meta 會被忽略並產生 console 警告），見 serve.py。
+TOOL_CSP = ("default-src 'self'; base-uri 'none'; object-src 'none'; "
+            "form-action 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'none'; "
+            "manifest-src 'none'; media-src 'none'")
+
+
 def layout(title, description, path, body, og_type="website", extra_head="", page="page"):
     url = BASE + path
     full_title = title if title == SITE["name"] else "%s｜%s" % (title, SITE["name"])
+    is_tool = page in ("tool", "tools")
+    tool_assets = ""
+    csp = ""
+    if is_tool:
+        tool_assets = (
+            '<link rel="stylesheet" href="/assets/tools.css?v={ver}">\n'
+            '<script src="/assets/tool-core.js?v={ver}" defer></script>\n'
+            '<script src="/assets/tool-ui.js?v={ver}" defer></script>'
+        ).format(ver=VER)
+        csp = '<meta http-equiv="Content-Security-Policy" content="%s">\n' % TOOL_CSP
     return """<!doctype html>
 <html lang="zh-Hant-TW">
 <head>
@@ -361,11 +393,12 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
-{theme}
+{csp}{theme}
 <link rel="stylesheet" href="/assets/style.css?v={ver}">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="{site}" href="/feed.xml">
 <script src="/assets/app.js?v={ver}" defer></script>
+{tool_assets}
 {extra}
 </head>
 <body class="pg-{page}">
@@ -379,7 +412,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 </html>
 """.format(ft=esc(full_title), desc=esc(description), url=esc(url), ogt=og_type, site=esc(SITE["name"]),
            theme=THEME_JS, ver=VER, extra=extra_head, page=page, header=header_html(path), body=body,
-           footer=footer_html(), search=SEARCH_DIALOG)
+           footer=footer_html(), search=SEARCH_DIALOG, csp=csp, tool_assets=tool_assets)
 
 
 def write(path, content):
@@ -635,6 +668,15 @@ def article_page(a, articles, i_order):
             lang_heads.append((mm.group(1), t["id"]))
     lang_html = ('<nav class="lang-jump" aria-label="範例程式語言"><span class="lang-jump-k">%s範例語言</span>%s</nav>' % (
         icon("code"), "".join('<a href="#%s">%s</a>' % (hid, esc(n)) for n, hid in lang_heads))) if len(lang_heads) >= 2 else ""
+    tool_entry = ""
+    for t in live_tools():
+        if a["slug"] in t.get("articles", []):
+            tool_entry = (
+                '<aside class="tool-entry" aria-label="相關開發者工具">'
+                '<p>需要快速驗證時，可用本站<strong>%s</strong>（瀏覽器本機運算，不上傳金鑰）。</p>'
+                '<a class="btn btn-primary btn-sm" href="/tools/%s/">開啟工具</a></aside>'
+            ) % (esc(t["title"]), esc(t["slug"]))
+            break
     body = """<div class="doc-bar"><button type="button" class="doc-bar-btn" data-drawer="doc-nav" aria-controls="doc-nav" aria-expanded="false">{ilayers}文章導覽</button><button type="button" class="doc-bar-btn" data-drawer="doc-toc" aria-controls="doc-toc" aria-expanded="false">{ilist}本頁目錄</button></div>
 <div class="doc">
 <aside class="doc-side drawer" id="doc-nav" aria-label="技術文件導覽"><div class="drawer-hd"><span>文章導覽</span><button type="button" class="icon-btn" data-drawer-close aria-label="關閉">{iclose}</button></div>{side}</aside>
@@ -646,7 +688,7 @@ def article_page(a, articles, i_order):
 <p class="post-lead">{desc}</p>
 <div class="post-meta"><span class="m">{ical}發布 <time datetime="{d}">{d}</time></span><span class="m">更新 <time datetime="{u}">{u}</time></span><span class="m">{iclock}約 {mins} 分鐘閱讀</span>{langs}</div>
 <div class="tags">{tags}</div>
-{learn}{langj}</header>
+{learn}{langj}{tool_entry}</header>
 <div class="content">{c}</div>
 <aside class="disclaimer"><strong>免責聲明：</strong>本文為一般技術整理，不構成法律、稅務或會計意見。API 欄位與規則可能隨服務商更新而改變，正式上線前請以官方最新文件及實際測試結果為準；稅務問題請洽所轄國稅局或會計師。</aside>
 {pager}
@@ -661,7 +703,7 @@ def article_page(a, articles, i_order):
         badges=badges(a), t=esc(a["title"]), desc=esc(a["description"]), ical=icon("calendar"), iclock=icon("clock"),
         d=a["date"], u=a["updated"], mins=a["minutes"], langs=langs, tags=tags, c=content, pager=pager, related=related,
         imail=icon("mail"), ichat=icon("chat"), email=contact_email(), line=CONTACT["line_url"], lineid=CONTACT["line_id"],
-        toc=toc_block, learn=learn_html, langj=lang_html)
+        toc=toc_block, learn=learn_html, langj=lang_html, tool_entry=tool_entry)
     return path, layout(a["title"], a["description"], path, body, og_type="article", extra_head=extra, page="article"), content
 
 
@@ -840,19 +882,65 @@ def main():
         if n:
             index.append({"x": "topic", "t": TOPIC_TITLE.get(t["id"], t["name"]), "n": t["name"], "u": "/articles/?topic=%s" % t["id"],
                           "d": t["desc"], "k": " ".join(t["keywords"]), "c": "%d 篇" % n})
-    write("/assets/search.json", json.dumps(index, ensure_ascii=False, separators=(",", ":")))
-    # 開發者工具（架構保留：只有 status 為 live 且有內容檔的工具才會輸出與出現在選單）
-    tools = [t for t in SITE.get("tools", []) if t.get("status") == "live"]
+    # 開發者工具頁（由 sitekit 產生；tool-*.js / tools.css 僅掛在工具頁）
+    tools = live_tools()
+    bys_tools = {a["slug"]: a for a in articles}
     if tools:
-        tdir = os.path.join(CONTENT, "tools")
-        items = []
         for t in tools:
-            with open(os.path.join(tdir, t["slug"] + ".html"), encoding="utf-8") as f:
-                tb = f.read()
-            check_simplified(tb, t["slug"])
-            write("/tools/%s/" % t["slug"], layout(t["title"], t["description"], "/tools/%s/" % t["slug"], tb, page="tool"))
-            items.append('<li><a href="/tools/%s/">%s</a><p>%s</p></li>' % (t["slug"], esc(t["title"]), esc(t["description"])))
-        write("/tools/", layout("開發者工具", "在瀏覽器本機執行的串接輔助工具。", "/tools/", '<div class="wrap page"><h1>開發者工具</h1><ul>%s</ul></div>' % "".join(items), page="tools"))
+            path = "/tools/%s/" % t["slug"]
+            arts = [bys_tools[s] for s in t.get("articles", []) if s in bys_tools]
+            docs_html = tooldocs.cmv_docs() if t.get("widget") == "cmv" else tooldocs.aes_docs()
+            widget = toolpages.cmv_widget() if t.get("widget") == "cmv" else toolpages.aes_widget()
+            crumbs = ('<li><a href="/">首頁</a></li><li><a href="/tools/">開發者工具</a></li>'
+                      '<li><a href="%s" aria-current="page">%s</a></li>' % (path, esc(t.get("short") or t["title"])))
+            aside = tooldocs.tool_aside(t, arts, aurl, [(x[0], x[1], x[2]) for x in t.get("docs", [])])
+            body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
+            check_simplified(body, t["slug"])
+            ld = {
+                "@context": "https://schema.org", "@type": "WebApplication",
+                "name": t["title"], "description": t["description"], "url": BASE + path,
+                "applicationCategory": "DeveloperApplication", "operatingSystem": "Any",
+                "inLanguage": "zh-Hant-TW", "isAccessibleForFree": True,
+                "offers": {"@type": "Offer", "price": "0", "priceCurrency": "TWD"},
+            }
+            bl = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "首頁", "item": BASE + "/"},
+                {"@type": "ListItem", "position": 2, "name": "開發者工具", "item": BASE + "/tools/"},
+                {"@type": "ListItem", "position": 3, "name": t["title"], "item": BASE + path},
+            ]}
+            faq_q = []
+            if t.get("widget") == "cmv":
+                faq_q = [
+                    ("檢查碼對不上怎麼辦？", "確認 URL Encode 是否符合綠界 .NET 規則、是否誤把 CheckMacValue 算進去，以及參數值是否被裁切。"),
+                    ("驗證一致代表付款成功嗎？", "不代表。檢查碼一致只表示參數與金鑰相符，仍須確認 RtnCode、金額與訂單狀態。"),
+                ]
+            else:
+                faq_q = [
+                    ("HashKey 長度不對可以自動補齊嗎？", "不可以。必須剛好 16 個 UTF-8 位元組，工具不會自動補齊或截斷。"),
+                    ("解密成功就代表資料可信嗎？", "不代表。AES-CBC 不提供完整性驗證，請搭配 HTTPS、RtnCode 與查詢 API。"),
+                ]
+            faq = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+                {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq_q]}
+            extra = ("\n".join('<script type="application/ld+json">%s</script>' % json.dumps(x, ensure_ascii=False)
+                               for x in (ld, bl, faq)))
+            write(path, layout(t["title"], t["description"], path, body, extra_head=extra, page="tool"))
+            index.append({
+                "x": "tool", "t": t["title"], "u": path, "d": t["description"],
+                "c": t.get("category_label", "開發者工具"),
+                "k": " ".join([t["title"], t.get("short", ""), "開發者工具", "綠界"] + t.get("chips", [])),
+                "b": plain(docs_html)[:4000],
+            })
+        tools_meta = SITE["pages"].get("tools", {})
+        idx_body = tooldocs.index_body(tools, aurl, bys_tools)
+        check_simplified(idx_body, "tools-index")
+        write("/tools/", layout(tools_meta.get("title", "開發者工具"), tools_meta.get("description", ""),
+                                "/tools/", idx_body, page="tools"))
+        index.append({
+            "x": "tool", "t": tools_meta.get("title", "開發者工具"), "u": "/tools/",
+            "d": tools_meta.get("description", ""), "c": "開發者工具",
+            "k": "開發者工具 CheckMacValue AES 綠界 本機", "b": "",
+        })
+    write("/assets/search.json", json.dumps(index, ensure_ascii=False, separators=(",", ":")))
     # 404
     write("404.html", layout("找不到頁面", "找不到這個頁面", "/404.html",
                              '<div class="wrap page nf"><p class="eyebrow">404</p><h1>找不到頁面</h1><p>這個網址不存在，請回到<a href="/">首頁</a>或看看<a href="/articles/">教學文章</a>。</p></div>', page="404"))
@@ -861,7 +949,9 @@ def main():
     latest = max(a["updated"] for a in articles) if articles else str(date.today())
     urls += [(pagemeta[k]["path"], pagemeta[k].get("updated") or latest) for k in ("services", "about", "articles")]
     urls += [("/articles/%s/" % a["slug"], a["updated"]) for a in articles]
-    urls += [("/tools/%s/" % t["slug"], str(date.today())) for t in tools]
+    if tools:
+        urls.append(("/tools/", SITE["pages"].get("tools", {}).get("updated") or str(date.today())))
+        urls += [("/tools/%s/" % t["slug"], t.get("updated") or str(date.today())) for t in tools]
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u, lm in urls:
         sm.append("  <url><loc>%s%s</loc><lastmod>%s</lastmod></url>" % (BASE, u, lm))

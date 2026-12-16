@@ -16,9 +16,10 @@ const R = (name, ok, detail) => { const st = ok === 'PARTIAL' ? 'PARTIAL' : ok ?
 const A1 = '/articles/ecpay-einvoice-api-tutorial/', A2 = '/articles/ecpay-checkmacvalue-guide/';
 async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'error: ' + e.message.split('\n')[0].slice(0, 200)); } }
 (async () => {
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const mk = async (w, opts = {}) => { const ctx = await b.newContext(Object.assign({ viewport: { width: w, height: w < 700 ? 844 : 900 }, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] }, opts)); const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e))); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); pg._errs = errs; return { ctx, pg }; };
   const index = JSON.parse(fs.readFileSync(process.env.PUB + '/assets/search.json', 'utf8'));
+  const articles = index.filter(x => !x.x); // 文章無 x；topic/tool 有 x，不可套用 a.h 章節邏輯
 
   // ---------- 搜尋
   await T('search: open/close/clear/keyboard/focus (1440)', async () => {
@@ -60,13 +61,13 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
     R('search ranking: exact title > API/keyword > section > body', r1[0].startsWith(A2) && /標題/.test(r1[0]) && r2[0].startsWith(A1) && /API/.test(r2[0]) && r3.length > 0 && r4.length > 0, JSON.stringify({ r1, r2, r3, r4 }));
     // 每一個原本可搜尋的章節仍可被搜尋到
     let missing = [];
-    for (const a of index.filter(x => x.x !== 'topic')) for (const [t, id] of a.h) {
+    for (const a of articles) for (const [t, id] of a.h) {
       await pg.fill('#sd-q', t); await pg.waitForTimeout(60);
       while (await pg.locator('[data-sd-more]').count()) { await pg.locator('[data-sd-more]').first().click(); await pg.waitForTimeout(30); }
       const found = await pg.evaluate(h => !!document.querySelector('.sd-list a[href="' + h + '"]'), a.u + '#' + id);
       if (!found) missing.push(a.u + '#' + id);
     }
-    const total = index.filter(x => x.x !== 'topic').reduce((n, a) => n + a.h.length, 0);
+    const total = articles.reduce((n, a) => n + a.h.length, 0);
     R('search: every indexed section still findable (' + total + ' sections)', missing.length === 0, missing.slice(0, 5).join(' '));
     await ctx.close();
   });
@@ -147,15 +148,16 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
   await T('code copy / line numbers / tabs keyboard / horizontal scroll', async () => {
     const { ctx, pg } = await mk(1440);
     await pg.goto(BASE + A2, { waitUntil: 'networkidle' });
-    const md = fs.readFileSync(process.env.REPO + '/content/articles/2026-12-16-ecpay-checkmacvalue-guide.md', 'utf8');
+    const md = fs.readFileSync((process.env.REPO || process.env.PUB.replace(/[\\/]public$/, '')) + '/content/articles/2026-12-16-ecpay-checkmacvalue-guide.md', 'utf8').replace(/\r\n/g, '\n');
     const blocks = [...md.matchAll(/^\x60\x60\x60(\w*)\n([\s\S]*?)^\x60\x60\x60/gm)].map(m => m[2].replace(/\n$/, ''));
     const n = await pg.locator('.code').count(); const bad = [];
+    const norm = (s) => String(s || '').replace(/\r\n/g, '\n').replace(/\n$/, '');
     for (let i = 0; i < n; i++) {
       const c = pg.locator('.code').nth(i);
       await c.locator('[data-ln]').click(); // 開啟行號後再複製
       await c.locator('[data-copy]').click(); await pg.waitForTimeout(120);
       const clip = await pg.evaluate(() => navigator.clipboard.readText());
-      if (clip.replace(/\n$/, '') !== blocks[i]) bad.push(i + ':' + JSON.stringify(clip.slice(0, 40)) + ' vs ' + JSON.stringify((blocks[i] || '').slice(0, 40)));
+      if (norm(clip) !== norm(blocks[i])) bad.push(i + ':' + JSON.stringify(norm(clip).slice(0, 40)) + ' vs ' + JSON.stringify(norm(blocks[i]).slice(0, 40)));
     }
     R('code copy: exact original code, no line numbers (' + n + ' blocks, line numbers ON)', bad.length === 0 && n === blocks.length, bad.slice(0, 3).join(' | '));
     const lnOn = await pg.evaluate(() => document.querySelector('.code').classList.contains('show-ln'));
@@ -188,7 +190,7 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
   await T('deep links + category URLs', async () => {
     const { ctx, pg } = await mk(1440);
     const deep = [];
-    for (const a of index.filter(x => x.x !== 'topic')) { const [t, id] = a.h[Math.floor(a.h.length / 2)]; await pg.goto(BASE + a.u + '#' + encodeURIComponent(id), { waitUntil: 'networkidle' }); await pg.waitForTimeout(300); deep.push(await pg.evaluate(id => { const el = document.getElementById(id); return el ? Math.round(el.getBoundingClientRect().top) : null; }, id)); }
+    for (const a of articles) { const [t, id] = a.h[Math.floor(a.h.length / 2)]; await pg.goto(BASE + a.u + '#' + encodeURIComponent(id), { waitUntil: 'networkidle' }); await pg.waitForTimeout(300); deep.push(await pg.evaluate(id => { const el = document.getElementById(id); return el ? Math.round(el.getBoundingClientRect().top) : null; }, id)); }
     R('deep article links (#anchor) land below sticky header', deep.every(t => t !== null && t >= 60 && t < 220), JSON.stringify(deep));
     const cats = [];
     const ctxData = await (async () => { await pg.goto(BASE + '/articles/', { waitUntil: 'networkidle' }); return pg.evaluate(() => JSON.parse(document.getElementById('kb-ctx-data').textContent)); })();
@@ -313,7 +315,8 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
     await pg.locator('#contact').screenshot({ path: SHOTS + '/inquiry-generator-1440.png' });
     const okText = /尚未選擇/.test(t0) && t1.includes('網站平台：Node.js / Next.js') && t1.includes('服務需求：電子發票串接、金流支付串接') && t1.includes('目前進度：已申請服務商帳號') && t1.includes('想串綠界') && t2.includes('網站平台：Python') && t2.includes('服務需求：電子發票串接\n');
     R('generator: live text from platform / needs (multi) / stage / note', okText, JSON.stringify({ t1, t2 }).slice(0, 400));
-    R('generator: 複製諮詢內容 copies exact text; Email link prefilled via mailto (opens own mail app)', clip === t2.replace('想串綠界 B2C 發票與信用卡付款', '想串綠界 B2C 發票與信用卡付款') && mail.startsWith('mailto:yixin0279@gmail.com?subject=') && decodeURIComponent(mail).includes('網站平台：Python'), mail.slice(0, 80));
+    const norm = (s) => String(s || '').replace(/\r\n/g, '\n');
+    R('generator: 複製諮詢內容 copies exact text; Email link prefilled via mailto (opens own mail app)', norm(clip) === norm(t2) && mail.startsWith('mailto:yixin0279@gmail.com?subject=') && decodeURIComponent(mail).includes('網站平台：Python'), mail.slice(0, 80));
     R('generator: secret-looking input warns and is left out of the text; normal API names not flagged', warn && !t3.includes('ejCk326UnaZWKisg') && warn2 && !t4.includes('pwFHCqoQZGmho4w6') && !warn3, JSON.stringify({ warn, warn2, warn3 }));
     R('generator: no network request while filling / copying / pressing Enter (nothing uploaded)', reqs.length === 0, reqs.join(' '));
     R('generator: no field asks for API Key / HashKey / HashIV / credentials', !/API Key|HashKey|HashIV|金鑰|密碼/.test(formFields), formFields);
@@ -322,7 +325,7 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
   // ---------- 文章頁新增區塊不改動原內容
   await T('article learn block / lang jump', async () => {
     const { ctx, pg } = await mk(1440); const out = [];
-    for (const a of index.filter(x => x.x !== 'topic')) { await pg.goto(BASE + a.u, { waitUntil: 'networkidle' }); out.push(await pg.evaluate(() => ({ n: document.querySelectorAll('.learn li').length, h: Math.round((document.querySelector('.learn') || { getBoundingClientRect: () => ({ height: 0 }) }).getBoundingClientRect().height), inContent: !!document.querySelector('.content .learn'), h1: document.querySelectorAll('h1').length, lang: [...document.querySelectorAll('.lang-jump a')].map(x => x.getAttribute('href')) }))); }
+    for (const a of articles) { await pg.goto(BASE + a.u, { waitUntil: 'networkidle' }); out.push(await pg.evaluate(() => ({ n: document.querySelectorAll('.learn li').length, h: Math.round((document.querySelector('.learn') || { getBoundingClientRect: () => ({ height: 0 }) }).getBoundingClientRect().height), inContent: !!document.querySelector('.content .learn'), h1: document.querySelectorAll('h1').length, lang: [...document.querySelectorAll('.lang-jump a')].map(x => x.getAttribute('href')) }))); }
     const lj = out.find(o => o.lang.length);
     let jumpOk = false; if (lj) { await pg.goto(BASE + A2, { waitUntil: 'networkidle' }); await pg.click('.lang-jump a >> nth=1'); await pg.waitForTimeout(500); jumpOk = await pg.evaluate(() => { const e = document.getElementById(decodeURIComponent(location.hash.slice(1))); const t = e.getBoundingClientRect().top; return t > 50 && t < 220; }); }
     R('「本篇你將學會」on all 4 articles (3–4 points, outside article body, single H1)', out.every(o => o.n >= 3 && o.n <= 4 && !o.inContent && o.h1 === 1), JSON.stringify(out));

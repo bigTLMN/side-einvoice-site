@@ -78,11 +78,18 @@
   function search(raw) {
     var phrase = raw.trim().toLowerCase(), terms = phrase.split(/\s+/).filter(Boolean);
     if (!index) return [];
-    var arts = index.filter(function (a) { return a.x !== "topic"; }), topics = index.filter(function (a) { return a.x === "topic"; });
-    if (!terms.length) return arts.map(function (a) { return { a: a, href: a.u, title: a.t, cat: a.c, text: a.d, secs: [], tier: 0, score: 0 }; });
+    // 文章無 x；主題 x=topic；開發者工具 x=tool（不可與文章共用 a.h 章節邏輯）
+    var arts = index.filter(function (a) { return !a.x; });
+    var topics = index.filter(function (a) { return a.x === "topic"; });
+    var tools = index.filter(function (a) { return a.x === "tool"; });
+    if (!terms.length) {
+      return arts.map(function (a) { return { a: a, href: a.u, title: a.t, cat: a.c, text: a.d, secs: [], tier: 0, score: 0 }; })
+        .concat(tools.map(function (t) { return { tool: true, href: t.u, title: t.t, cat: t.c, text: t.d, secs: [], tier: 0, score: 0 }; }));
+    }
     var out = [];
     arts.forEach(function (a) {
-      var secHit = function (t) { return a.h.some(function (h) { return has(h[0], t); }); };
+      var heads = a.h || [];
+      var secHit = function (t) { return heads.some(function (h) { return has(h[0], t); }); };
       if (!terms.every(function (t) { return has(a.t, t) || has(a.d, t) || has(a.k, t) || has(a.b, t) || secHit(t); })) return;
       var tier = 4;
       if (has(a.t, phrase)) tier = 1;
@@ -91,7 +98,7 @@
       var score = 0;
       terms.forEach(function (t) { if (has(a.t, t)) score += 10; if (has(a.k, t)) score += 5; if (has(a.d, t)) score += 3; if (secHit(t)) score += 2; });
       var secs = [];
-      a.h.forEach(function (h) {
+      heads.forEach(function (h) {
         var n = terms.filter(function (t) { return has(h[0], t); }).length;
         if (n) secs.push({ href: a.u + "#" + h[1], title: h[0], score: n * 10 + (h[0].toLowerCase() === phrase ? 50 : 0) + (has(h[0], phrase) ? 5 : 0) });
       });
@@ -99,6 +106,13 @@
       var t0 = terms[0];
       var txt = has(a.t, t0) || has(a.d, t0) ? a.d : (snippet(a.b, t0) || a.d);
       out.push({ href: a.u, title: a.t, cat: a.c, text: txt, secs: secs, tier: tier, score: score });
+    });
+    tools.forEach(function (t) {
+      if (!terms.every(function (term) { return has(t.t, term) || has(t.d, term) || has(t.k, term) || has(t.b, term); })) return;
+      var tier = has(t.t, phrase) ? 1 : 2;
+      var score = 0;
+      terms.forEach(function (term) { if (has(t.t, term)) score += 10; if (has(t.k, term)) score += 5; if (has(t.d, term)) score += 3; });
+      out.push({ tool: true, href: t.u, title: t.t, cat: t.c || "開發者工具", text: t.d, secs: [], tier: tier, score: score });
     });
     out.sort(function (x, y) { return x.tier - y.tier || y.score - x.score; });
     topics.forEach(function (c) {
@@ -113,7 +127,9 @@
     if (sdClear) sdClear.hidden = !raw;
     results = search(raw); sel = 0; flat = [];
     if (!results.length) { list.innerHTML = '<li class="sd-empty" role="presentation">找不到「' + esc(raw) + '」相關的內容，換個關鍵字試試。</li>'; q.removeAttribute("aria-activedescendant"); return; }
-    var html = [], arts = results.filter(function (r) { return !r.topic; }), cats = results.filter(function (r) { return r.topic; });
+    var html = [], arts = results.filter(function (r) { return !r.topic && !r.tool; });
+    var toolHits = results.filter(function (r) { return r.tool; });
+    var cats = results.filter(function (r) { return r.topic; });
     function opt(kind, r, inner, extra) {
       var i = flat.length; flat.push({ kind: kind, r: r });
       return '<li class="sd-item sd-' + kind + '" role="option" id="sd-o' + i + '" aria-selected="false"' + (extra || "") + ">" + inner + "</li>";
@@ -130,6 +146,13 @@
           });
           if (r.secs.length > SEC_SHOW && !expanded[key]) html.push(opt("more", { key: key }, '<button type="button" tabindex="-1" data-sd-more="' + esc(key) + '">再顯示 ' + (r.secs.length - SEC_SHOW) + " 個相關章節</button>"));
         }
+      });
+    }
+    if (toolHits.length) {
+      html.push('<li class="sd-group" role="presentation">開發者工具<span>' + toolHits.length + "</span></li>");
+      toolHits.forEach(function (r) {
+        html.push(opt("art", r, '<a href="' + esc(r.href) + '" tabindex="-1"><span class="sd-cat">' + esc(r.cat || "開發者工具") +
+          '</span><span class="sd-t">' + hl(r.title, terms) + "</span>" + (r.text ? '<span class="sd-x">' + hl(r.text, terms) + "</span>" : "") + "</a>"));
       });
     }
     if (cats.length) {

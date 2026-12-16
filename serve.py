@@ -28,6 +28,15 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("X-Frame-Options", "DENY")
         p = urlsplit(self.path).path
+        if p.startswith("/tools"):
+            # 與工具頁 meta CSP 對齊；本機 serve 時一併送出，方便驗收
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
+                "form-action 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                "script-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'none'; "
+                "manifest-src 'none'; media-src 'none'",
+            )
         if p.startswith("/assets/"):
             self.send_header("Cache-Control", "public, max-age=86400")
         else:

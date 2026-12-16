@@ -12,7 +12,7 @@ const sdWait = async (p) => {
   await p.waitForTimeout(80);
 };
 (async () => {
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const mk = async (w, theme = 'light') => { const ctx = await b.newContext({ viewport: { width: w, height: w > 600 ? 1000 : 844 }, colorScheme: theme, reducedMotion: 'reduce' }); const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); return { ctx, pg, errs }; };
   // A. 服務頁首屏 CTA
   for (const w of [1440, 390, 320]) {
@@ -107,7 +107,9 @@ const sdWait = async (p) => {
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
     await pg.click('[data-inq-copy]'); await pg.waitForTimeout(200);
     const clip = await pg.evaluate(() => navigator.clipboard.readText());
-    R('generator: 複製諮詢內容 copies exactly the preview text', clip === txt, 'len ' + clip.length + '/' + txt.length);
+    // Windows 剪貼簿可能把 \n 正規成 \r\n；比對時與 mailto body 測試同樣先統一換行
+    const norm = (s) => String(s || '').replace(/\r\n/g, '\n');
+    R('generator: 複製諮詢內容 copies exactly the preview text', norm(clip) === norm(txt), 'len ' + clip.length + '/' + txt.length);
     const store = await pg.evaluate((note) => { const all = []; for (const s of [localStorage, sessionStorage]) for (let i = 0; i < s.length; i++) all.push(s.key(i) + '=' + s.getItem(s.key(i))); return { keys: all.map(x => x.split('=')[0]), hit: all.some(x => x.includes('QA-') || x.includes('補充')), cookie: document.cookie.includes('QA-') }; }, note);
     await pg.reload({ waitUntil: 'networkidle' });
     const afterReload = await pg.evaluate(() => ({ note: document.getElementById('inq-note').value, checked: document.querySelectorAll('[data-inq] input:checked').length }));

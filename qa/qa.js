@@ -14,7 +14,7 @@ const sdWait = async (p) => {
 };
 const results = []; const R = (name, status, detail) => { results.push({ name, status, detail: detail || '' }); };
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || process.env.EDGE || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   // ---- 1) 截圖 + 溢出 + console
   for (const theme of ['light', 'dark']) for (const w of WIDTHS) {
     const ctx = await b.newContext({ viewport: { width: w, height: w < 700 ? 844 : 900 }, colorScheme: theme });

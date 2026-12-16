@@ -97,4 +97,4 @@ cloudflared tunnel info side-site
 - 色彩、字級、間距、圓角、陰影都在 `static/style.css` 開頭的 CSS 變數（:root 與 [data-theme=dark]）。
 - 只用系統字型（Inter／Noto Sans TC 若已安裝會優先使用），沒有外部字型或第三方資源。
 - 首頁的學習路徑、精選文章（site.json 的 `learning_path`、`featured`）：學習路徑若指向不存在的文章或小標，`build.py --check` 會失敗，避免出現壞連結。
-- 開發者工具：site.json 的 `tools` 目前是空的。之後新增工具時放 `content/tools/<slug>.html`，並在 tools 加上 `{"slug": ..., "title": ..., "description": ..., "status": "live"}`；只有 status 為 live 的工具才會輸出頁面、進 sitemap 與出現在選單。涉及 HashKey／HashIV／API Key 的工具一律在瀏覽器本機運算，不得把輸入送到伺服器、第三方或分析工具。
+- 開發者工具：在 `site.json` 的 `tools` 加入項目（`status: live` 才會輸出）。頁面由 `sitekit/toolpages.py`、`sitekit/toolkit.py`、`sitekit/tooldocs.py` 產生；前端演算法在 `static/tool-core.js`，互動在 `static/tool-ui.js`，樣式在 `static/tools.css`（只掛在 `/tools/` 頁）。涉及 HashKey／HashIV 的工具一律在瀏覽器本機運算，不得把輸入送到伺服器、第三方或分析工具。

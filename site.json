@@ -2,7 +2,7 @@
   "name": "台灣發票金流串接筆記",
   "base_url": "https://einvoice.tmfdesk.com",
   "description": "自架網站的電子發票、金流、物流串接教學與代串接服務：綠界、藍新、ezPay、Amego 等台灣服務商的 API 實作筆記，以及從測試環境到上線維護的完整協助。",
-  "asset_version": "6",
+  "asset_version": "8",
   "nav": [
     [
       "/articles/",
@@ -42,6 +42,12 @@
       "path": "/articles/",
       "title": "教學文章",
       "description": "台灣電子發票、金流、物流 API 串接教學：依官方文件整理的欄位說明、加密方式與常見錯誤。"
+    },
+    "tools": {
+      "path": "/tools/",
+      "title": "開發者工具",
+      "description": "綠界 CheckMacValue 與電子發票 AES 加解密等開發者工具：在瀏覽器本機運算，不上傳金鑰或交易資料。",
+      "updated": "2026-03-16"
     }
   },
   "contact": {
@@ -238,7 +244,44 @@
       ]
     }
   ],
-  "tools": [],
+  "tools": [
+    {
+      "slug": "ecpay-checkmacvalue",
+      "title": "綠界金流 CheckMacValue 計算器",
+      "short": "CheckMacValue 計算器",
+      "description": "依綠界全方位金流 SHA-256 規格，在瀏覽器本機計算或驗證 CheckMacValue。支援 JSON、表格與表單字串輸入。",
+      "status": "live",
+      "provider": "ecpay",
+      "category": "payment",
+      "category_label": "綠界 · 金流",
+      "chips": ["SHA-256", "本機運算", "官方範例"],
+      "widget": "cmv",
+      "articles": ["ecpay-checkmacvalue-guide"],
+      "docs": [
+        ["檢查碼機制說明", "https://developers.ecpay.com.tw/2902/", "全方位金流 CheckMacValue 計算步驟"],
+        ["檢查碼常見問題", "https://developers.ecpay.com.tw/69867/", "官方 FAQ"]
+      ],
+      "updated": "2026-03-16"
+    },
+    {
+      "slug": "ecpay-invoice-aes",
+      "title": "綠界電子發票 AES 加解密工具",
+      "short": "電子發票 AES 工具",
+      "description": "依綠界 B2C 電子發票 Data 封包規格，在瀏覽器本機做 AES-128-CBC 加密與解密，支援百分比編碼大小寫選項。",
+      "status": "live",
+      "provider": "ecpay",
+      "category": "einvoice",
+      "category_label": "綠界 · 電子發票",
+      "chips": ["AES-128-CBC", "PKCS7", "本機運算"],
+      "widget": "aes",
+      "articles": ["ecpay-einvoice-api-tutorial"],
+      "docs": [
+        ["參數加密方式說明", "https://developers.ecpay.com.tw/7958/", "AES-128-CBC 與官方測試向量"],
+        ["B2C 電子發票 API", "https://developers.ecpay.com.tw/7896/", "API 技術文件入口"]
+      ],
+      "updated": "2026-03-16"
+    }
+  ],
   "learn": {
     "ecpay-checkmacvalue-guide": [
       "CheckMacValue 在送出訂單與接收付款結果（ReturnURL）時各自的用途",
