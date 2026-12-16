@@ -436,7 +436,6 @@ async function leakFlow(pg, spy, net, wss, label, urlPath, markers, action, expe
   net.length = 0; wss.length = 0; await spyReset(spy);
   const since = Date.now();
   await action();
-  await pg.waitForTimeout(500);
   if (expectInFields && expectInFields.length) {
     const present = await presentInFields(pg, expectInFields);
     R(label + " precondition: sensitive values are really in the fields", present.length === expectInFields.length, "present=" + present.length + "/" + expectInFields.length);
@@ -460,6 +459,19 @@ async function waitKbReady(pg) {
     const st = document.querySelector("[data-err-status]");
     return st && /已載入|載入失敗/.test(st.textContent || "");
   }, { timeout: 15000 });
+}
+
+/** Prefer condition waits over fixed timeouts after tool operate. */
+async function waitToolSettled(pg, extraSel) {
+  const sel = extraSel || "[data-result]:not([hidden]), .tk-msg-err, .tk-verdict.is-ok, .tk-verdict.is-bad, .tk-verdict.is-warn";
+  await pg.waitForSelector(sel, { timeout: 15000 });
+}
+
+async function waitOutText(pg, sel) {
+  await pg.waitForFunction((s) => {
+    const el = document.querySelector(s);
+    return el && String(el.textContent || "").trim().length > 0;
+  }, sel, { timeout: 15000 });
 }
 
 async function main() {
@@ -556,12 +568,12 @@ async function main() {
   await pg.selectOption("[data-err-product]", "b2c_invoice");
   await pg.fill("#err-q", "1");
   await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await pg.waitForSelector("[data-err-list] .tk-err-card.is-exact", { timeout: 10000 });
   const exact1 = await pg.locator("[data-err-list] .tk-err-card.is-exact .tk-err-meta2").allInnerTexts();
   R("error-codes B2C code 1 is split into success + tax_id_verification", exact1.length === 2 && exact1.some((t) => /成功回應碼/.test(t)) && exact1.some((t) => /統編驗證/.test(t)) && !exact1.some((t) => /業務錯誤/.test(t)), JSON.stringify(exact1));
   await pg.fill("#err-q", "4000003");
   await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await pg.waitForSelector("[data-err-list] .tk-err-card.is-exact", { timeout: 10000 });
   const meta4 = await pg.locator("[data-err-list] .tk-err-card.is-exact .tk-err-meta2").allInnerTexts();
   R("error-codes 4000003 labelled as success response, not business error", meta4.length === 1 && /成功回應碼/.test(meta4[0]) && !/業務錯誤/.test(meta4[0]), JSON.stringify(meta4));
   await pg.selectOption("[data-err-provider]", "");
@@ -570,7 +582,7 @@ async function main() {
   // 錯誤卡片：連結文字必須描述性、站內建議步驟必須標示、來源為官方網域
   await pg.fill("#err-q", "MPG01009");
   await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await pg.waitForSelector("[data-err-list] .tk-err-card.is-exact", { timeout: 10000 });
   const card = await pg.locator("[data-err-list] .tk-err-card.is-exact").first().evaluate((el) => ({
     actions: Array.from(el.querySelectorAll(".tk-err-actions a")).map((a) => (a.textContent || "").trim()),
     steps: Array.from(el.querySelectorAll(".tk-err-sec li")).map((li) => (li.textContent || "").trim()),
@@ -584,7 +596,7 @@ async function main() {
   net.length = 0;
   await pg.fill("#err-q", "10100058");
   await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await pg.waitForSelector("[data-err-list] .tk-err-card.is-exact, [data-err-list]", { timeout: 10000 });
   const exactBody = await pg.locator("[data-err-list]").innerText().catch(() => "");
   const exactMeta = await pg.locator("[data-err-meta]").innerText().catch(() => "");
   R("error-codes exact code search", /10100058/.test(exactBody) && /精確/.test(exactMeta), exactMeta + " | " + exactBody.slice(0, 100));
@@ -595,7 +607,7 @@ async function main() {
   await pg.selectOption("[data-err-provider]", "newebpay");
   await pg.fill("#err-q", "");
   await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await pg.waitForSelector("[data-err-list] .tk-err-card, [data-err-empty]", { timeout: 10000 });
   const filterText = await pg.locator("[data-err-list]").innerText().catch(() => "");
   const filterEmpty = await pg.locator("[data-err-empty]").isVisible().catch(() => false);
   R("error-codes provider filter", /藍新|NewebPay|MPG|mpg/i.test(filterText) || (!filterEmpty && filterText.length > 0), filterText.slice(0, 120));
@@ -604,7 +616,7 @@ async function main() {
   await pg.selectOption("[data-err-provider]", "");
   await pg.fill("#err-q", "ZZZ_NO_SUCH_CODE_" + Date.now());
   await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await pg.waitForSelector("[data-err-empty]", { timeout: 10000 });
   const emptyVisible = await pg.locator("[data-err-empty]").isVisible();
   const emptyText = await pg.locator("[data-err-empty]").innerText();
   R("error-codes empty state", emptyVisible && /查無符合/.test(emptyText), emptyText.slice(0, 80));
@@ -613,18 +625,18 @@ async function main() {
   await pg.goto(BASE + "/tools/json-formatter/", { waitUntil: "networkidle" });
   await pg.fill("#jf-in", '{"a":1,"b":2}');
   await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await waitOutText(pg, "#jf-out");
   const pretty = await pg.locator("#jf-out").innerText();
   R("json-formatter pretty", /"a"\s*:\s*1/.test(pretty) && /\n/.test(pretty), pretty.slice(0, 80));
 
   await pg.click("[data-jf-minify]");
-  await pg.waitForTimeout(200);
+  await waitOutText(pg, "#jf-out");
   const mini = await pg.locator("#jf-out").innerText();
   R("json-formatter minify", mini.replace(/\s/g, "") === '{"a":1,"b":2}' || (!/\n/.test(mini) && /"a":1/.test(mini)), mini);
 
   await pg.fill("#jf-in", '{"n":9007199254740993}');
   await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await waitOutText(pg, "#jf-out");
   const bigOut = await pg.locator("#jf-out").innerText();
   const bigWarn = await pg.locator(".tk-msg-warn").allInnerTexts().then((a) => a.join("\n")).catch(() => "");
   R("json-formatter big-int token preserved", bigOut.includes("9007199254740993"), bigOut.slice(0, 80));
@@ -632,13 +644,13 @@ async function main() {
 
   await pg.fill("#jf-in", '{"a":1,"a":2}');
   await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await pg.waitForSelector(".tk-msg-warn, #jf-out:not(:empty)", { timeout: 10000 });
   const dupWarn = await pg.locator(".tk-msg-warn").allInnerTexts().then((a) => a.join("\n")).catch(() => "");
   R("json-formatter dup-key warning", /重複鍵/.test(dupWarn), dupWarn.slice(0, 120) || "no .tk-msg-warn");
 
   await pg.fill("#jf-in", '{"a":');
   await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await pg.waitForSelector(".tk-msg-err", { timeout: 10000 });
   const invMsg = await pg.locator(".tk-msg-err").allInnerTexts().then((a) => a.join("\n")).catch(() => "");
   R("json-formatter invalid JSON error", /語法錯誤|JSON/.test(invMsg), invMsg.slice(0, 160) || "no .tk-msg-err");
 
@@ -646,7 +658,7 @@ async function main() {
   await pg.evaluate(() => { window.__xssJson = 0; });
   await pg.fill("#jf-in", '{"x":"<img src=x onerror=window.__xssJson=1><script>window.__xssJson=1</script>"}');
   await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await waitOutText(pg, "#jf-out");
   const xssJson = await pg.evaluate(() => window.__xssJson === 1);
   const jfHtml = await pg.locator("#jf-out").evaluate((el) => el.innerHTML);
   R("json-formatter XSS textContent", !xssJson && !/<img|<script/i.test(jfHtml), "xss=" + xssJson + " htmlHasTag=" + /<img|<script/i.test(jfHtml));
@@ -657,28 +669,28 @@ async function main() {
   await pg.check('input[name=uc-mode][value=form]');
   await pg.check('input[name=uc-dir][value=encode]');
   await pg.click("[data-run]");
-  await pg.waitForTimeout(200);
+  await waitOutText(pg, "#uc-out");
   const formOut = await pg.locator("#uc-out").innerText();
   R("urlcodec form encode", formOut.includes("+") || formOut.includes("%20"), formOut);
 
   await pg.check('input[name=uc-mode][value=uri]');
   await pg.fill("#uc-in", "測試 100%");
   await pg.click("[data-run]");
-  await pg.waitForTimeout(200);
+  await waitOutText(pg, "#uc-out");
   const uriOut = await pg.locator("#uc-out").innerText();
   R("urlcodec uri encode", /%/.test(uriOut), uriOut.slice(0, 80));
 
   await pg.check('input[name=uc-mode][value=ecpay]');
   await pg.fill("#uc-in", "Hello World!");
   await pg.click("[data-run]");
-  await pg.waitForTimeout(200);
+  await waitOutText(pg, "#uc-out");
   const ecOut = await pg.locator("#uc-out").innerText();
   R("urlcodec ecpay encode", ecOut.includes("+") && ecOut.includes("!"), ecOut);
 
   await pg.check('input[name=uc-mode][value=invoice]');
   await pg.fill("#uc-in", "測 試");
   await pg.click("[data-run]");
-  await pg.waitForTimeout(200);
+  await waitOutText(pg, "#uc-out");
   const invOut = await pg.locator("#uc-out").innerText();
   R("urlcodec invoice encode", /%/.test(invOut), invOut);
 
@@ -687,7 +699,7 @@ async function main() {
   await pg.check('input[name=uc-mode][value=form]');
   await pg.fill("#uc-in", "!'()~ *");
   await pg.click("[data-run]");
-  await pg.waitForTimeout(200);
+  await waitOutText(pg, "#uc-out");
   const formSpecial = await pg.locator("#uc-out").innerText();
   const formExpect = await pg.evaluate(() => new URLSearchParams([["k", "!'()~ *"]]).toString().slice(2));
   R("urlcodec form encode matches URLSearchParams for ! ' ( ) ~", formSpecial === formExpect && formSpecial === "%21%27%28%29%7E+*", "got=" + formSpecial + " expect=" + formExpect);
@@ -703,7 +715,7 @@ async function main() {
     await pg.check('input[name=uc-mode][value=' + mode + ']');
     await pg.fill("#uc-in", input);
     await pg.click("[data-run]");
-    await pg.waitForTimeout(150);
+    await pg.waitForSelector("[data-errors] .tk-msg-err", { timeout: 10000 });
     const errEls = pg.locator("[data-errors] .tk-msg-err");
     const errN = await errEls.count();
     const errText = errN ? (await errEls.allInnerTexts()).join("\n") : "";
@@ -717,13 +729,13 @@ async function main() {
   await pg.check('input[name=uc-mode][value=uri]');
   await pg.fill("#uc-in", "%E4%BD%A0");
   await pg.click("[data-run]");
-  await pg.waitForTimeout(150);
+  await waitOutText(pg, "#uc-out");
   R("urlcodec valid decode has no .tk-msg-err and shows output", (await pg.locator("[data-errors] .tk-msg-err").count()) === 0 && (await pg.locator("#uc-out").innerText()).trim() === "你");
   // 未成對代理字元（無法用鍵盤輸入，直接寫入欄位值）
   await pg.evaluate(() => { document.querySelector("#uc-in").value = "ab\uD800"; });
   await pg.check('input[name=uc-dir][value=encode]');
   await pg.click("[data-run]");
-  await pg.waitForTimeout(150);
+  await pg.waitForSelector("[data-errors] .tk-msg-err", { timeout: 10000 });
   const surErr = await pg.locator("[data-errors] .tk-msg-err").allInnerTexts();
   R("urlcodec lone surrogate shows .tk-msg-err (encode)", surErr.length === 1 && /代理字元/.test(surErr[0]) && (await pg.locator("#uc-out").innerText()).trim() === "", surErr.join("|"));
 
@@ -731,12 +743,13 @@ async function main() {
   await leakFlow(pg, spy, net, wss, "json-formatter", "/tools/json-formatter/", [MARKER], async () => {
     await pg.fill("#jf-in", '{"secret":"' + MARKER + '","n":1}');
     await pg.click("[data-run]");
-    await pg.waitForTimeout(200);
+    await waitOutText(pg, "#jf-out");
     await pg.click("[data-jf-minify]");
-    await pg.waitForTimeout(200);
+    await waitOutText(pg, "#jf-out");
     await pg.click("[data-jf-validate]");
-    await pg.waitForTimeout(200);
+    await waitToolSettled(pg, ".tk-verdict, .tk-msg-err, .tk-msg-warn, #jf-out:not(:empty)");
     await pg.click("[data-run]");
+    await waitOutText(pg, "#jf-out");
   }, [MARKER]);
   const jfShown = await pg.locator("#jf-out").innerText();
   R("json-formatter marker really processed (output contains marker)", jfShown.includes(MARKER), jfShown.slice(0, 60));
@@ -748,13 +761,14 @@ async function main() {
         await pg.check('input[name=uc-dir][value=' + dir + ']');
         await pg.fill("#uc-in", MARKER + " a+b");
         await pg.click("[data-run]");
-        await pg.waitForTimeout(80);
+        await waitToolSettled(pg, "#uc-out:not(:empty), .tk-msg-err");
       }
     }
     await pg.check('input[name=uc-dir][value=encode]');
     await pg.check('input[name=uc-mode][value=uri]');
     await pg.fill("#uc-in", MARKER + " a+b");
     await pg.click("[data-run]");
+    await waitOutText(pg, "#uc-out");
   }, [MARKER]);
   const ucShown = await pg.locator("#uc-out").innerText();
   R("url-codec marker really processed (output contains marker)", ucShown.includes(MARKER), ucShown.slice(0, 60));
@@ -768,7 +782,7 @@ async function main() {
       after: async () => {
         await pg.click("[data-example]");
         await pg.click("[data-run]");
-        await pg.waitForTimeout(500);
+        await waitOutText(pg, "#cmv-result");
       },
     },
     {
@@ -778,7 +792,7 @@ async function main() {
       after: async () => {
         await pg.click("[data-example]");
         await pg.click("[data-run]");
-        await pg.waitForTimeout(500);
+        await waitToolSettled(pg, ".tk-verdict.is-ok, .tk-verdict.is-warn");
       },
     },
     {
@@ -788,7 +802,7 @@ async function main() {
       after: async () => {
         await pg.click("[data-example]");
         await pg.click("[data-run]");
-        await pg.waitForTimeout(500);
+        await waitOutText(pg, "#ti-info");
       },
     },
     {
@@ -798,7 +812,7 @@ async function main() {
       after: async () => {
         await pg.click("[data-example]");
         await pg.click("[data-run]");
-        await pg.waitForTimeout(500);
+        await waitOutText(pg, "#ts-result");
       },
     },
   ];
@@ -813,12 +827,13 @@ async function main() {
   const xss = '<img src=x onerror=window.__xssWh=1><script>window.__xssWh=1</script>RtnCode=1&CheckMacValue=DEAD';
   await pg.locator("textarea").first().fill(xss);
   if (await pg.locator("[data-run]").count()) await pg.click("[data-run]");
-  await pg.waitForTimeout(300);
+  await waitToolSettled(pg, "[data-result]:not([hidden]), .tk-msg-err");
   const xssWh = await pg.evaluate(() => window.__xssWh === 1);
   R("webhook XSS textContent", !xssWh, "xss=" + xssWh);
   await leakFlow(pg, spy, net, wss, "webhook-inspector", "/tools/webhook-inspector/", [MARKER], async () => {
     await pg.locator("textarea").first().fill("RtnCode=1&MerchantTradeNo=" + MARKER + "&TradeAmt=100");
     if (await pg.locator("[data-run]").count()) await pg.click("[data-run]");
+    await waitToolSettled(pg, "[data-result]:not([hidden]), .tk-msg-err");
   }, [MARKER]);
 
   // --- BFCache / 離開頁面後清除 ---
@@ -851,11 +866,11 @@ async function main() {
     if (inSel) {
       await pg.fill(inSel, text);
       await pg.click("[data-run]");
-      await pg.waitForTimeout(250);
+      await waitOutText(pg, outSel || "#jf-out");
     } else {
       await pg.click("[data-example]");
       await pg.click("[data-run]");
-      await pg.waitForTimeout(400);
+      await waitOutText(pg, "#cmv-result");
       secretNote = "example keys";
     }
     const pre = await presentInFields(pg, inSel ? [MARKER] : ["pwFHCqoQZGmho4w6"]);
@@ -887,7 +902,7 @@ async function main() {
     await pg.goto(BASE + "/tools/newebpay-tradesha/", { waitUntil: "networkidle" });
     await pg.click("[data-example]");
     await pg.click("[data-run]");
-    await pg.waitForTimeout(600);
+    await waitOutText(pg, "#ts-result");
     const wrap = pg.locator("[data-steps-wrap]");
     if (await wrap.count()) await wrap.evaluate((el) => { el.open = true; });
     const m1 = await pageOverflow(pg);
@@ -896,7 +911,7 @@ async function main() {
     await pg.goto(BASE + "/tools/ecpay-invoice-request/", { waitUntil: "networkidle" });
     await pg.click("[data-example]");
     await pg.click("[data-run]");
-    await pg.waitForTimeout(800);
+    await waitOutText(pg, "#inv-aes");
     const m2 = await pageOverflow(pg);
     R("overflow invreq after operate @" + w, !m2.overflow, JSON.stringify(m2));
   }
