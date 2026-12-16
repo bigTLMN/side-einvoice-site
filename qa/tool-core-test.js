@@ -426,6 +426,85 @@ const AES_LOWER = "ZD/z07UvdmL3aYz0tsVo+bFXF5VldNcns6ezyfea777KOmLiizrUNDYe+v1bh
     assert.strictEqual(C.urlCodecTransform("form", "decode", r.text).text, long);
   });
 
+  await t("form encode matches WHATWG URLSearchParams for ! ' ( ) ~ * space and ASCII punctuation", async () => {
+    const whatwg = (s) => new URLSearchParams([["k", s]]).toString().slice(2);
+    const samples = ["!", "'", "(", ")", "~", "*", "-", "_", ".", " ", "a b", "!'()~*", "Hello World!", "it's (ok) ~ 100%",
+      "促銷 A+B #/?&=@:;,$[]{}<>\"\\^`|", "😀 test", "\n\t\r", ""];
+    for (let c = 0x20; c < 0x7f; c++) samples.push(String.fromCharCode(c));
+    for (const s of samples) {
+      const r = C.urlCodecTransform("form", "encode", s);
+      assert.ok(r.ok, "encode ok for " + JSON.stringify(s));
+      assert.strictEqual(r.text, whatwg(s), "parity for " + JSON.stringify(s));
+      assert.strictEqual(C.formUrlEncode(s), whatwg(s));
+      assert.strictEqual(C.urlCodecTransform("form", "decode", r.text).text, s, "round-trip for " + JSON.stringify(s));
+    }
+    assert.strictEqual(C.formUrlEncode("!'()~"), "%21%27%28%29%7E");
+    assert.strictEqual(C.formUrlEncode("a b"), "a+b");
+    assert.strictEqual(C.formUrlEncode("a+b"), "a%2Bb");
+  });
+
+  await t("urlcodec rejects lone surrogates in every mode and direction", async () => {
+    const bad = ["\uD800", "a\uDC00b", "x\uD83D", "\uDE00\uD83D"];
+    for (const mode of ["uri", "form", "ecpay", "invoice"]) {
+      for (const dir of ["encode", "decode"]) {
+        for (const s of bad) {
+          const r = C.urlCodecTransform(mode, dir, s);
+          assert.strictEqual(r.ok, false, mode + "/" + dir + " should reject " + JSON.stringify(s));
+          assert.strictEqual(r.text, "");
+          assert.ok(r.errors.length === 1 && /代理字元/.test(r.errors[0]));
+        }
+      }
+    }
+    // 成對的代理字元（emoji）必須正常運作
+    for (const mode of ["uri", "form", "ecpay", "invoice"]) {
+      const enc = C.urlCodecTransform(mode, "encode", "😀");
+      assert.ok(enc.ok, mode);
+      assert.strictEqual(C.urlCodecTransform(mode, "decode", enc.text).text, "😀", mode);
+    }
+  });
+
+  await t("urlcodec decode: illegal percent sequences and invalid UTF-8 are errors in every mode", async () => {
+    const illegal = [
+      "%", "%A", "a%", "100%", "%G1", "%1G", "%zz", "%%41", "% 41", "abc%2",
+      "%FF", "%C0%AF", "%E4%B8", "%E4", "%80", "%ED%A0%80", // 孤立 continuation／過長編碼／截斷／UTF-8 編碼的代理字元
+    ];
+    for (const mode of ["uri", "form", "ecpay", "invoice"]) {
+      for (const s of illegal) {
+        const r = C.urlCodecTransform(mode, "decode", s);
+        assert.strictEqual(r.ok, false, mode + " should reject " + JSON.stringify(s));
+        assert.strictEqual(r.text, "", mode + " no partial output for " + JSON.stringify(s));
+        assert.ok(r.errors.length === 1 && r.errors[0].length > 0);
+      }
+    }
+    // 對照：合法輸入不得被誤判
+    assert.strictEqual(C.urlCodecTransform("uri", "decode", "%E4%BD%A0").text, "你");
+    assert.strictEqual(C.urlCodecTransform("form", "decode", "%E4%BD%A0+%E5%A5%BD").text, "你 好");
+    assert.strictEqual(C.urlCodecTransform("uri", "decode", "a+b").text, "a+b"); // URI Component 不把 + 當空白
+    assert.strictEqual(C.urlCodecTransform("ecpay", "decode", "a+b").text, "a b");
+    assert.strictEqual(C.urlCodecTransform("invoice", "decode", "%e4%bd%a0").text, "你"); // 小寫十六進位亦合法
+  });
+
+  await t("urlcodec double-encoding: single decode does not undo double encode; each pass is reversible", async () => {
+    const s = "50% 折扣 a+b";
+    for (const mode of ["uri", "form", "ecpay", "invoice"]) {
+      const once = C.urlCodecTransform(mode, "encode", s).text;
+      const twice = C.urlCodecTransform(mode, "encode", once).text;
+      assert.notStrictEqual(once, twice, mode + " double-encoded differs");
+      assert.ok(twice.indexOf("%25") >= 0 || twice.indexOf("%25".toLowerCase()) >= 0, mode + " % re-encoded as %25");
+      const back1 = C.urlCodecTransform(mode, "decode", twice).text;
+      assert.strictEqual(back1, once, mode + " one decode returns first-level encoding, not plaintext");
+      assert.notStrictEqual(back1, s);
+      assert.strictEqual(C.urlCodecTransform(mode, "decode", back1).text, s, mode + " two decodes restore plaintext");
+    }
+  });
+
+  await t("urlcodec encode: oversize input rejected without output", async () => {
+    const r = C.urlCodecTransform("uri", "encode", "a".repeat(256 * 1024 + 1));
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.text, "");
+    assert.strictEqual(C.urlCodecTransform("unknown", "encode", "a").ok, false);
+  });
+
   console.log(failed ? "\n" + failed + " FAILED" : "\nALL PASS");
   process.exit(failed ? 1 : 0);
 })();

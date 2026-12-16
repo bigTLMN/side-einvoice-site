@@ -465,7 +465,10 @@
   function formUrlEncode(s) {
     if (s == null) s = "";
     if (!wellFormed(s)) throw err("FORM_ENCODE", "輸入含有未成對的代理字元，無法無損編碼。");
-    return encodeURIComponent(s).replace(/%20/g, "+");
+    // WHATWG application/x-www-form-urlencoded：只保留 A-Z a-z 0-9 * - . _；空白→+，其餘（含 ! ' ( ) ~）一律百分比編碼
+    return encodeURIComponent(s).replace(/%20/g, "+").replace(/[!'()~]/g, function (c) {
+      return "%" + c.charCodeAt(0).toString(16).toUpperCase();
+    });
   }
   function formUrlDecode(s) {
     if (s == null) s = "";
@@ -479,6 +482,10 @@
       return { ok: false, errors: ["輸入超過 " + URL_MAX_CHARS + " 字元上限，請縮短後再試。"], warnings: [], text: "" };
     }
     var warnings = [];
+    // 未成對的代理字元（lone surrogate）在 UTF-8 轉換時會被靜默換成 U+FFFD，所有模式、兩個方向一律拒絕
+    if (!wellFormed(t)) {
+      return { ok: false, errors: ["輸入含有未成對的代理字元（無效的 Unicode），無法無損轉換。"], warnings: [], text: "" };
+    }
     try {
       var out = "";
       if (mode === "uri") {
