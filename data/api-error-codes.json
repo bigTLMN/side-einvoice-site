@@ -1,0 +1,1804 @@
+{
+  "meta": {
+    "researched_at": "2026-12-16",
+    "entry_count": 67,
+    "notes": [
+      "僅收錄可自公開官方頁面／可取得文件副本驗證的代碼；綠界完整交易狀態代碼與電子發票錯誤代碼官方要求登入廠商後台查詢，故無法在此匯出完整表。",
+      "藍新官方 download_api 頁面需登入／會員下載最新 PDF，本次無法從該頁直接下載；MPG 錯誤表改以公開可取得的 MPG_1.1.1 文件副本驗證，並交叉參考藍新服務公告（MPG05005）。正式串接仍應以會員區最新版為準。",
+      "api_scope 刻意區分：http_status（HTTP）、transport（TransCode）、transaction_status／logistics_status（結果／貨態）、business_error／tax_id_verification（業務／驗證錯誤）。相同數字在不同 product 或 api_scope 為不同紀錄。",
+      "綠界物流英文錯誤碼頁（/22544/）為公開可驗證來源；中文完整業務錯誤表與完整貨態代碼檔需後台或下載檔，貨態僅收錄 /7420/ 常用表。",
+      "troubleshooting_steps 中標示「（建議）」者為依官方定義延伸的實務建議，非官方逐步指令原文。",
+      "站內付 2.0 專屬代碼（如 51000xx）因出現在公開交易訊息代碼附錄而收錄於 product=all_in_one；若日後拆產品線可再細分。"
+    ]
+  },
+  "entries": [
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "1",
+      "official_message": "付款成功 / 交易成功（RtnMsg 背景成功常見為「交易成功」；幕前可能為 Succeeded / Success）",
+      "explanation_zh_tw": "此為交易狀態（RtnCode），不是 HTTP 狀態。RtnCode=1 代表付款成功；其餘代碼皆為交易異常，文件要求勿出貨。",
+      "possible_causes": [
+        "消費者已完成付款且綠界判定授權／繳費成功",
+        "若 SimulatePaid=1，則為後台模擬付款通知，並非真實撥款"
+      ],
+      "troubleshooting_steps": [
+        "務必驗證 CheckMacValue 後再信任此結果（官方要求）",
+        "確認 RtnCode 是否為 1；非 1 請勿出貨並記錄 RtnMsg",
+        "若 SimulatePaid=1，請勿做出貨或入帳處理（官方注意事項）",
+        "（建議）同時比對 MerchantTradeNo 與 TradeNo，並做冪等處理避免重送通知重複入帳"
+      ],
+      "source_url": "https://www.ecpay.com.tw/Content/files/gw_p110.pdf",
+      "source_document": "綠界科技全方位金流－信用卡介接技術文件（gw_p110）付款結果通知／RtnCode",
+      "source_version": "V5.6.1（文件標示 2022-06-15）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "ecpay-checkmacvalue-guide",
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transport",
+      "code": "TransCode:1",
+      "official_message": "Success（TransMsg 範例為 Success）",
+      "explanation_zh_tw": "此為傳輸層代碼 TransCode，不是交易結果。文件說明：TransCode=1 僅代表 MerchantID／RqHeader／Data 傳輸資料接收成功；實際業務結果請看解密後 Data 內的 RtnCode。",
+      "possible_causes": [
+        "外層 JSON 封包與加密 Data 已成功被綠界／特店端接收",
+        "不代表刷卡或付款一定成功"
+      ],
+      "troubleshooting_steps": [
+        "解密 Data 後檢查 RtnCode，勿只看 TransCode=1 就出貨（官方區分）",
+        "（建議）若 TransCode 非 1，先檢查加密格式、MerchantID、Timestamp 與環境網址"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9232/",
+      "source_document": "ECPay Developers－站內付 2.0／付款結果通知 ReturnURL（TransCode 說明）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "ecpay-checkmacvalue-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10800001",
+      "official_message": "（官方未完整公開詳細訊息；文件說明此代碼觸動綠界風險控管）",
+      "explanation_zh_tw": "刷卡行為觸動綠界風險控管條件（例如連續刷卡、可疑電話號碼等）。因資安考量，官方不詳盡公開錯誤訊息。",
+      "possible_causes": [
+        "連續刷卡或短時間高風險行為",
+        "電話號碼等資訊觸發風控規則"
+      ],
+      "troubleshooting_steps": [
+        "至廠商管理後台 > 信用卡 > 交易明細查詢；若交易為灰底表示扣款失敗（官方說明）",
+        "若消費者稱銀行已授權但綠界顯示失敗：官方表示此狀況代表綠界未向銀行申請授權成功，即扣款失敗",
+        "若消費者堅持已扣款：請其查銀行帳單明細；若有列帳，上傳客服線上回報（官方流程）"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9108/",
+      "source_document": "ECPay Developers－交易訊息代碼一覽表",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10100248",
+      "official_message": "拒絕交易，請客戶聯繫發卡行確認原因",
+      "explanation_zh_tw": "信用卡被銀行拒絕。拒絕原因可能是資料錯誤、額度不足等；詳細原因需消費者向發卡行確認。官方因資安不公開更細訊息。",
+      "possible_causes": [
+        "發卡行拒絕授權",
+        "卡號／效期／安全碼等資料錯誤",
+        "額度或其他銀行端限制"
+      ],
+      "troubleshooting_steps": [
+        "請消費者聯繫發卡行確認拒絕原因（官方說明）",
+        "（建議）請消費者改用其他卡片或支付方式後重試",
+        "（建議）用 webhook-inspector／後台交易明細核對實際 RtnCode 與 RtnMsg"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9232/",
+      "source_document": "ECPay Developers－ReturnURL 常見交易狀態；並見交易訊息代碼一覽表",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10100252",
+      "official_message": "額度不足，請客戶檢查卡片額度或餘額",
+      "explanation_zh_tw": "銀行端判定額度／餘額不足導致交易失敗（交易狀態代碼）。",
+      "possible_causes": [
+        "信用卡可用額度不足",
+        "帳戶餘額不足"
+      ],
+      "troubleshooting_steps": [
+        "請客戶檢查卡片額度或餘額後重新交易（官方訊息）",
+        "（建議）必要時改用其他支付方式"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9232/",
+      "source_document": "ECPay Developers－ReturnURL 常見交易狀態",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10100254",
+      "official_message": "交易失敗，請客戶聯繫發卡行確認交易限制",
+      "explanation_zh_tw": "銀行端交易限制導致失敗（例如海外交易、類別限制等，細因需向發卡行確認）。",
+      "possible_causes": [
+        "發卡行交易限制",
+        "卡片使用條件不符"
+      ],
+      "troubleshooting_steps": [
+        "請客戶聯繫發卡行確認交易限制（官方訊息）",
+        "（建議）確認是否需開啟網路交易／海外交易等銀行設定"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9232/",
+      "source_document": "ECPay Developers－ReturnURL 常見交易狀態",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10100251",
+      "official_message": "卡片過期，請客戶檢查卡片重新交易",
+      "explanation_zh_tw": "信用卡效期已過期。",
+      "possible_causes": [
+        "卡片效期輸入錯誤或卡片已過期"
+      ],
+      "troubleshooting_steps": [
+        "請客戶檢查卡片效期後重新交易（官方訊息）",
+        "（建議）確認前端效期欄位格式（月／年）是否正確傳遞"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9232/",
+      "source_document": "ECPay Developers－ReturnURL 常見交易狀態",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10100255",
+      "official_message": "報失卡，請客戶更換卡片重新交易",
+      "explanation_zh_tw": "該卡已被掛失／報失。",
+      "possible_causes": [
+        "卡片已向銀行報失"
+      ],
+      "troubleshooting_steps": [
+        "請客戶更換卡片重新交易（官方訊息）"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9232/",
+      "source_document": "ECPay Developers－ReturnURL 常見交易狀態",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10100256",
+      "official_message": "被盜用卡，請客戶更換卡片重新交易",
+      "explanation_zh_tw": "銀行判定為被盜用卡。",
+      "possible_causes": [
+        "發卡行風控判定卡片遭盜用"
+      ],
+      "troubleshooting_steps": [
+        "請客戶更換卡片重新交易（官方訊息）"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9232/",
+      "source_document": "ECPay Developers－ReturnURL 常見交易狀態",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10300066",
+      "official_message": "交易付款結果待確認中，請勿出貨",
+      "explanation_zh_tw": "付款結果尚待確認，文件明確要求請勿出貨，需至廠商管理後台確認已付款完成再出貨。",
+      "possible_causes": [
+        "付款結果尚未最終確認",
+        "需人工／後台再確認交易狀態"
+      ],
+      "troubleshooting_steps": [
+        "請至廠商管理後台確認已付款完成再出貨（官方要求）",
+        "在確認前勿更新為已出貨／已完成（官方要求）",
+        "（建議）保留訂單為待確認並記錄此 RtnCode"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9232/",
+      "source_document": "ECPay Developers－ReturnURL 常見交易狀態",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10100058",
+      "official_message": "付款失敗",
+      "explanation_zh_tw": "常見於輸入卡號後導向 3D 驗證流程出現失敗畫面。官方 Support 提供更換瀏覽器／關閉 VPN／更換 IP 等處理建議。",
+      "possible_causes": [
+        "3D 驗證流程失敗",
+        "瀏覽器版本不符合銀行規範",
+        "IP 位置不符合銀行資安規範",
+        "使用 VPN",
+        "定期定額時付款頁手機號碼與銀行資料不一致"
+      ],
+      "troubleshooting_steps": [
+        "更換瀏覽器或裝置後重新下單（官方建議）",
+        "若有使用 VPN 請暫時關閉並重新下單（官方建議）",
+        "更新瀏覽器版本（官方建議）",
+        "嘗試更換 IP：飛航模式切換、重開機、切換 Wi-Fi／行動數據（官方建議）",
+        "定期定額：確認付款頁手機號碼與銀行資料一致（官方說明）"
+      ],
+      "source_url": "https://support.ecpay.com.tw/31408/",
+      "source_document": "綠界 Support－【金流】常見交易失敗原因",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector",
+        "ecpay-checkmacvalue"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq",
+        "ecpay-checkmacvalue-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10100111",
+      "official_message": "商店交易額度已達上限，請聯繫商店處理 The merchant’s transaction amount has reached it’s limit. Please contact the merchant for help.",
+      "explanation_zh_tw": "因洗錢防制風險考量，綠界會設定商店 30 日內可收款上限；超過後付款畫面或 API 會回傳此訊息。",
+      "possible_causes": [
+        "商店 30 日收款額度已達上限"
+      ],
+      "troubleshooting_steps": [
+        "若為消費者：請洽詢商店處理（官方說明）",
+        "若為商店：參考官方「30日收款額度計算」與「申請提高30日收款額度」說明（Support 文件連結）"
+      ],
+      "source_url": "https://support.ecpay.com.tw/31408/",
+      "source_document": "綠界 Support－【金流】常見交易失敗原因",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector",
+        "ecpay-checkmacvalue"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq",
+        "ecpay-checkmacvalue-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10200141",
+      "official_message": "商店尚未提供任何付款方式，請聯繫商店處理",
+      "explanation_zh_tw": "商店端無法提供可用付款方式。官方列舉常見原因：未開啟收款服務、未提供付款方式、串接參數錯誤、金額超出建單上下限。",
+      "possible_causes": [
+        "商店尚未開啟收款服務",
+        "商店未提供任何付款方式",
+        "串接參數錯誤",
+        "交易金額低於建單下限或超過上限"
+      ],
+      "troubleshooting_steps": [
+        "至綠界廠商後台 > 廠商專區 > 合約及費率 查看單筆建單金額上下限（官方說明）",
+        "確認收款服務已開通且有啟用付款方式（官方列舉原因）",
+        "（建議）核對 ChoosePayment／IgnorePayment 等參數與測試／正式環境金鑰",
+        "完整代碼亦可至廠商專區 > 系統設定 > 交易狀態代碼查詢（官方提示）"
+      ],
+      "source_url": "https://support.ecpay.com.tw/31408/",
+      "source_document": "綠界 Support－【金流】常見交易失敗原因；亦見 developers.ecpay.com.tw/9283/",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector",
+        "ecpay-checkmacvalue"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq",
+        "ecpay-checkmacvalue-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "transaction_status",
+      "code": "10300025",
+      "official_message": "訂單已過期，請回到原廠商頁面重新操作",
+      "explanation_zh_tw": "已超過該筆訂單付款時效，無法繼續付款。",
+      "possible_causes": [
+        "超過訂單付款期限"
+      ],
+      "troubleshooting_steps": [
+        "請回到原商店頁面重新操作／重新建立訂單（官方說明）"
+      ],
+      "source_url": "https://support.ecpay.com.tw/31408/",
+      "source_document": "綠界 Support－【金流】常見交易失敗原因",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector",
+        "ecpay-checkmacvalue"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq",
+        "ecpay-checkmacvalue-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "business_error",
+      "code": "10200146",
+      "official_message": "此商店不支援信用卡分期",
+      "explanation_zh_tw": "分期服務未啟用導致無法使用信用卡分期。",
+      "possible_causes": [
+        "分期服務未啟用",
+        "收款服務狀態未通過／未開通"
+      ],
+      "troubleshooting_steps": [
+        "至會員專區訊息中心或收款審核資料處確認收款服務狀態（官方建議）",
+        "（建議）確認合約是否包含信用卡分期，並聯繫業務／客服開通"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9283/",
+      "source_document": "ECPay Developers－交易訊息代碼一覽表（站內付 2.0 附錄亦收錄）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "business_error",
+      "code": "10300023",
+      "official_message": "本次交易未提供任何付款方式",
+      "explanation_zh_tw": "本次交易沒有可用付款方式。官方指出可能是 MerchantID 錯誤，或收款審核不通過／服務未開通。",
+      "possible_causes": [
+        "MerchantID 錯誤",
+        "收款審核不通過或服務未被開通"
+      ],
+      "troubleshooting_steps": [
+        "至會員專區訊息中心或收款審核資料處確認收款服務狀態（官方建議）",
+        "（建議）核對測試／正式環境 MerchantID、HashKey、HashIV 是否混用",
+        "（建議）使用 ecpay-checkmacvalue 工具驗證檢查碼組字是否正確"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9283/",
+      "source_document": "ECPay Developers－交易訊息代碼一覽表",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "ecpay-checkmacvalue-guide",
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "business_error",
+      "code": "5100066",
+      "official_message": "The merchant has not yet provided any payment method.",
+      "explanation_zh_tw": "商店尚未提供任何付款方式。官方文件特別提醒：常見於使用正式商店代號卻在 Stage（測試）環境執行。",
+      "possible_causes": [
+        "正式 MerchantID 誤用於測試環境（或相反）",
+        "商店未設定／未開通付款方式"
+      ],
+      "troubleshooting_steps": [
+        "檢查是否混用正式商店代號與 Stage 環境（官方說明）",
+        "確認測試環境使用測試 MerchantID／HashKey／HashIV；正式環境使用正式金鑰",
+        "（建議）核對 AioCheckOut API 網址是否為 payment-stage 或 payment"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9108/",
+      "source_document": "ECPay Developers－交易訊息代碼一覽表",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue"
+      ],
+      "related_articles": [
+        "ecpay-checkmacvalue-guide",
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "business_error",
+      "code": "5100070",
+      "official_message": "The transaction amount is below the lower limit or exceeds the upper limit, or no payment method is supported.／建立訂單失敗",
+      "explanation_zh_tw": "建立訂單失敗：交易金額低於下限或超過上限，或無支援的付款方式。官方舉例：TotalAmount 僅 1 元且只提供 ATM 會出現此錯誤；Apple Pay 未完成憑證設定也可能觸發。",
+      "possible_causes": [
+        "交易金額低於或超過申請費率上下限",
+        "測試環境 ATM 訂單金額過低（例如僅 1 元）",
+        "無支援的付款方式",
+        "Apple Pay 未完成廠商後台憑證設定"
+      ],
+      "troubleshooting_steps": [
+        "測試環境請設定 2 元訂單測試（官方解決方式）",
+        "正式環境依申請的金流服務費率上下限調整金額（官方連結：https://www.ecpay.com.tw/Business/payment_fees）",
+        "若為 Apple Pay：完成綠界廠商管理後台「Apple Pay 憑證設定」（官方說明）"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9108/",
+      "source_document": "ECPay Developers－交易訊息代碼一覽表",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "webhook-inspector"
+      ],
+      "related_articles": [
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "business_error",
+      "code": "5100071",
+      "official_message": "The merchant does not have permission to access(Embedded Checkout Page),please contactthe customer service to confirm.／建立訂單失敗",
+      "explanation_zh_tw": "建立訂單失敗：特店沒有嵌入式結帳頁（Embedded Checkout Page／站內付相關）權限，服務未被開通。",
+      "possible_causes": [
+        "站內付／嵌入式結帳服務未開通"
+      ],
+      "troubleshooting_steps": [
+        "聯繫業務人員協助開通（官方說明）",
+        "或填寫服務需求單：https://member.ecpay.com.tw/MemberReg/MerchantRegister（官方連結）"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9108/",
+      "source_document": "ECPay Developers－交易訊息代碼一覽表",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [],
+      "related_articles": [
+        "woocommerce-ecpay-faq"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "all_in_one",
+      "api_scope": "business_error",
+      "code": "5100058",
+      "official_message": "找不到對應的Token資料／The token does not exist.",
+      "explanation_zh_tw": "找不到對應的 Token 資料。官方說明需檢查呼叫的 API 網址是否正確匹配；亦可能為測試／正式環境不匹配。",
+      "possible_causes": [
+        "API 網址與環境不匹配",
+        "Token 已失效或不存在",
+        "SDK／初始化環境參數錯誤"
+      ],
+      "troubleshooting_steps": [
+        "確認呼叫網址與環境匹配（官方正確範例指向 ecpg-stage…/Merchant/GetTokenbyTrade）",
+        "若使用 App SDK：確認 PaymentkitManager.initialize 的 serverType 已切到對應環境（官方 9283 說明）",
+        "（建議）重新取得 Token 後再進行付款流程"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/9108/",
+      "source_document": "ECPay Developers－交易訊息代碼一覽表",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "transport",
+      "code": "TransCode:1",
+      "official_message": "（TransMsg 可能為空字串；文件定義 TransCode=1 為傳輸資料接收成功）",
+      "explanation_zh_tw": "傳輸層成功代碼。實際開立／驗證結果必須看解密後 Data 的 RtnCode，不可把 TransCode 當成發票開立成功。",
+      "possible_causes": [
+        "外層請求／回應封包傳輸成功"
+      ],
+      "troubleshooting_steps": [
+        "AES 解密 Data 並 URLDecode 後檢查 RtnCode（官方流程）",
+        "可使用 ecpay-invoice-aes 工具驗證加解密與編碼步驟"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7896/",
+      "source_document": "ECPay Developers－一般開立發票（B2CInvoice/Issue）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-aes",
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial",
+        "self-hosted-site-einvoice-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "business_error",
+      "code": "1",
+      "official_message": "開立發票成功（Issue 範例 RtnMsg）；統一編號驗證成功時 RtnMsg 範例為「查詢名稱成功」",
+      "explanation_zh_tw": "在「一般開立發票」API 中，RtnCode=1 代表執行成功。注意：同一數字 1 在「觸發開立」API 並非成功碼（觸發成功為 4000003／4000004）；在統編驗證 API 則代表查到公司名稱。請依 api_scope／產品 API 解讀。",
+      "possible_causes": [
+        "開立參數正確且字軌可用（Issue）",
+        "統編格式正確且公開資料有對應名稱（GetCompanyNameByTaxID）"
+      ],
+      "troubleshooting_steps": [
+        "Issue：確認回傳 InvoiceNo／InvoiceDate／RandomNumber 並保存（官方成功欄位）",
+        "統編驗證：僅在查到公司名稱時視為成功；查無資料請見代碼 7（官方規則）",
+        "勿與 TriggerIssue 的成功碼混淆"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7896/",
+      "source_document": "ECPay Developers－一般開立發票；統編驗證見 /32089/",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-aes",
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial",
+        "self-hosted-site-einvoice-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "business_error",
+      "code": "4000003",
+      "official_message": "延後開立成功",
+      "explanation_zh_tw": "觸發開立發票（TriggerIssue）專用成功碼：當 DelayDay > 0 時，RtnCode=4000003 代表延後開立成功。此非一般 Issue API 的成功碼。",
+      "possible_causes": [
+        "已先暫存發票且延遲註記為觸發開立",
+        "DelayDay 大於 0"
+      ],
+      "troubleshooting_steps": [
+        "確認先前已呼叫暫存開立 API，且延遲註記為 2（觸發開立）（官方注意事項）",
+        "保存回傳 Tsr，等待系統於延遲天數到達後自動開立上傳",
+        "（建議）以查詢發票 API／後台核對最終開立狀態"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/15371/",
+      "source_document": "ECPay Developers－觸發開立發票（B2CInvoice/TriggerIssue）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-aes",
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "business_error",
+      "code": "4000004",
+      "official_message": "開立發票成功（觸發後立即開立情境；官方：DelayDay 等於 0 時代表開立發票成功）",
+      "explanation_zh_tw": "觸發開立發票（TriggerIssue）專用成功碼：當 DelayDay 等於 0 時，RtnCode=4000004 代表開立成功。非上述結果則為失敗。",
+      "possible_causes": [
+        "DelayDay 等於 0 的觸發開立",
+        "暫存發票資料正確"
+      ],
+      "troubleshooting_steps": [
+        "確認回傳 Tsr 非空（官方：失敗時 Tsr 為空）",
+        "（建議）再查詢發票明細確認 InvoiceNo 已產生"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/15371/",
+      "source_document": "ECPay Developers－觸發開立發票（B2CInvoice/TriggerIssue）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-aes",
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "business_error",
+      "code": "5070350",
+      "official_message": "（公開開發文件未列出完整官方訊息字串；附錄將此碼與字軌／配號問題一併說明）",
+      "explanation_zh_tw": "電子發票錯誤代碼。公開文件將 5070350 與 1500047 並列，要求檢查當期字軌是否已新增、已啟用，以及發票號碼是否用罄。完整訊息以後台錯誤代碼查詢為準。",
+      "possible_causes": [
+        "當期字軌未新增",
+        "當期字軌未啟用",
+        "發票號碼已用罄"
+      ],
+      "troubleshooting_steps": [
+        "登入綠界廠商管理後台 → 電子發票系統 → 資料管理與維護 → 字軌與配號設定（官方步驟）",
+        "確認當期字軌已新增、已啟用，且號碼未用罄（官方確認事項）",
+        "設定細節請參考電子發票系統操作手冊（官方引用）",
+        "完整代碼可至廠商後台 → 電子發票 → 系統設定 → 錯誤代碼查詢（官方說明）"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/64240/",
+      "source_document": "ECPay Developers－錯誤代碼查詢（B2C 電子發票附錄）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial",
+        "self-hosted-site-einvoice-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "business_error",
+      "code": "1500047",
+      "official_message": "（公開開發文件未列出完整官方訊息字串；附錄將此碼與字軌／配號問題一併說明）",
+      "explanation_zh_tw": "電子發票錯誤代碼，與 5070350 相同官方排查路徑：字軌與配號設定。完整訊息以後台查詢為準。",
+      "possible_causes": [
+        "當期字軌未新增",
+        "當期字軌未啟用",
+        "發票號碼已用罄"
+      ],
+      "troubleshooting_steps": [
+        "登入綠界廠商管理後台 → 電子發票系統 → 資料管理與維護 → 字軌與配號設定（官方步驟）",
+        "確認當期字軌已新增、已啟用，且號碼未用罄（官方確認事項）",
+        "設定細節請參考電子發票系統操作手冊（官方引用）"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/64240/",
+      "source_document": "ECPay Developers－錯誤代碼查詢（B2C 電子發票附錄）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial",
+        "self-hosted-site-einvoice-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "tax_id_verification",
+      "code": "1200125",
+      "official_message": "統一編號檢查碼驗證失敗，請再確認",
+      "explanation_zh_tw": "輸入值不符合統一編號檢查碼邏輯規則。官方要求：僅在此代碼時應停止開立發票。",
+      "possible_causes": [
+        "統一編號檢查碼邏輯不正確",
+        "使用者輸入錯誤"
+      ],
+      "troubleshooting_steps": [
+        "停止開立發票，檢核統一編號是否正確（官方建議動作）",
+        "（建議）於前端提示使用者重新輸入後再呼叫開立 API"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/32089/",
+      "source_document": "ECPay Developers－統一編號驗證（B2CInvoice/GetCompanyNameByTaxID）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-aes",
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial",
+        "self-hosted-site-einvoice-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "tax_id_verification",
+      "code": "2027000",
+      "official_message": "統一編號格式錯誤，請重新確認",
+      "explanation_zh_tw": "輸入值長度不符合 8 碼規範。官方要求應停止開立發票。",
+      "possible_causes": [
+        "統編長度不是 8 碼",
+        "含非數字字元"
+      ],
+      "troubleshooting_steps": [
+        "停止開立發票，檢查統一編號長度（官方建議動作）",
+        "參數 UnifiedBusinessNo／CustomerIdentifier 僅限數字且固定 8 碼（官方參數說明）"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/32089/",
+      "source_document": "ECPay Developers－統一編號驗證（B2CInvoice/GetCompanyNameByTaxID）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-aes",
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial",
+        "self-hosted-site-einvoice-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "tax_id_verification",
+      "code": "7",
+      "official_message": "查無資料",
+      "explanation_zh_tw": "該統一編號在所有公開資料來源中均查無對應資料。官方明確：仍有少部分統編未揭露於公開資料，不影響發票開立，可繼續完成開立。",
+      "possible_causes": [
+        "公開資料集未收錄該統編（例如部分福委會、政府／醫療機構）"
+      ],
+      "troubleshooting_steps": [
+        "可繼續完成發票開立（官方建議動作）",
+        "不要只因查無資料就判定統編錯誤（官方注意事項）"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/32089/",
+      "source_document": "ECPay Developers－統一編號驗證（B2CInvoice/GetCompanyNameByTaxID）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-aes",
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial",
+        "self-hosted-site-einvoice-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "tax_id_verification",
+      "code": "9000001",
+      "official_message": "呼叫財政部API失敗",
+      "explanation_zh_tw": "因網路或外部系統問題無法完成財政部 API 呼叫。官方：不影響發票開立，可繼續完成開立。",
+      "possible_causes": [
+        "財政部檢核 API 當下異常",
+        "網路或外部系統問題"
+      ],
+      "troubleshooting_steps": [
+        "可繼續完成發票開立（官方建議動作）",
+        "（建議）記錄此狀態供後續對帳；勿阻擋正常開立流程"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/32089/",
+      "source_document": "ECPay Developers－統一編號驗證（B2CInvoice/GetCompanyNameByTaxID）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-aes",
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial",
+        "self-hosted-site-einvoice-guide"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "http_status",
+      "code": "400",
+      "official_message": "Invalid request（OpenAPI YAML：'400': description: Invalid request）",
+      "explanation_zh_tw": "此為 HTTP 狀態碼，不是 RtnCode／TransCode。OpenAPI 將 400 標為無效請求；與業務錯誤碼（Data.RtnCode）分層，請勿合併解讀。",
+      "possible_causes": [
+        "請求格式不符合 API 契約",
+        "缺少必填欄位或 JSON 無效"
+      ],
+      "troubleshooting_steps": [
+        "檢查 Content-Type 是否為 application/json、HTTP Method 是否為 POST（官方協定）",
+        "確認外層有 MerchantID、RqHeader.Timestamp、Data（官方必填）",
+        "（建議）先用 ecpay-invoice-request 組出合法請求再重試"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7896/",
+      "source_document": "ECPay Developers－一般開立發票 OpenAPI YAML responses",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-request",
+        "ecpay-invoice-aes"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "b2c_invoice",
+      "api_scope": "http_status",
+      "code": "500",
+      "official_message": "Server error（OpenAPI YAML：'500': description: Server error）",
+      "explanation_zh_tw": "此為 HTTP 狀態碼（伺服器錯誤），不是業務 RtnCode。與傳輸層 TransCode、業務層 RtnCode 分開處理。",
+      "possible_causes": [
+        "綠界端暫時異常",
+        "基礎設施錯誤"
+      ],
+      "troubleshooting_steps": [
+        "（建議）稍後重試並保留 request id／時間戳",
+        "（建議）若持續發生，向綠界技術支援回報（techsupport@ecpay.com.tw，入口頁列示）"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7896/",
+      "source_document": "ECPay Developers－一般開立發票 OpenAPI YAML responses",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-invoice-request"
+      ],
+      "related_articles": [
+        "ecpay-einvoice-api-tutorial"
+      ]
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "business_error",
+      "code": "10500002",
+      "official_message": "LogisticsType Is Null",
+      "explanation_zh_tw": "物流整合 API 業務錯誤碼（RtnCode）。物流類型（LogisticsType）為空。 官方英文附錄持續更新，完整清單亦請至廠商後台查詢。",
+      "possible_causes": [
+        "物流類型（LogisticsType）為空。",
+        "必填物流參數缺失或格式不符"
+      ],
+      "troubleshooting_steps": [
+        "對照物流整合 API 技術文件必填欄位後重送（官方錯誤碼定義）",
+        "完整／最新代碼請至廠商管理後台查詢（官方附錄註明持續更新）",
+        "（建議）用 ecpay-checkmacvalue 驗證物流通知／建單 CheckMacValue"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/22544/",
+      "source_document": "ECPay Developers－Appendix / Error Codes（物流）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "business_error",
+      "code": "10500003",
+      "official_message": "GoodsAmount Is Null",
+      "explanation_zh_tw": "物流整合 API 業務錯誤碼（RtnCode）。商品金額（GoodsAmount）為空。 官方英文附錄持續更新，完整清單亦請至廠商後台查詢。",
+      "possible_causes": [
+        "商品金額（GoodsAmount）為空。",
+        "必填物流參數缺失或格式不符"
+      ],
+      "troubleshooting_steps": [
+        "對照物流整合 API 技術文件必填欄位後重送（官方錯誤碼定義）",
+        "完整／最新代碼請至廠商管理後台查詢（官方附錄註明持續更新）",
+        "（建議）用 ecpay-checkmacvalue 驗證物流通知／建單 CheckMacValue"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/22544/",
+      "source_document": "ECPay Developers－Appendix / Error Codes（物流）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "business_error",
+      "code": "10500005",
+      "official_message": "ReceiverName Is Null",
+      "explanation_zh_tw": "物流整合 API 業務錯誤碼（RtnCode）。收件人姓名（ReceiverName）為空。 官方英文附錄持續更新，完整清單亦請至廠商後台查詢。",
+      "possible_causes": [
+        "收件人姓名（ReceiverName）為空。",
+        "必填物流參數缺失或格式不符"
+      ],
+      "troubleshooting_steps": [
+        "對照物流整合 API 技術文件必填欄位後重送（官方錯誤碼定義）",
+        "完整／最新代碼請至廠商管理後台查詢（官方附錄註明持續更新）",
+        "（建議）用 ecpay-checkmacvalue 驗證物流通知／建單 CheckMacValue"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/22544/",
+      "source_document": "ECPay Developers－Appendix / Error Codes（物流）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "business_error",
+      "code": "10500010",
+      "official_message": "ReceiverStoreID Is Null",
+      "explanation_zh_tw": "物流整合 API 業務錯誤碼（RtnCode）。取件門市代碼（ReceiverStoreID）為空。 官方英文附錄持續更新，完整清單亦請至廠商後台查詢。",
+      "possible_causes": [
+        "取件門市代碼（ReceiverStoreID）為空。",
+        "必填物流參數缺失或格式不符"
+      ],
+      "troubleshooting_steps": [
+        "對照物流整合 API 技術文件必填欄位後重送（官方錯誤碼定義）",
+        "完整／最新代碼請至廠商管理後台查詢（官方附錄註明持續更新）",
+        "（建議）用 ecpay-checkmacvalue 驗證物流通知／建單 CheckMacValue"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/22544/",
+      "source_document": "ECPay Developers－Appendix / Error Codes（物流）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "business_error",
+      "code": "10500029",
+      "official_message": "GoodsAmount Error",
+      "explanation_zh_tw": "物流整合 API 業務錯誤碼（RtnCode）。商品金額不正確（Incorrect goods value）。 官方英文附錄持續更新，完整清單亦請至廠商後台查詢。",
+      "possible_causes": [
+        "商品金額不正確（Incorrect goods value）。",
+        "必填物流參數缺失或格式不符"
+      ],
+      "troubleshooting_steps": [
+        "對照物流整合 API 技術文件必填欄位後重送（官方錯誤碼定義）",
+        "完整／最新代碼請至廠商管理後台查詢（官方附錄註明持續更新）",
+        "（建議）用 ecpay-checkmacvalue 驗證物流通知／建單 CheckMacValue"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/22544/",
+      "source_document": "ECPay Developers－Appendix / Error Codes（物流）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "business_error",
+      "code": "10500041",
+      "official_message": "Recipient’s mobile number is in the wrong format and should start with 09.",
+      "explanation_zh_tw": "物流整合 API 業務錯誤碼（RtnCode）。收件人手機格式錯誤，應以 09 開頭。 官方英文附錄持續更新，完整清單亦請至廠商後台查詢。",
+      "possible_causes": [
+        "收件人手機格式錯誤，應以 09 開頭。",
+        "必填物流參數缺失或格式不符"
+      ],
+      "troubleshooting_steps": [
+        "對照物流整合 API 技術文件必填欄位後重送（官方錯誤碼定義）",
+        "完整／最新代碼請至廠商管理後台查詢（官方附錄註明持續更新）",
+        "（建議）用 ecpay-checkmacvalue 驗證物流通知／建單 CheckMacValue"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/22544/",
+      "source_document": "ECPay Developers－Appendix / Error Codes（物流）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "business_error",
+      "code": "10500049",
+      "official_message": "The Green World account can withdraw the balance as negative or insufficient to pay for the logistics freight.",
+      "explanation_zh_tw": "物流整合 API 業務錯誤碼（RtnCode）。綠界帳戶可提領餘額為負或不足以支付物流運費。 官方英文附錄持續更新，完整清單亦請至廠商後台查詢。",
+      "possible_causes": [
+        "綠界帳戶可提領餘額為負或不足以支付物流運費。",
+        "必填物流參數缺失或格式不符"
+      ],
+      "troubleshooting_steps": [
+        "對照物流整合 API 技術文件必填欄位後重送（官方錯誤碼定義）",
+        "完整／最新代碼請至廠商管理後台查詢（官方附錄註明持續更新）",
+        "（建議）用 ecpay-checkmacvalue 驗證物流通知／建單 CheckMacValue"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/22544/",
+      "source_document": "ECPay Developers－Appendix / Error Codes（物流）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "business_error",
+      "code": "10500050",
+      "official_message": "No information from any sales location yet, no order can be created",
+      "explanation_zh_tw": "物流整合 API 業務錯誤碼（RtnCode）。尚無任何門市／銷售據點資訊，無法建立訂單。 官方英文附錄持續更新，完整清單亦請至廠商後台查詢。",
+      "possible_causes": [
+        "尚無任何門市／銷售據點資訊，無法建立訂單。",
+        "必填物流參數缺失或格式不符"
+      ],
+      "troubleshooting_steps": [
+        "對照物流整合 API 技術文件必填欄位後重送（官方錯誤碼定義）",
+        "完整／最新代碼請至廠商管理後台查詢（官方附錄註明持續更新）",
+        "（建議）用 ecpay-checkmacvalue 驗證物流通知／建單 CheckMacValue"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/22544/",
+      "source_document": "ECPay Developers－Appendix / Error Codes（物流）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "business_error",
+      "code": "10500051",
+      "official_message": "Logistics service cannot be used, please contact Green Circle Technology Customer Service",
+      "explanation_zh_tw": "物流整合 API 業務錯誤碼（RtnCode）。無法使用物流服務，請聯繫綠界客服。 官方英文附錄持續更新，完整清單亦請至廠商後台查詢。",
+      "possible_causes": [
+        "無法使用物流服務，請聯繫綠界客服。",
+        "必填物流參數缺失或格式不符"
+      ],
+      "troubleshooting_steps": [
+        "對照物流整合 API 技術文件必填欄位後重送（官方錯誤碼定義）",
+        "完整／最新代碼請至廠商管理後台查詢（官方附錄註明持續更新）",
+        "（建議）用 ecpay-checkmacvalue 驗證物流通知／建單 CheckMacValue"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/22544/",
+      "source_document": "ECPay Developers－Appendix / Error Codes（物流）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "business_error",
+      "code": "10500056",
+      "official_message": "This member did not apply for logistics services.",
+      "explanation_zh_tw": "物流整合 API 業務錯誤碼（RtnCode）。此會員尚未申請物流服務。 官方英文附錄持續更新，完整清單亦請至廠商後台查詢。",
+      "possible_causes": [
+        "此會員尚未申請物流服務。",
+        "必填物流參數缺失或格式不符"
+      ],
+      "troubleshooting_steps": [
+        "對照物流整合 API 技術文件必填欄位後重送（官方錯誤碼定義）",
+        "完整／最新代碼請至廠商管理後台查詢（官方附錄註明持續更新）",
+        "（建議）用 ecpay-checkmacvalue 驗證物流通知／建單 CheckMacValue"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/22544/",
+      "source_document": "ECPay Developers－Appendix / Error Codes（物流）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "logistics_status",
+      "code": "2030",
+      "official_message": "商品已送至物流中心",
+      "explanation_zh_tw": "此為物流貨態狀態碼（通知參數 RtnCode／查詢之 LogisticsStatus），不是建單業務錯誤碼。適用範圍：7-ELEVEN B2C／C2C（表列）。官方註明各物流商貨態代碼會不定時更新，完整表以後台或貨態代碼檔為準。",
+      "possible_causes": [
+        "物流中心回報狀態：商品已送至物流中心",
+        "7-ELEVEN B2C／C2C（表列）"
+      ],
+      "troubleshooting_steps": [
+        "驗證 CheckMacValue 後再處理狀態（官方要求）",
+        "成功接收後回應純字串 1|OK（不可含 HTML／空白等）（官方要求）",
+        "若未收到通知，可用查詢物流訂單 API 反查（官方說明）",
+        "（建議）同一物流狀態碼在不同物流商意義可能不同，請依 LogisticsSubType 分支處理"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7420/",
+      "source_document": "ECPay Developers－物流狀態通知（常用物流狀態 RtnCode 表）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "logistics_status",
+      "code": "3024",
+      "official_message": "商品已送至物流中心",
+      "explanation_zh_tw": "此為物流貨態狀態碼（通知參數 RtnCode／查詢之 LogisticsStatus），不是建單業務錯誤碼。適用範圍：全家 B2C／C2C、萊爾富 B2C／C2C（表列）。官方註明各物流商貨態代碼會不定時更新，完整表以後台或貨態代碼檔為準。",
+      "possible_causes": [
+        "物流中心回報狀態：商品已送至物流中心",
+        "全家 B2C／C2C、萊爾富 B2C／C2C（表列）"
+      ],
+      "troubleshooting_steps": [
+        "驗證 CheckMacValue 後再處理狀態（官方要求）",
+        "成功接收後回應純字串 1|OK（不可含 HTML／空白等）（官方要求）",
+        "若未收到通知，可用查詢物流訂單 API 反查（官方說明）",
+        "（建議）同一物流狀態碼在不同物流商意義可能不同，請依 LogisticsSubType 分支處理"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7420/",
+      "source_document": "ECPay Developers－物流狀態通知（常用物流狀態 RtnCode 表）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "logistics_status",
+      "code": "2063",
+      "official_message": "商品已送達門市",
+      "explanation_zh_tw": "此為物流貨態狀態碼（通知參數 RtnCode／查詢之 LogisticsStatus），不是建單業務錯誤碼。適用範圍：7-ELEVEN B2C（表列）。官方註明各物流商貨態代碼會不定時更新，完整表以後台或貨態代碼檔為準。",
+      "possible_causes": [
+        "物流中心回報狀態：商品已送達門市",
+        "7-ELEVEN B2C（表列）"
+      ],
+      "troubleshooting_steps": [
+        "驗證 CheckMacValue 後再處理狀態（官方要求）",
+        "成功接收後回應純字串 1|OK（不可含 HTML／空白等）（官方要求）",
+        "若未收到通知，可用查詢物流訂單 API 反查（官方說明）",
+        "（建議）同一物流狀態碼在不同物流商意義可能不同，請依 LogisticsSubType 分支處理"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7420/",
+      "source_document": "ECPay Developers－物流狀態通知（常用物流狀態 RtnCode 表）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "logistics_status",
+      "code": "2073",
+      "official_message": "商品已送達門市",
+      "explanation_zh_tw": "此為物流貨態狀態碼（通知參數 RtnCode／查詢之 LogisticsStatus），不是建單業務錯誤碼。適用範圍：7-ELEVEN C2C（表列）。官方註明各物流商貨態代碼會不定時更新，完整表以後台或貨態代碼檔為準。",
+      "possible_causes": [
+        "物流中心回報狀態：商品已送達門市",
+        "7-ELEVEN C2C（表列）"
+      ],
+      "troubleshooting_steps": [
+        "驗證 CheckMacValue 後再處理狀態（官方要求）",
+        "成功接收後回應純字串 1|OK（不可含 HTML／空白等）（官方要求）",
+        "若未收到通知，可用查詢物流訂單 API 反查（官方說明）",
+        "（建議）同一物流狀態碼在不同物流商意義可能不同，請依 LogisticsSubType 分支處理"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7420/",
+      "source_document": "ECPay Developers－物流狀態通知（常用物流狀態 RtnCode 表）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "logistics_status",
+      "code": "3018",
+      "official_message": "商品已送達門市",
+      "explanation_zh_tw": "此為物流貨態狀態碼（通知參數 RtnCode／查詢之 LogisticsStatus），不是建單業務錯誤碼。適用範圍：全家／萊爾富（表列）。官方註明各物流商貨態代碼會不定時更新，完整表以後台或貨態代碼檔為準。",
+      "possible_causes": [
+        "物流中心回報狀態：商品已送達門市",
+        "全家／萊爾富（表列）"
+      ],
+      "troubleshooting_steps": [
+        "驗證 CheckMacValue 後再處理狀態（官方要求）",
+        "成功接收後回應純字串 1|OK（不可含 HTML／空白等）（官方要求）",
+        "若未收到通知，可用查詢物流訂單 API 反查（官方說明）",
+        "（建議）同一物流狀態碼在不同物流商意義可能不同，請依 LogisticsSubType 分支處理"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7420/",
+      "source_document": "ECPay Developers－物流狀態通知（常用物流狀態 RtnCode 表）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "logistics_status",
+      "code": "2067",
+      "official_message": "消費者成功取件",
+      "explanation_zh_tw": "此為物流貨態狀態碼（通知參數 RtnCode／查詢之 LogisticsStatus），不是建單業務錯誤碼。適用範圍：7-ELEVEN B2C／C2C（表列）。官方註明各物流商貨態代碼會不定時更新，完整表以後台或貨態代碼檔為準。",
+      "possible_causes": [
+        "物流中心回報狀態：消費者成功取件",
+        "7-ELEVEN B2C／C2C（表列）"
+      ],
+      "troubleshooting_steps": [
+        "驗證 CheckMacValue 後再處理狀態（官方要求）",
+        "成功接收後回應純字串 1|OK（不可含 HTML／空白等）（官方要求）",
+        "若未收到通知，可用查詢物流訂單 API 反查（官方說明）",
+        "（建議）同一物流狀態碼在不同物流商意義可能不同，請依 LogisticsSubType 分支處理"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7420/",
+      "source_document": "ECPay Developers－物流狀態通知（常用物流狀態 RtnCode 表）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "logistics_status",
+      "code": "3022",
+      "official_message": "消費者成功取件",
+      "explanation_zh_tw": "此為物流貨態狀態碼（通知參數 RtnCode／查詢之 LogisticsStatus），不是建單業務錯誤碼。適用範圍：全家／萊爾富（表列）。官方註明各物流商貨態代碼會不定時更新，完整表以後台或貨態代碼檔為準。",
+      "possible_causes": [
+        "物流中心回報狀態：消費者成功取件",
+        "全家／萊爾富（表列）"
+      ],
+      "troubleshooting_steps": [
+        "驗證 CheckMacValue 後再處理狀態（官方要求）",
+        "成功接收後回應純字串 1|OK（不可含 HTML／空白等）（官方要求）",
+        "若未收到通知，可用查詢物流訂單 API 反查（官方說明）",
+        "（建議）同一物流狀態碼在不同物流商意義可能不同，請依 LogisticsSubType 分支處理"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7420/",
+      "source_document": "ECPay Developers－物流狀態通知（常用物流狀態 RtnCode 表）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "logistics_status",
+      "code": "2074",
+      "official_message": "消費者七天未取件",
+      "explanation_zh_tw": "此為物流貨態狀態碼（通知參數 RtnCode／查詢之 LogisticsStatus），不是建單業務錯誤碼。適用範圍：7-ELEVEN B2C／C2C（表列）。官方註明各物流商貨態代碼會不定時更新，完整表以後台或貨態代碼檔為準。",
+      "possible_causes": [
+        "物流中心回報狀態：消費者七天未取件",
+        "7-ELEVEN B2C／C2C（表列）"
+      ],
+      "troubleshooting_steps": [
+        "驗證 CheckMacValue 後再處理狀態（官方要求）",
+        "成功接收後回應純字串 1|OK（不可含 HTML／空白等）（官方要求）",
+        "若未收到通知，可用查詢物流訂單 API 反查（官方說明）",
+        "（建議）同一物流狀態碼在不同物流商意義可能不同，請依 LogisticsSubType 分支處理"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7420/",
+      "source_document": "ECPay Developers－物流狀態通知（常用物流狀態 RtnCode 表）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "logistics_status",
+      "code": "3020",
+      "official_message": "消費者七天未取件",
+      "explanation_zh_tw": "此為物流貨態狀態碼（通知參數 RtnCode／查詢之 LogisticsStatus），不是建單業務錯誤碼。適用範圍：全家／萊爾富（表列）。官方註明各物流商貨態代碼會不定時更新，完整表以後台或貨態代碼檔為準。",
+      "possible_causes": [
+        "物流中心回報狀態：消費者七天未取件",
+        "全家／萊爾富（表列）"
+      ],
+      "troubleshooting_steps": [
+        "驗證 CheckMacValue 後再處理狀態（官方要求）",
+        "成功接收後回應純字串 1|OK（不可含 HTML／空白等）（官方要求）",
+        "若未收到通知，可用查詢物流訂單 API 反查（官方說明）",
+        "（建議）同一物流狀態碼在不同物流商意義可能不同，請依 LogisticsSubType 分支處理"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7420/",
+      "source_document": "ECPay Developers－物流狀態通知（常用物流狀態 RtnCode 表）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "logistics_status",
+      "code": "2098",
+      "official_message": "包裹重新配達取件門市",
+      "explanation_zh_tw": "此為物流貨態狀態碼（通知參數 RtnCode／查詢之 LogisticsStatus），不是建單業務錯誤碼。適用範圍：7-ELEVEN B2C／C2C（表列）。官方註明各物流商貨態代碼會不定時更新，完整表以後台或貨態代碼檔為準。",
+      "possible_causes": [
+        "物流中心回報狀態：包裹重新配達取件門市",
+        "7-ELEVEN B2C／C2C（表列）"
+      ],
+      "troubleshooting_steps": [
+        "驗證 CheckMacValue 後再處理狀態（官方要求）",
+        "成功接收後回應純字串 1|OK（不可含 HTML／空白等）（官方要求）",
+        "若未收到通知，可用查詢物流訂單 API 反查（官方說明）",
+        "（建議）同一物流狀態碼在不同物流商意義可能不同，請依 LogisticsSubType 分支處理"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7420/",
+      "source_document": "ECPay Developers－物流狀態通知（常用物流狀態 RtnCode 表）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "ecpay",
+      "product": "logistics",
+      "api_scope": "logistics_status",
+      "code": "2099",
+      "official_message": "包裹重新配達寄件門市",
+      "explanation_zh_tw": "此為物流貨態狀態碼（通知參數 RtnCode／查詢之 LogisticsStatus），不是建單業務錯誤碼。適用範圍：7-ELEVEN C2C（表列）。官方註明各物流商貨態代碼會不定時更新，完整表以後台或貨態代碼檔為準。",
+      "possible_causes": [
+        "物流中心回報狀態：包裹重新配達寄件門市",
+        "7-ELEVEN C2C（表列）"
+      ],
+      "troubleshooting_steps": [
+        "驗證 CheckMacValue 後再處理狀態（官方要求）",
+        "成功接收後回應純字串 1|OK（不可含 HTML／空白等）（官方要求）",
+        "若未收到通知，可用查詢物流訂單 API 反查（官方說明）",
+        "（建議）同一物流狀態碼在不同物流商意義可能不同，請依 LogisticsSubType 分支處理"
+      ],
+      "source_url": "https://developers.ecpay.com.tw/7420/",
+      "source_document": "ECPay Developers－物流狀態通知（常用物流狀態 RtnCode 表）",
+      "source_version": null,
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "ecpay-checkmacvalue",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "transaction_status",
+      "code": "SUCCESS",
+      "official_message": "SUCCESS（Status）；Message 為文字敘述此次交易狀態",
+      "explanation_zh_tw": "MPG 回傳狀態 Status=SUCCESS 代表交易付款成功（即時支付）或取號成功（非即時取號流程，依文件章節）。失敗時 Status 為錯誤代碼（如 MPG03009），與 HTTP 狀態無關。",
+      "possible_causes": [
+        "付款或取號流程成功完成"
+      ],
+      "troubleshooting_steps": [
+        "驗證 TradeSha 後再解密 TradeInfo（官方加密流程）",
+        "以 NotifyURL 結果為訂單是否有效的依據；ReturnURL 主要供結果頁顯示（官方建議）",
+        "可用 newebpay-tradeinfo／newebpay-tradesha 工具核對加解密與檢查碼"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊（公開可取得副本）第七章／第八章 Status 定義",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG01002",
+      "official_message": "時間戳記不可空白（備註：TimeStamp）",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：時間戳記不可空白。",
+      "possible_causes": [
+        "缺少 TimeStamp 參數"
+      ],
+      "troubleshooting_steps": [
+        "檢查 TradeInfo 明文是否含 TimeStamp（官方備註欄）",
+        "（建議）確認時間戳為 Unix 秒且時鐘同步"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG01009",
+      "official_message": "商店代號不可空白（備註：MerchantID）",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：商店代號不可空白。",
+      "possible_causes": [
+        "缺少 MerchantID"
+      ],
+      "troubleshooting_steps": [
+        "確認外層與 TradeInfo 皆帶入正確商店代號",
+        "（建議）確認測試／正式商店代號未混用"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG01012",
+      "official_message": "商店訂單編號不可空白/設定錯誤（備註：MerchantOrderNo：限英數字、底線，長度 30 字）",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：商店訂單編號不可空白/設定錯誤。",
+      "possible_causes": [
+        "訂單編號空白",
+        "含非法字元或超過 30 字"
+      ],
+      "troubleshooting_steps": [
+        "依官方規則調整 MerchantOrderNo 格式後重送"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG01015",
+      "official_message": "訂單金額不可空白/設定錯誤；此筆交易超過商店單筆金額限制，請與商店連繫（備註：Amt）",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：訂單金額不可空白/設定錯誤；此筆交易超過商店單筆金額限制，請與商店連繫。",
+      "possible_causes": [
+        "Amt 空白或格式錯誤",
+        "超過商店單筆金額限制"
+      ],
+      "troubleshooting_steps": [
+        "檢查 Amt 是否為正確整數金額",
+        "若超過單筆上限，請與商店／藍新調整額度（官方訊息）"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG01023",
+      "official_message": "交易加密資料不可空白（備註：TradeInfo）",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：交易加密資料不可空白。",
+      "possible_causes": [
+        "未傳送 TradeInfo"
+      ],
+      "troubleshooting_steps": [
+        "依文件產生 AES 加密 TradeInfo（可用 newebpay-tradeinfo）"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG01024",
+      "official_message": "交易加密 SHA 資料不可空白（備註：TradeSha）",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：交易加密 SHA 資料不可空白。",
+      "possible_causes": [
+        "未傳送 TradeSha"
+      ],
+      "troubleshooting_steps": [
+        "以 Key／IV 對 TradeInfo 計算 SHA256 並轉大寫（可用 newebpay-tradesha）"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG02001",
+      "official_message": "檢查碼錯誤（備註：CheckValue）",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：檢查碼錯誤。",
+      "possible_causes": [
+        "CheckValue 計算錯誤"
+      ],
+      "troubleshooting_steps": [
+        "核對 CheckValue 組字與 HashKey／HashIV（官方備註）",
+        "（建議）確認參數排序與大小寫規則與文件一致"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG02002",
+      "official_message": "查無商店開啟任何金流服務",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：查無商店開啟任何金流服務。",
+      "possible_causes": [
+        "商店尚未開啟任何金流服務"
+      ],
+      "troubleshooting_steps": [
+        "至藍新後台確認金流服務開通狀態",
+        "（建議）聯繫藍新客服確認合約與商店設定"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG02003",
+      "official_message": "支付方式未啟用，請洽客服中心",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：支付方式未啟用，請洽客服中心。",
+      "possible_causes": [
+        "欲使用的支付方式未啟用"
+      ],
+      "troubleshooting_steps": [
+        "洽客服中心開通對應支付方式（官方訊息）",
+        "（建議）確認 CREDIT／VACC／CVS 等開關與前端啟用項目一致"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG03004",
+      "official_message": "商店狀態已被暫停或是關閉，無法進行交易",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：商店狀態已被暫停或是關閉，無法進行交易。",
+      "possible_causes": [
+        "商店被暫停或關閉"
+      ],
+      "troubleshooting_steps": [
+        "確認商店營運狀態",
+        "（建議）聯繫藍新客服復原商店狀態"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG03008",
+      "official_message": "已存在相同的商店訂單編號",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：已存在相同的商店訂單編號。",
+      "possible_causes": [
+        "MerchantOrderNo 重複"
+      ],
+      "troubleshooting_steps": [
+        "更換未使用過的商店訂單編號後重試（官方定義）"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG03009",
+      "official_message": "交易失敗（備註：交易資料 SHA256 檢查不符合；交易資料 TradeInfo 解密失敗；銀行回覆此筆交易授權失敗原因）",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：交易失敗。",
+      "possible_causes": [
+        "TradeSha 驗證失敗",
+        "TradeInfo 解密失敗",
+        "銀行授權失敗",
+        "測試環境模擬失敗亦可能回傳此碼（文件測試說明）"
+      ],
+      "troubleshooting_steps": [
+        "核對 TradeSha 與 TradeInfo（官方備註列舉原因）",
+        "確認 HashKey／HashIV／EncryptType 與環境一致",
+        "若為授權失敗，依銀行回覆原因處理（官方備註）",
+        "可用 newebpay-tradeinfo 與 newebpay-tradesha 重現加解密與檢查碼"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    },
+    {
+      "provider": "newebpay",
+      "product": "mpg",
+      "api_scope": "business_error",
+      "code": "MPG05005",
+      "official_message": "警示交易",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：警示交易。",
+      "possible_causes": [
+        "交易被判定為警示交易"
+      ],
+      "troubleshooting_steps": [
+        "（建議）聯繫藍新風控／客服釐清；官方錯誤表僅標示「警示交易」",
+        "（建議）暫緩出貨並保留交易序號"
+      ],
+      "source_url": "https://firebasestorage.googleapis.com/v0/b/webfile-68.appspot.com/o/Newebpay_MPG_1.1.1.pdf?alt=media&token=ffdfbd95-a0e5-4ddc-9edf-7de8fc49e73f",
+      "source_document": "藍新 MPG 技術串接手冊第十一章 錯誤代碼（公開可取得副本 MPG_1.1.1）",
+      "source_version": "文件版本 MPG_1.1.1；程式版本號 1.6；MPG05005 亦見藍新服務公告（文件 V1.0.9 新增）",
+      "verified_at": "2026-12-16",
+      "related_tools": [
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector"
+      ],
+      "related_articles": []
+    }
+  ]
+}

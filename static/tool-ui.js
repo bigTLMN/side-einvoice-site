@@ -849,6 +849,303 @@
     return tool;
   }
 
+  /* ---------- API 錯誤代碼查詢 ---------- */
+  var ERR_PROVIDER = { ecpay: "綠界", newebpay: "藍新" };
+  var ERR_PRODUCT = {
+    all_in_one: "全方位金流", b2c_invoice: "B2C 電子發票",
+    logistics: "物流", mpg: "MPG 幕前支付"
+  };
+  var ERR_SCOPE = {
+    http_status: "HTTP 狀態", transport: "傳輸層",
+    transaction_status: "交易狀態", logistics_status: "物流狀態",
+    business_error: "業務錯誤", tax_id_verification: "統編驗證"
+  };
+  function initErrcodes(root) {
+    var tool = { root: root, steps: null, revealed: false, kb: null, loading: false };
+    tool.field = function (k) { return { params: $("#err-q") }[k] || null; };
+    tool.fields = function () { return [$("#err-q")]; };
+    tool.resetExtra = function () {
+      var list = $("[data-err-list]", root), empty = $("[data-err-empty]", root), meta = $("[data-err-meta]", root);
+      if (list) { clear(list); list.hidden = true; }
+      if (empty) empty.hidden = true;
+      if (meta) { meta.hidden = true; meta.textContent = ""; }
+      var st = $("[data-err-status]", root);
+      if (st) st.textContent = tool.kb ? ("知識庫已載入 " + tool.kb.entries.length + " 筆；搜尋不會送出網路請求。") : "正在載入知識庫…";
+    };
+    function markText(text, term) {
+      var frag = document.createDocumentFragment();
+      if (!term) { frag.appendChild(document.createTextNode(text)); return frag; }
+      var src = String(text), lower = src.toLowerCase(), q = term.toLowerCase(), from = 0;
+      for (;;) {
+        var i = lower.indexOf(q, from);
+        if (i < 0) { frag.appendChild(document.createTextNode(src.slice(from))); break; }
+        if (i > from) frag.appendChild(document.createTextNode(src.slice(from, i)));
+        var mark = el("mark", "tk-err-mark", src.slice(i, i + q.length));
+        frag.appendChild(mark);
+        from = i + q.length;
+      }
+      return frag;
+    }
+    function hay(e) {
+      return [
+        e.code, e.official_message, e.explanation_zh_tw,
+        (e.possible_causes || []).join(" "), (e.troubleshooting_steps || []).join(" "),
+        e.provider, e.product, e.api_scope, e.source_document || ""
+      ].join("\n").toLowerCase();
+    }
+    function renderCard(e, term, exact) {
+      var card = el("article", "tk-err-card" + (exact ? " is-exact" : ""));
+      var code = el("p", "tk-err-code"); code.appendChild(markText(e.code, term)); card.appendChild(code);
+      var msg = el("p", "tk-err-msg");
+      msg.appendChild(el("strong", null, "官方訊息："));
+      msg.appendChild(markText(e.official_message || "", term));
+      card.appendChild(msg);
+      card.appendChild(el("p", "tk-err-meta2",
+        (ERR_PROVIDER[e.provider] || e.provider) + " · " + (ERR_PRODUCT[e.product] || e.product) +
+        " · " + (ERR_SCOPE[e.api_scope] || e.api_scope) +
+        (e.verified_at ? " · 查閱 " + e.verified_at : "")));
+      var exp = el("div", "tk-err-sec");
+      exp.appendChild(el("h3", null, "說明"));
+      var ep = el("p"); ep.appendChild(markText(e.explanation_zh_tw || "", term)); exp.appendChild(ep);
+      card.appendChild(exp);
+      if (e.possible_causes && e.possible_causes.length) {
+        var c = el("div", "tk-err-sec"); c.appendChild(el("h3", null, "可能原因"));
+        var ul = el("ul"); e.possible_causes.forEach(function (x) { ul.appendChild(el("li", null, x)); });
+        c.appendChild(ul); card.appendChild(c);
+      }
+      if (e.troubleshooting_steps && e.troubleshooting_steps.length) {
+        var s = el("div", "tk-err-sec"); s.appendChild(el("h3", null, "排查建議"));
+        var ol = el("ul"); e.troubleshooting_steps.forEach(function (x) { ol.appendChild(el("li", null, x)); });
+        s.appendChild(ol); card.appendChild(s);
+      }
+      if (e.source_url) {
+        var src = el("div", "tk-err-sec");
+        src.appendChild(el("h3", null, "官方來源"));
+        var a = el("a", null, e.source_document || e.source_url);
+        a.href = e.source_url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        src.appendChild(a);
+        if (e.source_version) src.appendChild(el("p", null, "版本：" + e.source_version));
+        card.appendChild(src);
+      }
+      var acts = el("div", "tk-err-actions");
+      var copyBtn = el("button", "tk-btn tk-btn-sm", "複製此筆"); copyBtn.type = "button";
+      copyBtn.addEventListener("click", function () {
+        var lines = [
+          "代碼：" + e.code,
+          "官方訊息：" + (e.official_message || ""),
+          "說明：" + (e.explanation_zh_tw || ""),
+          "來源：" + (e.source_url || "")
+        ];
+        doCopy(tool, copyBtn, lines.join("\n"), false);
+      });
+      acts.appendChild(copyBtn);
+      (e.related_tools || []).forEach(function (slug) {
+        var link = el("a", "btn btn-ghost btn-sm", "相關工具");
+        link.href = "/tools/" + slug + "/";
+        acts.appendChild(link);
+      });
+      (e.related_articles || []).forEach(function (slug) {
+        var link = el("a", "btn btn-ghost btn-sm", "相關教學");
+        link.href = "/articles/" + slug + "/";
+        acts.appendChild(link);
+      });
+      card.appendChild(acts);
+      return card;
+    }
+    function search() {
+      resetOutput(tool);
+      var list = $("[data-err-list]", root), empty = $("[data-err-empty]", root), meta = $("[data-err-meta]", root);
+      clear(list); list.hidden = true; empty.hidden = true; meta.hidden = true;
+      if (!tool.kb) {
+        setMsgs(tool, ["知識庫尚未載入完成，請稍後再試。"], []);
+        return;
+      }
+      var term = ($("#err-q").value || "").trim();
+      var prov = ($("[data-err-provider]", root) || {}).value || "";
+      var prod = ($("[data-err-product]", root) || {}).value || "";
+      var q = term.toLowerCase();
+      var hits = [];
+      tool.kb.entries.forEach(function (e) {
+        if (prov && e.provider !== prov) return;
+        if (prod && e.product !== prod) return;
+        var exact = term && String(e.code).toLowerCase() === q;
+        var soft = !term || hay(e).indexOf(q) >= 0;
+        if (!soft) return;
+        hits.push({ e: e, exact: !!exact, rank: exact ? 0 : 1 });
+      });
+      hits.sort(function (a, b) {
+        if (a.rank !== b.rank) return a.rank - b.rank;
+        return String(a.e.code).localeCompare(String(b.e.code), "en");
+      });
+      if (!hits.length) {
+        empty.hidden = false;
+        verdict(tool, "warn", "目前知識庫查無符合的錯誤代碼。");
+        showResult(tool, true);
+        return;
+      }
+      meta.hidden = false;
+      meta.textContent = "找到 " + hits.length + " 筆" + (term ? "（精確代碼優先）" : "") + "；搜尋僅在本機比對。";
+      hits.slice(0, 50).forEach(function (h) { list.appendChild(renderCard(h.e, term, h.exact)); });
+      list.hidden = false;
+      if (hits.length > 50) setMsgs(tool, [], ["結果超過 50 筆，僅顯示前 50 筆；請加上更精確的代碼或篩選。"]);
+      else setMsgs(tool, [], []);
+      verdict(tool, "ok", "查詢完成。");
+      showResult(tool, true);
+    }
+    tool.run = search;
+    $("[data-run]", root).addEventListener("click", search);
+    $("[data-reset]", root).addEventListener("click", function () {
+      $("#err-q").value = "";
+      var p1 = $("[data-err-provider]", root), p2 = $("[data-err-product]", root);
+      if (p1) p1.value = ""; if (p2) p2.value = "";
+      resetAll(tool); $("#err-q").focus();
+    });
+    $("#err-q").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); search(); }
+    });
+    setupJump(tool);
+    // 頁面載入後抓取同源靜態知識庫；之後搜尋不再發網路請求
+    tool.loading = true;
+    var st = $("[data-err-status]", root);
+    if (st) st.textContent = "正在載入知識庫…";
+    fetch("/data/api-error-codes.json", { credentials: "same-origin", cache: "force-cache" })
+      .then(function (r) {
+        if (!r.ok) throw new Error("load");
+        return r.json();
+      })
+      .then(function (data) {
+        if (!data || !Array.isArray(data.entries)) throw new Error("shape");
+        tool.kb = data;
+        tool.loading = false;
+        if (st) st.textContent = "知識庫已載入 " + data.entries.length + " 筆；搜尋不會送出網路請求。";
+      })
+      .catch(function () {
+        tool.loading = false;
+        if (st) st.textContent = "知識庫載入失敗。請重新整理頁面；若持續失敗請回報。";
+        setMsgs(tool, ["無法載入錯誤代碼知識庫（同源靜態檔）。"], []);
+      });
+    return tool;
+  }
+
+  /* ---------- JSON Formatter ---------- */
+  function initJsonfmt(root) {
+    var tool = { root: root, steps: null, revealed: false, ackLossy: false };
+    tool.field = function (k) { return { params: $("#jf-in") }[k] || null; };
+    tool.fields = function () { return [$("#jf-in")]; };
+    function indentStr() {
+      var r = $("input[name=jf-indent]:checked", root);
+      return r && r.value === "4" ? "    " : "  ";
+    }
+    function utf8Bytes(s) {
+      try { return new TextEncoder().encode(s).length; } catch (e) { return s.length; }
+    }
+    function stats(src, out) {
+      return "輸入 " + src.length + " 字元／" + utf8Bytes(src) + " 位元組" +
+        (out != null ? " → 輸出 " + out.length + " 字元／" + utf8Bytes(out) + " 位元組" : "");
+    }
+    function warnFrom(f) {
+      var w = [];
+      if (f.dupKeys && f.dupKeys.length) w.push("偵測到重複鍵名：" + f.dupKeys.slice(0, 8).join("、") + (f.dupKeys.length > 8 ? "…" : "") + "。輸出依原文保留，但許多解析器只取最後一個。");
+      if (f.lossyNumbers && f.lossyNumbers.length) w.push("部分數字無法被 JavaScript Number 無損表示（路徑：" + f.lossyNumbers.slice(0, 6).join("、") + (f.lossyNumbers.length > 6 ? "…" : "") + "）。輸出仍保留原文 token，請勿宣稱對所有語言完全無損。");
+      if (f.loneSurrogates && f.loneSurrogates.length) w.push("含有未成對的代理字元，UTF-8 轉換可能有損。");
+      return w;
+    }
+    function runMode(mode) {
+      resetOutput(tool);
+      var src = $("#jf-in").value;
+      if (!src.trim()) { setMsgs(tool, ["請輸入 JSON。"], []); return; }
+      if (src.length > (C.JSON_MAX_CHARS || 524288)) {
+        setMsgs(tool, ["輸入超過 " + (C.JSON_MAX_CHARS || 524288) + " 字元上限。"], []);
+        return;
+      }
+      if (mode === "validate") {
+        var p = C.parseJson(src);
+        if (!p.ok) {
+          setMsgs(tool, ["JSON 語法錯誤：第 " + p.error.line + " 行第 " + p.error.col + " 個字附近，" + p.error.msg + "。"], []);
+          return;
+        }
+        $("#jf-stats").textContent = stats(src);
+        $("#jf-out").textContent = "語法有效。";
+        setMsgs(tool, [], warnFrom(p));
+        verdict(tool, "ok", "JSON 語法有效。");
+        showResult(tool, true);
+        return;
+      }
+      var indent = mode === "minify" ? "" : indentStr();
+      var f = mode === "minify" ? C.minifyJson(src) : C.formatJson(src, indent);
+      if (!f.ok) { setMsgs(tool, [f.error], []); return; }
+      var w = warnFrom(f);
+      if (f.lossyNumbers && f.lossyNumbers.length && !tool.ackLossy && mode !== "minify") {
+        w.push("已用原文 token 格式化。若你了解有損風險並希望隱藏此提示，可再按一次「格式化」。");
+        tool.ackLossy = true;
+      }
+      $("#jf-stats").textContent = stats(src, f.text);
+      $("#jf-out").textContent = f.text;
+      setMsgs(tool, [], w);
+      verdict(tool, "ok", mode === "minify" ? "已壓縮。" : "已格式化（保留原始數字 token）。");
+      showResult(tool, true);
+    }
+    tool.run = function () { runMode("pretty"); };
+    $("[data-run]", root).addEventListener("click", function () { runMode("pretty"); });
+    $("[data-jf-minify]", root).addEventListener("click", function () { runMode("minify"); });
+    $("[data-jf-validate]", root).addEventListener("click", function () { runMode("validate"); });
+    $("[data-example]", root).addEventListener("click", function () {
+      $("#jf-in").value = '{\n  "MerchantID": "2000132",\n  "Amt": 100,\n  "ItemDesc": "測試商品",\n  "big": 9007199254740993,\n  "note": "重複鍵示範"\n}';
+      tool.ackLossy = false;
+      $("[data-example-note]", root) && ($("[data-example-note]", root).hidden = false);
+      resetOutput(tool);
+    });
+    $("[data-reset]", root).addEventListener("click", function () { tool.ackLossy = false; resetAll(tool); $("#jf-in").focus(); });
+    bindCopy(tool, "[data-copy=jf-out]", function () { return $("#jf-out").textContent; }, false);
+    setupJump(tool);
+    return tool;
+  }
+
+  /* ---------- URL Encode／Decode ---------- */
+  function initUrlcodec(root) {
+    var tool = { root: root, steps: null, revealed: false };
+    tool.field = function (k) { return { params: $("#uc-in") }[k] || null; };
+    tool.fields = function () { return [$("#uc-in")]; };
+    function modeOf() { var r = $("input[name=uc-mode]:checked", root); return r ? r.value : "uri"; }
+    function dirOf() { var r = $("input[name=uc-dir]:checked", root); return r ? r.value : "encode"; }
+    function syncCase() {
+      var wrap = $("[data-uc-case-wrap]", root);
+      if (wrap) wrap.hidden = modeOf() !== "invoice";
+    }
+    $$("input[name=uc-mode]", root).forEach(function (r) { r.addEventListener("change", syncCase); });
+    syncCase();
+    var MODE_LABEL = {
+      uri: "URI Component（encodeURIComponent）",
+      form: "Form URL Encoding（application/x-www-form-urlencoded）",
+      ecpay: "綠界 CheckMacValue URL Encode 階段",
+      invoice: "綠界電子發票百分比編碼"
+    };
+    function run() {
+      resetOutput(tool);
+      var mode = modeOf(), dir = dirOf();
+      var upper = true;
+      var c = $("input[name=uc-case]:checked", root);
+      if (c) upper = c.value !== "lower";
+      var r = C.urlCodecTransform(mode, dir, $("#uc-in").value, { upper: upper });
+      if (!r.ok) { setMsgs(tool, r.errors, r.warnings); return; }
+      $("#uc-mode-out").textContent = (dir === "decode" ? "Decode · " : "Encode · ") + (MODE_LABEL[mode] || mode);
+      $("#uc-out").textContent = r.text;
+      setMsgs(tool, [], r.warnings);
+      verdict(tool, "ok", "轉換完成。");
+      showResult(tool, true);
+    }
+    tool.run = run;
+    $("[data-run]", root).addEventListener("click", run);
+    $("[data-example]", root).addEventListener("click", function () {
+      $("#uc-in").value = "促銷方案 A+B 測試 100% #/?&=() 😀";
+      resetOutput(tool);
+    });
+    $("[data-reset]", root).addEventListener("click", function () { resetAll(tool); $("#uc-in").focus(); });
+    bindCopy(tool, "[data-copy=uc-out]", function () { return $("#uc-out").textContent; }, false);
+    setupJump(tool);
+    return tool;
+  }
+
   /* ---------- 工具首頁篩選 ---------- */
   function initToolsHub(root) {
     var q = $("[data-tool-search]", root);
@@ -893,7 +1190,12 @@
 
   /* ---------- 啟動與生命週期 ---------- */
   var tools = [];
-  var INIT = { cmv: initCmv, aes: initAes, tradeinfo: initTradeInfo, tradesha: initTradeSha, invreq: initInvReq, webhook: initWebhook };
+  var INIT = {
+    cmv: initCmv, aes: initAes, tradeinfo: initTradeInfo, tradesha: initTradeSha,
+    invreq: initInvReq, webhook: initWebhook,
+    errcodes: initErrcodes, jsonfmt: initJsonfmt, urlcodec: initUrlcodec
+  };
+  var NEEDS_CRYPTO = { cmv: 1, aes: 1, tradeinfo: 1, tradesha: 1, invreq: 1, webhook: 1 };
   $$("[data-tool]").forEach(function (root) {
     var kind = root.getAttribute("data-tool");
     var fn = INIT[kind];
@@ -901,7 +1203,7 @@
     var t = fn(root);
     if (!t) return;
     tools.push(t);
-    if (!C.hasWebCrypto()) {
+    if (NEEDS_CRYPTO[kind] && !C.hasWebCrypto()) {
       var nc = $("[data-nocrypto]", root);
       if (nc) nc.hidden = false;
       $$("[data-run], [data-example]", root).forEach(function (b) { b.disabled = true; });

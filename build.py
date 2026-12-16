@@ -288,6 +288,41 @@ def live_tools():
     return [t for t in SITE.get("tools", []) if t.get("status") == "live"]
 
 
+def home_tools_html():
+    """首頁精選開發者工具（僅 live；不掛工具 JS／CSS）。"""
+    by_slug = {t["slug"]: t for t in live_tools()}
+    featured_slugs = [
+        "ecpay-checkmacvalue",
+        "ecpay-invoice-aes",
+        "newebpay-tradeinfo",
+        "api-error-codes",
+    ]
+    items = []
+    for slug in featured_slugs:
+        t = by_slug.get(slug)
+        if not t:
+            continue
+        items.append(
+            '<li class="home-tools-item">'
+            '<a class="home-tools-link" href="/tools/%s/">'
+            '<span class="home-tools-cat">%s</span>'
+            '<span class="home-tools-title">%s</span>'
+            '<span class="home-tools-desc">%s</span></a></li>'
+            % (esc(t["slug"]), esc(t.get("category_label", "")),
+               esc(t.get("short") or t["title"]), esc(t.get("description", "")))
+        )
+    if not items:
+        return ""
+    return (
+        '<ul class="home-tools-list">%s</ul>'
+        '<p class="home-tools-note">免費使用 · 無須註冊 · 瀏覽器本機運算</p>'
+        '<p class="home-tools-more"><a class="link-arrow" href="/tools/">查看全部開發者工具'
+        '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" '
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        '<path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>'
+    ) % "".join(items)
+
+
 def header_html(path):
     nav = []
     for href, label in SITE["nav"]:
@@ -829,6 +864,14 @@ def main():
         shutil.rmtree(OUT)
     os.makedirs(OUT)
     shutil.copytree(STATIC, os.path.join(OUT, "assets"))
+    data_src = os.path.join(ROOT, "data")
+    if os.path.isdir(data_src):
+        data_out = os.path.join(OUT, "data")
+        os.makedirs(data_out, exist_ok=True)
+        for fn in os.listdir(data_src):
+            src = os.path.join(data_src, fn)
+            if os.path.isfile(src) and fn.endswith((".json", ".md")):
+                shutil.copy2(src, os.path.join(data_out, fn))
 
     feat_slug = next((s for s in SITE.get("featured", []) if s in bys), None)
     featured = bys[feat_slug] if feat_slug else (articles[0] if articles else None)
@@ -851,6 +894,7 @@ def main():
         "{{icon_code}}": icon("code"), "{{icon_layers}}": icon("layers2"), "{{icon_flask}}": icon("flask"),
         "{{languages}}": " · ".join(langs_all),
         "{{latest_articles}}": '<ul class="kb-grid">%s</ul>' % "".join(card(a) for a in articles[:6]),
+        "{{home_tools}}": home_tools_html(),
         "{{email}}": contact_email(),
         "{{line_url}}": CONTACT["line_url"], "{{line_id}}": CONTACT["line_id"],
     }
@@ -890,11 +934,15 @@ def main():
             "cmv": toolpages.cmv_widget, "aes": toolpages.aes_widget,
             "tradeinfo": toolpages.tradeinfo_widget, "tradesha": toolpages.tradesha_widget,
             "invreq": toolpages.invoice_req_widget, "webhook": toolpages.webhook_widget,
+            "errcodes": toolpages.errcodes_widget, "jsonfmt": toolpages.jsonfmt_widget,
+            "urlcodec": toolpages.urlcodec_widget,
         }
         docs_fn = {
             "cmv": tooldocs.cmv_docs, "aes": tooldocs.aes_docs,
             "tradeinfo": tooldocs.tradeinfo_docs, "tradesha": tooldocs.tradesha_docs,
             "invreq": tooldocs.invreq_docs, "webhook": tooldocs.webhook_docs,
+            "errcodes": tooldocs.errcodes_docs, "jsonfmt": tooldocs.jsonfmt_docs,
+            "urlcodec": tooldocs.urlcodec_docs,
         }
         faq_by_widget = {
             "cmv": [
@@ -921,7 +969,20 @@ def main():
                 ("沒有金鑰時可以顯示驗證通過嗎？", "不可以。未提供金鑰時只顯示「尚未驗證」。"),
                 ("工具會幫我接收 Webhook 嗎？", "不會。本工具是純前端解析輔助，不提供公開接收端點。"),
             ],
+            "errcodes": [
+                ("為什麼查不到某個代碼？", "知識庫只收錄可公開驗證的代碼；完整表可能需登入廠商後台。查無資料時請改查官方文件，本工具不會捏造答案。"),
+                ("HTTP 200 代表交易成功嗎？", "不代表。HTTP 狀態、傳輸層與交易／業務代碼意義不同，請依各筆資料的範圍解讀。"),
+            ],
+            "jsonfmt": [
+                ("格式化會改寫長整數嗎？", "不會用 JSON.parse→stringify 改寫；輸出保留數字原文。若數字無法被 JavaScript Number 無損表示，會顯示警告。"),
+                ("重複鍵名怎麼處理？", "會警告並依原文保留；許多解析器只取最後一個，建議先修正來源。"),
+            ],
+            "urlcodec": [
+                ("CheckMacValue 模式等於完整檢查碼嗎？", "不是。只做 URL Encode 階段；完整流程另含排序、轉小寫與 SHA-256。"),
+                ("會自動開啟輸入裡的網址嗎？", "不會。請自行貼上要轉換的文字，工具不會 fetch 任何 URL。"),
+            ],
         }
+        tools_by_slug = {x["slug"]: x for x in tools}
         for t in tools:
             path = "/tools/%s/" % t["slug"]
             arts = [bys_tools[s] for s in t.get("articles", []) if s in bys_tools]
@@ -930,7 +991,7 @@ def main():
             widget = widget_fn.get(w, toolpages.aes_widget)()
             crumbs = ('<li><a href="/">首頁</a></li><li><a href="/tools/">開發者工具</a></li>'
                       '<li><a href="%s" aria-current="page">%s</a></li>' % (path, esc(t.get("short") or t["title"])))
-            aside = tooldocs.tool_aside(t, arts, aurl, [(x[0], x[1], x[2]) for x in t.get("docs", [])])
+            aside = tooldocs.tool_aside(t, arts, aurl, [(x[0], x[1], x[2]) for x in t.get("docs", [])], tools_by_slug)
             body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
             ld = {
@@ -956,7 +1017,8 @@ def main():
                 "x": "tool", "t": t["title"], "u": path, "d": t["description"],
                 "c": t.get("category_label", "開發者工具"),
                 "k": " ".join([t["title"], t.get("short", ""), "開發者工具", prov, t.get("provider") or "",
-                               "TradeInfo", "TradeSha", "Webhook", "電子發票封包"] + t.get("chips", [])),
+                               "TradeInfo", "TradeSha", "Webhook", "電子發票封包", "錯誤代碼", "JSON", "URL Encode"]
+                              + t.get("chips", [])),
                 "b": plain(docs_html)[:4000],
             })
         tools_meta = SITE["pages"].get("tools", {})
@@ -967,7 +1029,7 @@ def main():
         index.append({
             "x": "tool", "t": tools_meta.get("title", "開發者工具"), "u": "/tools/",
             "d": tools_meta.get("description", ""), "c": "開發者工具",
-            "k": "開發者工具 CheckMacValue AES TradeInfo TradeSha Webhook 綠界 藍新 本機", "b": "",
+            "k": "開發者工具 CheckMacValue AES TradeInfo TradeSha Webhook 錯誤代碼 JSON URL Encode 綠界 藍新 本機", "b": "",
         })
     write("/assets/search.json", json.dumps(index, ensure_ascii=False, separators=(",", ":")))
     # 404

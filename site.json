@@ -2,7 +2,7 @@
   "name": "台灣發票金流串接筆記",
   "base_url": "https://einvoice.tmfdesk.com",
   "description": "自架網站的電子發票、金流、物流串接教學與代串接服務：綠界、藍新、ezPay、Amego 等台灣服務商的 API 實作筆記，以及從測試環境到上線維護的完整協助。",
-  "asset_version": "9",
+  "asset_version": "10",
   "nav": [
     [
       "/articles/",
@@ -46,7 +46,7 @@
     "tools": {
       "path": "/tools/",
       "title": "開發者工具",
-      "description": "綠界與藍新金流／電子發票開發者工具：CheckMacValue、AES、TradeInfo、TradeSha、發票封包與 Webhook 檢視，皆在瀏覽器本機運算。",
+      "description": "綠界與藍新金流／電子發票開發者工具共九項：CheckMacValue、AES、TradeInfo、TradeSha、發票封包、Webhook、API 錯誤代碼、JSON 格式化與 URL 編碼，皆在瀏覽器本機運算。",
       "updated": "2026-12-16"
     }
   },
@@ -258,6 +258,7 @@
       "chips": ["SHA-256", "本機運算", "官方範例"],
       "widget": "cmv",
       "articles": ["ecpay-checkmacvalue-guide"],
+      "related_tools": ["url-encode-decode", "webhook-inspector", "api-error-codes"],
       "docs": [
         ["檢查碼機制說明", "https://developers.ecpay.com.tw/2902/", "全方位金流 CheckMacValue 計算步驟"],
         ["檢查碼常見問題", "https://developers.ecpay.com.tw/69867/", "官方 FAQ"]
@@ -277,6 +278,7 @@
       "chips": ["AES-128-CBC", "PKCS7", "本機運算"],
       "widget": "aes",
       "articles": ["ecpay-einvoice-api-tutorial"],
+      "related_tools": ["ecpay-invoice-request", "json-formatter", "url-encode-decode", "api-error-codes"],
       "docs": [
         ["參數加密方式說明", "https://developers.ecpay.com.tw/7958/", "AES-128-CBC 與官方測試向量"],
         ["B2C 電子發票 API", "https://developers.ecpay.com.tw/7896/", "API 技術文件入口"]
@@ -296,6 +298,7 @@
       "chips": ["B2C Issue", "AES Data", "本機運算"],
       "widget": "invreq",
       "articles": ["ecpay-einvoice-api-tutorial"],
+      "related_tools": ["ecpay-invoice-aes", "json-formatter", "api-error-codes"],
       "docs": [
         ["一般開立發票", "https://developers.ecpay.com.tw/7896/", "B2C Invoice Issue 參數"],
         ["參數加密方式說明", "https://developers.ecpay.com.tw/7958/", "AES-128-CBC"]
@@ -315,6 +318,7 @@
       "chips": ["AES-256-CBC", "Hex", "MPG 1.6"],
       "widget": "tradeinfo",
       "articles": [],
+      "related_tools": ["newebpay-tradesha", "url-encode-decode", "api-error-codes"],
       "docs": [
         ["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新官方 API 文件區"],
         ["MPG 技術串接手冊 MPG_1.1.1", "https://www.newebpay.com/website/Page/content/download_api", "幕前支付（查閱 2026-12-16）"]
@@ -334,6 +338,7 @@
       "chips": ["SHA-256", "TradeSha", "本機運算"],
       "widget": "tradesha",
       "articles": [],
+      "related_tools": ["newebpay-tradeinfo", "webhook-inspector", "api-error-codes"],
       "docs": [
         ["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新官方 API 文件區"]
       ],
@@ -352,9 +357,69 @@
       "chips": ["JSON／表單", "CheckMacValue", "TradeSha"],
       "widget": "webhook",
       "articles": ["ecpay-checkmacvalue-guide", "woocommerce-ecpay-faq"],
+      "related_tools": ["json-formatter", "ecpay-checkmacvalue", "newebpay-tradesha", "api-error-codes"],
       "docs": [
         ["檢查碼機制說明", "https://developers.ecpay.com.tw/2902/", "綠界 ReturnURL 檢查碼"],
         ["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新 NotifyURL／TradeInfo"]
+      ],
+      "updated": "2026-12-16"
+    },
+    {
+      "slug": "api-error-codes",
+      "title": "台灣金流與電子發票 API 錯誤代碼查詢",
+      "short": "API 錯誤代碼查詢",
+      "description": "依公開官方文件整理的綠界／藍新錯誤代碼與狀態碼查詢：本機搜尋、服務商與產品篩選，並附官方來源與相關工具。",
+      "status": "live",
+      "provider": "",
+      "category": "debug",
+      "category_label": "通用 · API 除錯",
+      "purpose": "lookup",
+      "chips": ["錯誤代碼", "本機搜尋", "官方來源"],
+      "widget": "errcodes",
+      "articles": ["ecpay-checkmacvalue-guide", "ecpay-einvoice-api-tutorial", "woocommerce-ecpay-faq"],
+      "related_tools": ["ecpay-checkmacvalue", "ecpay-invoice-aes", "newebpay-tradeinfo", "webhook-inspector"],
+      "docs": [
+        ["綠界開發者文件", "https://developers.ecpay.com.tw/", "公開技術文件入口"],
+        ["藍新 API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "會員區下載最新 PDF"]
+      ],
+      "updated": "2026-12-16"
+    },
+    {
+      "slug": "json-formatter",
+      "title": "JSON 格式化與驗證工具",
+      "short": "JSON 格式化",
+      "description": "在瀏覽器本機 Pretty Print、Minify 與驗證 JSON；保留數字原文 token，並警告重複鍵名與可能有損的數字。",
+      "status": "live",
+      "provider": "",
+      "category": "debug",
+      "category_label": "通用 · API 除錯",
+      "purpose": "format",
+      "chips": ["Pretty／Minify", "Token 保留", "本機運算"],
+      "widget": "jsonfmt",
+      "articles": ["ecpay-einvoice-api-tutorial"],
+      "related_tools": ["ecpay-invoice-aes", "ecpay-invoice-request", "webhook-inspector"],
+      "docs": [
+        ["B2C 電子發票 API", "https://developers.ecpay.com.tw/7896/", "常見 JSON 封包情境"]
+      ],
+      "updated": "2026-12-16"
+    },
+    {
+      "slug": "url-encode-decode",
+      "title": "URL Encode／Decode 編碼轉換工具",
+      "short": "URL Encode／Decode",
+      "description": "區分 URI Component、表單編碼、綠界 CheckMacValue Encode 與電子發票百分比編碼；本機轉換，不自動抓取網址。",
+      "status": "live",
+      "provider": "",
+      "category": "debug",
+      "category_label": "通用 · API 除錯",
+      "purpose": "format",
+      "chips": ["多規格", "綠界 Encode", "本機運算"],
+      "widget": "urlcodec",
+      "articles": ["ecpay-checkmacvalue-guide", "ecpay-einvoice-api-tutorial"],
+      "related_tools": ["ecpay-checkmacvalue", "ecpay-invoice-aes", "newebpay-tradeinfo"],
+      "docs": [
+        ["檢查碼機制說明", "https://developers.ecpay.com.tw/2902/", "綠界 .NET URL Encode"],
+        ["參數加密方式說明", "https://developers.ecpay.com.tw/7958/", "電子發票 URL Encode"]
       ],
       "updated": "2026-12-16"
     }

@@ -433,7 +433,76 @@
   function formatJson(text, indent) {
     var r = parseJson(text);
     if (!r.ok) return { ok: false, error: jsonErrorText(r) };
-    return { ok: true, text: fmtNode(r.root, indent || "", 0) };
+    return {
+      ok: true,
+      text: fmtNode(r.root, indent == null ? "  " : indent, 0),
+      dupKeys: r.dupKeys || [],
+      lossyNumbers: r.lossyNumbers || [],
+      loneSurrogates: r.loneSurrogates || []
+    };
+  }
+  function minifyJson(text) {
+    return formatJson(text, "");
+  }
+
+  /* ---------- URL Encode／Decode（多規格） ----------
+     URI Component：encodeURIComponent／decodeURIComponent。
+     Form：application/x-www-form-urlencoded（空白→+）。
+     綠界／發票：重用 ecpayUrlEncode／invoiceUrlEncode；Decode 用 urlDecode。
+     非法百分比編碼必須丟錯，不可默默吞掉。 */
+  var JSON_MAX_CHARS = 512 * 1024;
+  var URL_MAX_CHARS = 256 * 1024;
+  function uriComponentEncode(s) {
+    if (s == null) s = "";
+    if (!wellFormed(s)) throw err("URI_ENCODE", "輸入含有未成對的代理字元，無法無損編碼。");
+    return encodeURIComponent(s);
+  }
+  function uriComponentDecode(s) {
+    if (s == null) s = "";
+    try { return decodeURIComponent(s); }
+    catch (e) { throw err("URI_DECODE", "含有不完整或非法的百分比編碼（例如 % 後面不是兩位十六進位），無法 Decode。"); }
+  }
+  function formUrlEncode(s) {
+    if (s == null) s = "";
+    if (!wellFormed(s)) throw err("FORM_ENCODE", "輸入含有未成對的代理字元，無法無損編碼。");
+    return encodeURIComponent(s).replace(/%20/g, "+");
+  }
+  function formUrlDecode(s) {
+    if (s == null) s = "";
+    try { return decodeURIComponent(String(s).replace(/\+/g, "%20")); }
+    catch (e) { throw err("FORM_DECODE", "含有不完整或非法的百分比編碼，無法 Decode。"); }
+  }
+  function urlCodecTransform(mode, direction, text, opts) {
+    opts = opts || {};
+    var t = text == null ? "" : String(text);
+    if (t.length > URL_MAX_CHARS) {
+      return { ok: false, errors: ["輸入超過 " + URL_MAX_CHARS + " 字元上限，請縮短後再試。"], warnings: [], text: "" };
+    }
+    var warnings = [];
+    try {
+      var out = "";
+      if (mode === "uri") {
+        out = direction === "decode" ? uriComponentDecode(t) : uriComponentEncode(t);
+      } else if (mode === "form") {
+        out = direction === "decode" ? formUrlDecode(t) : formUrlEncode(t);
+      } else if (mode === "ecpay") {
+        if (direction === "decode") {
+          out = urlDecode(t);
+          warnings.push("此模式只解碼綠界 .NET URL Encode 階段的結果，不是完整 CheckMacValue 還原。完整演算法另含「整串轉小寫」等不可逆步驟。");
+        } else {
+          out = ecpayUrlEncode(t);
+          warnings.push("此結果只是 CheckMacValue 計算中的 URL Encode 階段，不是完整檢查碼。完整流程還需參數排序、加 HashKey／HashIV、轉小寫與 SHA-256。");
+        }
+      } else if (mode === "invoice") {
+        if (direction === "decode") out = urlDecode(t);
+        else out = invoiceUrlEncode(t, opts.upper !== false);
+      } else {
+        return { ok: false, errors: ["未知的編碼模式。"], warnings: [], text: "" };
+      }
+      return { ok: true, text: out, errors: [], warnings: warnings };
+    } catch (e) {
+      return { ok: false, errors: [e && e.message ? e.message : "轉換失敗。"], warnings: warnings, text: "" };
+    }
   }
 
   /* ---------- 藍新 MPG TradeInfo／TradeSha（AES-256-CBC、32-byte PKCS7 風格填充、Hex） ----------
@@ -828,7 +897,10 @@
     percentCase: percentCase, parseJson: parseJson, paramsFromJson: paramsFromJson, paramsFromForm: paramsFromForm,
     paramsFromRows: paramsFromRows, checkParams: checkParams, checkMacValue: checkMacValue, compareCheckMac: compareCheckMac,
     keyInfo: keyInfo, keyInfoBytes: keyInfoBytes, keyErrors: keyErrors, aesEncrypt: aesEncrypt, aesDecrypt: aesDecrypt,
-    b64decodeStrict: b64decodeStrict, b64encode: b64encode, formatJson: formatJson, MASK: MASK, wellFormed: wellFormed,
+    b64decodeStrict: b64decodeStrict, b64encode: b64encode, formatJson: formatJson, minifyJson: minifyJson,
+    uriComponentEncode: uriComponentEncode, uriComponentDecode: uriComponentDecode,
+    formUrlEncode: formUrlEncode, formUrlDecode: formUrlDecode, urlCodecTransform: urlCodecTransform,
+    JSON_MAX_CHARS: JSON_MAX_CHARS, URL_MAX_CHARS: URL_MAX_CHARS, MASK: MASK, wellFormed: wellFormed,
     newebKeyErrors: newebKeyErrors, tradeInfoEncrypt: tradeInfoEncrypt, tradeInfoDecrypt: tradeInfoDecrypt,
     tradeSha: tradeSha, compareTradeSha: compareTradeSha, buildPhpQuery: buildPhpQuery, hexDecodeStrict: hexDecodeStrict,
     padPkcs7Custom: padPkcs7Custom, stripPkcs7Custom: stripPkcs7Custom, unixTimestampNow: unixTimestampNow,

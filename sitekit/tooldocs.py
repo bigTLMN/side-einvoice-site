@@ -228,6 +228,89 @@ def webhook_docs():
 """.strip()
 
 
+def errcodes_docs():
+    return """
+<section id="about" aria-labelledby="about-h">
+<h2 id="about-h">這個工具做什麼</h2>
+<p>查詢台灣金流與電子發票常見的 API 錯誤代碼、交易狀態碼與業務錯誤說明。資料來自可公開驗證的官方文件整理，搜尋在瀏覽器本機完成。</p>
+</section>
+<section id="scope" aria-labelledby="scope-h">
+<h2 id="scope-h">實際支援範圍</h2>
+<ul>
+<li>服務商：綠界 ECPay、藍新 NewebPay（以知識庫實際收錄為準）</li>
+<li>產品：全方位金流、B2C 電子發票、物流、藍新 MPG</li>
+<li>可搜尋：錯誤代碼、官方訊息、中文說明關鍵字</li>
+<li>可篩選：服務商、產品；精確代碼優先排序</li>
+</ul>
+<p>不涵蓋：無法自公開頁面驗證的完整後台代碼表、AI 臆造的代碼，或以本工具取代官方最新文件。</p>
+</section>
+<section id="faq" aria-labelledby="faq-h">
+<h2 id="faq-h">常見錯誤</h2>
+<dl class="tk-faq">
+<dt>為什麼查不到某個代碼？</dt>
+<dd>綠界完整交易狀態與電子發票錯誤表常需登入廠商後台；藍新最新 PDF 也可能需會員下載。知識庫查無資料時請改查官方文件，本工具不會捏造答案。</dd>
+<dt>HTTP 200 代表交易成功嗎？</dt>
+<dd>不代表。HTTP 狀態、傳輸層 TransCode、交易狀態 RtnCode／Status 與業務錯誤碼意義不同，請依各筆資料的 api_scope 解讀。</dd>
+</dl>
+</section>
+""".strip()
+
+
+def jsonfmt_docs():
+    return """
+<section id="about" aria-labelledby="about-h">
+<h2 id="about-h">這個工具做什麼</h2>
+<p>在瀏覽器本機格式化、壓縮或驗證 JSON。優先保留原始數字 token 與鍵順序，避免用 <code>JSON.parse</code>→<code>JSON.stringify</code> 默默改寫資料。</p>
+</section>
+<section id="scope" aria-labelledby="scope-h">
+<h2 id="scope-h">實際支援範圍</h2>
+<ul>
+<li>Pretty Print（2／4 空白縮排）、Minify、語法驗證</li>
+<li>重複鍵名與可能被 JavaScript Number 改寫的數字會提出警告</li>
+<li>字元數與 UTF-8 位元組數；長輸入獨立捲動</li>
+</ul>
+<p>輸入有合理大小上限；不會執行輸入內容，也不會自動修正非法 JSON。</p>
+</section>
+<section id="faq" aria-labelledby="faq-h">
+<h2 id="faq-h">常見錯誤</h2>
+<dl class="tk-faq">
+<dt>出現「數字可能被改寫」警告</dt>
+<dd>代表該數字寫法無法被 JavaScript Number 無損表示（例如超過安全整數或指數寫法）。輸出仍保留原文 token，但請勿宣稱結果對所有語言都絕對無損。</dd>
+<dt>重複鍵名怎麼辦？</dt>
+<dd>工具會警告並依原文保留多個鍵；許多解析器只保留最後一個。建議先修正來源 JSON。</dd>
+</dl>
+</section>
+""".strip()
+
+
+def urlcodec_docs():
+    return """
+<section id="about" aria-labelledby="about-h">
+<h2 id="about-h">這個工具做什麼</h2>
+<p>依不同規格做 URL Encode／Decode：URI Component、表單編碼、綠界 CheckMacValue 的 URL Encode 階段，以及綠界電子發票 Data 用的百分比編碼。</p>
+</section>
+<section id="scope" aria-labelledby="scope-h">
+<h2 id="scope-h">實際支援範圍</h2>
+<ul>
+<li>URI Component：<code>encodeURIComponent</code>／<code>decodeURIComponent</code></li>
+<li>Form：空白轉 <code>+</code> 的 <code>application/x-www-form-urlencoded</code></li>
+<li>綠界 CheckMacValue：重用已驗證的 .NET URL Encode；不是完整檢查碼</li>
+<li>電子發票：重用已驗證的百分比編碼，可選 %XX 大小寫</li>
+</ul>
+<p>不會自動抓取輸入中的網址；非法百分比編碼會明確報錯。</p>
+</section>
+<section id="faq" aria-labelledby="faq-h">
+<h2 id="faq-h">常見錯誤</h2>
+<dl class="tk-faq">
+<dt>為什麼 CheckMacValue 模式不能完整還原？</dt>
+<dd>完整演算法在 URL Encode 之後會把整串轉小寫，這一步不可逆。本工具只處理 Encode 階段，請搭配 CheckMacValue 計算器做完整計算。</dd>
+<dt>空白與加號搞混了</dt>
+<dd>Form 模式把空白編成 <code>+</code>；URI Component 則編成 <code>%20</code>。解碼時請選對模式，否則 <code>+</code> 可能被當成加號而非空白。</dd>
+</dl>
+</section>
+""".strip()
+
+
 DOCS_BY_WIDGET = {
     "cmv": cmv_docs,
     "aes": aes_docs,
@@ -235,6 +318,9 @@ DOCS_BY_WIDGET = {
     "tradesha": tradesha_docs,
     "invreq": invreq_docs,
     "webhook": webhook_docs,
+    "errcodes": errcodes_docs,
+    "jsonfmt": jsonfmt_docs,
+    "urlcodec": urlcodec_docs,
 }
 
 
@@ -252,7 +338,8 @@ def index_body(tools, aurl_fn, articles_by_slug):
         ("newebpay", "藍新 NewebPay", "payment",
          lambda t: t.get("provider") == "newebpay"),
         ("debug", "通用 · API 除錯", "debug",
-         lambda t: t.get("category") == "debug" or t.get("widget") == "webhook"),
+         lambda t: t.get("category") == "debug" or t.get("widget") in (
+             "webhook", "errcodes", "jsonfmt", "urlcodec")),
     ]
 
     def card_html(t):
@@ -345,7 +432,9 @@ def index_body(tools, aurl_fn, articles_by_slug):
         '<option value="checksum">檢查碼／簽章</option>'
         '<option value="crypto">加解密</option>'
         '<option value="packet">API 封包</option>'
-        '<option value="debug">Webhook／除錯</option></select></label>'
+        '<option value="debug">Webhook／除錯</option>'
+        '<option value="lookup">代碼查詢</option>'
+        '<option value="format">格式化／編碼</option></select></label>'
         '<p class="tk-hub-count" data-hub-count aria-live="polite">共 %d 個工具</p></div>' % n
     )
 
@@ -364,15 +453,34 @@ def index_body(tools, aurl_fn, articles_by_slug):
     ) % (privacy, filters, "".join(sections), related)
 
 
-def tool_aside(tool, arts, aurl_fn, docs_links):
+def related_tools_html(tool, tools_by_slug, heading="相關開發者工具", hid="tk-rtools-h"):
+    slugs = tool.get("related_tools") or []
+    items = []
+    for slug in slugs:
+        t = tools_by_slug.get(slug)
+        if not t or t.get("status") != "live":
+            continue
+        items.append(
+            '<li><a href="/tools/%s/"><span class="tk-rel-t">%s</span>'
+            '<span class="tk-rel-d">%s</span></a></li>'
+            % (esc(t["slug"]), esc(t.get("short") or t["title"]), esc(t.get("description", "")))
+        )
+    if not items:
+        return ""
+    return ('<section class="tk-related" aria-labelledby="%s"><h2 class="tk-h2" id="%s">%s</h2>'
+            '<ul class="tk-rel-list">%s</ul></section>' % (hid, hid, esc(heading), "".join(items)))
+
+
+def tool_aside(tool, arts, aurl_fn, docs_links, tools_by_slug=None):
     from sitekit.toolkit import official_docs, related_articles
     cta = (
         '<aside class="tk-cta" aria-labelledby="tk-cta-h"><h2 id="tk-cta-h">需要代為串接？</h2>'
         '<p>若網站需要代串電子發票或金流，可參考<a href="/services/">串接服務</a>說明。</p>'
         '<a class="btn btn-ghost btn-sm" href="/services/#contact">聯絡諮詢</a></aside>'
     )
-    return '<aside class="tk-aside">%s%s%s</aside>' % (
+    return '<aside class="tk-aside">%s%s%s%s</aside>' % (
         related_articles(arts, aurl_fn),
+        related_tools_html(tool, tools_by_slug or {}),
         official_docs(docs_links),
         cta,
     )

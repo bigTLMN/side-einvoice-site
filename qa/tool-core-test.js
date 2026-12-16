@@ -369,6 +369,63 @@ const AES_LOWER = "ZD/z07UvdmL3aYz0tsVo+bFXF5VldNcns6ezyfea777KOmLiizrUNDYe+v1bh
     assert.strictEqual(C.compareTradeSha("AA", "").status, "empty");
   });
 
+  // ---------- JSON Formatter（token 保留） ----------
+  await t("formatJson preserves big int token and reports lossy", async () => {
+    const src = '{"n":9007199254740993}';
+    const f = C.formatJson(src, "  ");
+    assert.ok(f.ok);
+    assert.ok(f.text.indexOf("9007199254740993") >= 0);
+    assert.ok(f.lossyNumbers && f.lossyNumbers.length >= 1);
+  });
+
+  await t("formatJson reports duplicate keys; minify works", async () => {
+    const src = '{"a":1,"a":2}';
+    const f = C.formatJson(src, "  ");
+    assert.ok(f.ok);
+    assert.ok(f.dupKeys && f.dupKeys.length >= 1);
+    const m = C.minifyJson(src);
+    assert.ok(m.ok);
+    assert.ok(!/\n/.test(m.text));
+  });
+
+  // ---------- URL Encode／Decode ----------
+  await t("urlcodec URI / form / ecpay / invoice Chinese spaces plus percent", async () => {
+    const s = "促銷 A+B 100% #/?&=() 😀";
+    const uri = C.urlCodecTransform("uri", "encode", s);
+    assert.ok(uri.ok);
+    const uriBack = C.urlCodecTransform("uri", "decode", uri.text);
+    assert.strictEqual(uriBack.text, s);
+
+    const form = C.urlCodecTransform("form", "encode", "a b+c");
+    assert.ok(form.ok);
+    assert.ok(form.text.indexOf("+") >= 0);
+    assert.strictEqual(C.urlCodecTransform("form", "decode", form.text).text, "a b+c");
+
+    const ec = C.urlCodecTransform("ecpay", "encode", "Hello World!");
+    assert.ok(ec.ok);
+    assert.ok(ec.text.indexOf("+") >= 0); // space -> +
+    assert.ok(ec.text.indexOf("!") >= 0); // ! safe
+    assert.strictEqual(C.urlCodecTransform("ecpay", "decode", ec.text).text, "Hello World!");
+
+    const invU = C.urlCodecTransform("invoice", "encode", "測 試", { upper: true });
+    const invL = C.urlCodecTransform("invoice", "encode", "測 試", { upper: false });
+    assert.ok(invU.ok && invL.ok);
+    assert.notStrictEqual(invU.text, invL.text);
+    assert.strictEqual(C.urlCodecTransform("invoice", "decode", invU.text).text, "測 試");
+  });
+
+  await t("urlcodec illegal percent / empty / long", async () => {
+    const bad = C.urlCodecTransform("uri", "decode", "a%G1");
+    assert.strictEqual(bad.ok, false);
+    const empty = C.urlCodecTransform("uri", "encode", "");
+    assert.ok(empty.ok);
+    assert.strictEqual(empty.text, "");
+    const long = "x".repeat(10000);
+    const r = C.urlCodecTransform("form", "encode", long);
+    assert.ok(r.ok);
+    assert.strictEqual(C.urlCodecTransform("form", "decode", r.text).text, long);
+  });
+
   console.log(failed ? "\n" + failed + " FAILED" : "\nALL PASS");
   process.exit(failed ? 1 : 0);
 })();

@@ -209,6 +209,27 @@ legend.tk-lbl{margin:0 0 6px}
 .tk-verify{margin:0 0 12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);font-size:13.5px}
 .tk-verify-pending{margin:0;color:var(--c-warn);font-weight:600}
 select.tk-input{height:42px;cursor:pointer}
+.tk-pre-tall{max-height:min(52vh,420px)}
+.tk-err-filters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}
+@media (max-width:640px){.tk-err-filters{grid-template-columns:1fr}}
+.tk-err-meta{margin:0 0 10px;font-size:13.5px;color:var(--muted)}
+.tk-err-list{display:grid;gap:12px;min-width:0}
+.tk-err-card{border:1px solid var(--border);border-radius:var(--r-md);padding:12px 14px;background:var(--surface);min-width:0}
+.tk-err-card.is-exact{border-color:color-mix(in srgb,var(--brand) 45%,var(--border));box-shadow:0 0 0 1px color-mix(in srgb,var(--brand) 18%,transparent)}
+.tk-err-code{font-family:var(--mono);font-size:16px;font-weight:750;color:var(--brand);overflow-wrap:anywhere}
+.tk-err-msg{margin:6px 0 0;font-size:14.5px;line-height:1.55;overflow-wrap:anywhere}
+.tk-err-meta2{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
+.tk-err-sec{margin:10px 0 0}
+.tk-err-sec h3{margin:0 0 4px;font-size:13px;font-weight:700}
+.tk-err-sec p,.tk-err-sec li{font-size:13.5px;line-height:1.55;color:var(--text-2);overflow-wrap:anywhere}
+.tk-err-sec ul{margin:0;padding-left:1.2em}
+.tk-err-mark{background:color-mix(in srgb,var(--brand) 22%,transparent);border-radius:2px;padding:0 .05em}
+.tk-err-empty{margin:0;padding:14px;border:1px dashed var(--border-strong);border-radius:var(--r-md);font-size:14.5px;line-height:1.6;color:var(--text-2)}
+.tk-err-official{margin:10px 0 0;padding-left:1.2em}
+.tk-err-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tk-uc-note{margin:12px 0 0;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2);font-size:13.5px}
+.tk-uc-list{margin:6px 0 0;padding-left:1.2em;color:var(--text-2);line-height:1.55}
+.tk-uc-list code{font-family:var(--mono);font-size:12px}
 
 /* 工具首頁：搜尋／篩選／分類 */
 .tk-hub-filters{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,.8fr) auto;gap:10px;align-items:end;margin:0 0 20px;padding:14px 16px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}

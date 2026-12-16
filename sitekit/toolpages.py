@@ -310,3 +310,127 @@ def webhook_widget():
         "不會自動抓取網址內容，也不提供公開的 Webhook 接收端點。",
         "輸出一律以文字節點顯示，不會把 Payload 當成 HTML 執行。",
     ]) + widget
+
+
+def errcodes_widget():
+    body = "".join([
+        '<div class="tk-field"><label class="tk-lbl" for="err-q">搜尋代碼、官方訊息或中文關鍵字</label>',
+        '<input id="err-q" class="tk-input" type="search" data-err-q placeholder="例如 10100058、付款失敗、字軌" ',
+        'autocomplete="off" spellcheck="false"></div>',
+        '<div class="tk-err-filters">',
+        '<label class="tk-filter-l" for="err-provider">服務商'
+        '<select id="err-provider" class="tk-input" data-err-provider>'
+        '<option value="">全部服務商</option>'
+        '<option value="ecpay">綠界 ECPay</option>'
+        '<option value="newebpay">藍新 NewebPay</option></select></label>',
+        '<label class="tk-filter-l" for="err-product">產品／API'
+        '<select id="err-product" class="tk-input" data-err-product>'
+        '<option value="">全部產品</option>'
+        '<option value="all_in_one">綠界 · 全方位金流</option>'
+        '<option value="b2c_invoice">綠界 · B2C 電子發票</option>'
+        '<option value="logistics">綠界 · 物流</option>'
+        '<option value="mpg">藍新 · MPG</option></select></label></div>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>查詢</span></button>',
+        '<button type="button" class="btn btn-ghost btn-sm" data-reset>清除搜尋</button>',
+        jump_result_button("查看結果"), "</div>",
+        messages(),
+        '<p class="tk-hint" data-err-status aria-live="polite">知識庫載入後即可搜尋；搜尋文字不會送出網路請求。</p>'])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<p class="tk-err-meta" data-err-meta hidden></p>',
+        '<div class="tk-err-list" data-err-list hidden></div>',
+        '<div class="tk-err-empty" data-err-empty hidden>',
+        '<p><strong>目前知識庫查無符合的錯誤代碼。</strong></p>',
+        '<p>請調整關鍵字或篩選條件。本站只收錄可自公開官方文件驗證的代碼；綠界完整交易狀態／發票錯誤表與藍新最新 PDF 可能需登入廠商後台取得。</p>',
+        '<ul class="tk-err-official">',
+        '<li><a href="https://developers.ecpay.com.tw/" target="_blank" rel="noopener noreferrer">綠界開發者文件</a></li>',
+        '<li><a href="https://www.newebpay.com/website/Page/content/download_api" target="_blank" rel="noopener noreferrer">藍新 API 文件下載區</a></li>',
+        '</ul></div>',
+        '<div class="tk-notes" data-notes hidden></div>'])
+    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>官方訊息與本站補充說明已分開標示。'
+              '排查步驟若標「（建議）」則為實務延伸，非官方逐步指令原文。正式串接請以服務商後台／最新文件為準。</p>')
+    widget = '<div class="tk" data-tool="errcodes"><div class="tk-grid">%s%s</div></div>' % (
+        input_panel("err-in-h", "查詢", "", body),
+        output_panel("err-out-h", "結果", "輸入代碼或關鍵字後按「查詢」。知識庫為同源靜態資料，搜尋只在瀏覽器本機進行。", result, footer))
+    return privacy_notice([
+        "知識庫為建置時內嵌的同源靜態 JSON；頁面載入後才會抓取一次，搜尋關鍵字不會送出網路請求。",
+        "不會把查詢字串寫入 URL、Cookie 或本機儲存。",
+    ]) + widget
+
+
+def jsonfmt_widget():
+    body = "".join([
+        textarea("jf-in", "JSON 原文", "貼上要格式化或驗證的 JSON。運算在瀏覽器本機完成，不會上傳。",
+                 rows=12, placeholder='{"MerchantID":"2000132","Amt":100}'),
+        seg("jf-indent", "縮排", [("2", "2 空白"), ("4", "4 空白")]),
+        '<div class="tk-actions">'
+        '<button type="button" class="btn btn-primary" data-run data-jf-mode="pretty"><span data-run-label>格式化</span></button>'
+        '<button type="button" class="btn btn-ghost btn-sm" data-jf-minify>壓縮（Minify）</button>'
+        '<button type="button" class="btn btn-ghost btn-sm" data-jf-validate>只驗證</button>',
+        example_button("載入測試範例"), reset_button(), jump_result_button(), "</div>",
+        messages()])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="jf-stats-l">統計</span></div>'
+        '<output id="jf-stats" class="tk-val" aria-labelledby="jf-stats-l"></output></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="jf-out-l">輸出</span>',
+        copy_button("jf-out", "複製輸出"), '</div>',
+        '<pre id="jf-out" class="tk-pre tk-pre-tall" tabindex="0" aria-labelledby="jf-out-l"></pre></div>',
+        '<div class="tk-notes" data-notes hidden></div>'])
+    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>本工具以保留原始 token 的方式格式化（含長整數原文），'
+              '不會用 JSON.parse→stringify 默默改寫數字。若偵測到重複鍵名或會被 JavaScript Number 改寫的數字，會顯示警告；'
+              '有損數字時不會宣稱「完全無損」。非法 JSON 不會自動修正。</p>')
+    widget = '<div class="tk" data-tool="jsonfmt"><div class="tk-grid">%s%s</div></div>' % (
+        input_panel("jf-in-h", "輸入", "", body),
+        output_panel("jf-out-h", "結果", "貼上 JSON 後按「格式化」或「壓縮」。", result, footer))
+    return privacy_notice([
+        "JSON 不會上傳或持久化；離開頁面會清空。",
+        "不使用 eval，也不會把內容當成 HTML／腳本執行。",
+    ]) + widget
+
+
+def urlcodec_widget():
+    body = "".join([
+        seg("uc-dir", "方向", [("encode", "Encode"), ("decode", "Decode")]),
+        seg("uc-mode", "編碼規格", [
+            ("uri", "URI Component"),
+            ("form", "Form URL Encoding"),
+            ("ecpay", "綠界 CheckMacValue Encode"),
+            ("invoice", "綠界電子發票 Encode"),
+        ]),
+        '<div class="tk-field" data-uc-case-wrap hidden>'
+        '<div class="tk-seg" role="radiogroup" aria-label="百分比編碼大小寫">'
+        '<label class="tk-seg-o"><input type="radio" name="uc-case" value="upper" checked><span>%XX 大寫</span></label>'
+        '<label class="tk-seg-o"><input type="radio" name="uc-case" value="lower"><span>%xx 小寫</span></label>'
+        '</div><p class="tk-hint">只改百分比編碼的十六進位字母，不改原文英文字母。</p></div>',
+        textarea("uc-in", "輸入文字", "貼上要編碼或解碼的文字。不會自動存取輸入中的網址。",
+                 rows=8, placeholder="促銷方案 A+B 測試"),
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>轉換</span></button>',
+        example_button("載入測試範例"), reset_button(), jump_result_button(), "</div>",
+        messages(),
+        '<aside class="tk-uc-note" aria-labelledby="uc-note-h">'
+        '<p class="tk-sub" id="uc-note-h">規格差異（請先選對模式）</p>'
+        '<ul class="tk-uc-list">'
+        '<li><strong>URI Component</strong>：等同 <code>encodeURIComponent</code>／<code>decodeURIComponent</code>。</li>'
+        '<li><strong>Form</strong>：<code>application/x-www-form-urlencoded</code>，空白編成 <code>+</code>。</li>'
+        '<li><strong>綠界 CheckMacValue</strong>：只做 .NET URL Encode 階段；完整檢查碼另需排序、轉小寫、SHA-256，轉小寫步驟不可逆。</li>'
+        '<li><strong>電子發票</strong>：PHP <code>urlencode</code> 風格，可選 %XX 大小寫。</li>'
+        '</ul></aside>'])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="uc-mode-l">使用模式</span></div>'
+        '<output id="uc-mode-out" class="tk-val" aria-labelledby="uc-mode-l"></output></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="uc-out-l">結果</span>',
+        copy_button("uc-out", "複製結果"), '</div>',
+        '<pre id="uc-out" class="tk-pre tk-pre-tall" tabindex="0" aria-labelledby="uc-out-l"></pre></div>',
+        '<div class="tk-notes" data-notes hidden></div>'])
+    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>綠界 CheckMacValue 的「整串轉小寫」會讓大小寫資訊不可逆；'
+              '本工具的 Decode 只能還原 URL Encode 階段，不能宣稱還原完整檢查碼計算前的全部原文語意。'
+              '非法百分比編碼會顯示錯誤，不會默默忽略。</p>')
+    widget = '<div class="tk" data-tool="urlcodec"><div class="tk-grid">%s%s</div></div>' % (
+        input_panel("uc-in-h", "輸入", "", body),
+        output_panel("uc-out-h", "結果", "選擇規格與方向後按「轉換」。", result, footer))
+    return privacy_notice([
+        "轉換只在瀏覽器本機執行；不會自動 fetch 輸入中的 URL。",
+        "輸入與結果不會寫入本機儲存或送出伺服器。",
+    ]) + widget
