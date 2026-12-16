@@ -36,8 +36,6 @@ with open(os.path.join(ROOT, "site.json"), encoding="utf-8") as f:
     SITE = json.load(f)
 BASE = SITE["base_url"].rstrip("/")
 
-AI_LABEL = "本文由 AI 協助生成"
-
 # 常見「只在簡體中文出現」的字。出現就讓 build 失敗，避免發布簡體字。
 SIMPLIFIED = set(
     "们这发么为说时会对点开关钱铁过还进运动产业实际现电话网络软件数据库设计应该问题订单"
@@ -242,12 +240,11 @@ def main():
 <p class="breadcrumb"><a href="/">首頁</a> › <a href="/articles/">教學文章</a></p>
 <h1>{t}</h1>
 <p class="meta">發布：{d}　更新：{u} {tags}</p>
-<p class="ai-label">{ai}</p>
 {toc}
 <div class="content">{c}</div>
 <aside class="disclaimer"><strong>免責聲明：</strong>本文為一般技術整理，不構成法律、稅務或會計意見。API 欄位與規則可能隨服務商更新而改變，正式上線前請以官方最新文件及實際測試結果為準；稅務問題請洽所轄國稅局或會計師。</aside>
 <aside class="cta"><h2>卡在串接？</h2><p>如果你的網站需要代為串接電子發票、金流或物流，或是既有串接需要維護，歡迎參考<a href="/services/">服務說明</a>。</p></aside>
-</article>""".format(t=esc(a["title"]), d=a["date"], u=a["updated"], tags=tags, ai=AI_LABEL,
+</article>""".format(t=esc(a["title"]), d=a["date"], u=a["updated"], tags=tags,
                      toc=('<nav class="toc"><p>目錄</p>%s</nav>' % toc) if "<li>" in toc else "", c=content)
         write(path, layout(a["title"], a["description"], path, body, og_type="article", extra_head=extra))
     # 404
