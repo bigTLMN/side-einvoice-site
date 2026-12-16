@@ -227,7 +227,8 @@ select.tk-input{height:42px;cursor:pointer}
 .tk-err-mark{background:color-mix(in srgb,var(--brand) 22%,transparent);border-radius:2px;padding:0 .05em}
 .tk-err-empty{margin:0;padding:14px;border:1px dashed var(--border-strong);border-radius:var(--r-md);font-size:14.5px;line-height:1.6;color:var(--text-2)}
 .tk-err-official{margin:10px 0 0;padding-left:1.2em}
-.tk-err-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tk-err-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;max-width:100%}
+.tk-err-actions .btn,.tk-err-actions .tk-btn{max-width:100%;height:auto;min-height:36px;white-space:normal;text-align:left;line-height:1.35;padding-top:8px;padding-bottom:8px;overflow-wrap:anywhere;word-break:break-word}
 .tk-uc-note{margin:12px 0 0;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2);font-size:13.5px}
 .tk-uc-list{margin:6px 0 0;padding-left:1.2em;color:var(--text-2);line-height:1.55}
 .tk-uc-list code{font-family:var(--mono);font-size:12px}
