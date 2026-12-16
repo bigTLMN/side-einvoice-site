@@ -7,7 +7,7 @@
       "藍新錯誤代碼與 Status 定義改以藍新官方網站（www.newebpay.com）下載區公開提供的《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 為準（第 5 章 錯誤代碼表；PDF 內頁碼 91–93）。不採用第三方或非 newebpay.com 網域的文件副本。正式串接仍應以藍新會員區最新版為準。",
       "api_scope 刻意區分：http_status（HTTP）、transport（TransCode）、transaction_status／logistics_status（結果／貨態）、success（API 成功回應碼，非錯誤）、business_error（業務錯誤）、tax_id_verification（統編驗證 API 的結果）。相同數字在不同 product 或 api_scope 為不同紀錄。",
       "綠界物流英文錯誤碼頁（/22544/）為公開可驗證來源；中文完整業務錯誤表與完整貨態代碼檔需後台或下載檔，貨態僅收錄 /7420/ 常用表。",
-      "troubleshooting_steps：標示「（建議）」者為本站依官方定義延伸的實務建議，非官方逐步指令原文；未標「（建議）」者必須在句中註明官方依據（含「官方」字樣），由 qa/validate_api_error_codes.py 檢查。",
+      "troubleshooting_steps：標示「（建議）」者為本站依官方定義延伸的實務建議，非官方逐步指令原文；未標「（建議）」者必須以固定格式註明官方出處——句首「（官方）」或句尾「（官方…）」標籤（例如「（官方訊息）」「（官方備註）」）；僅句中出現「官方」兩字不算。由 qa/validate_api_error_codes.py 檢查。",
       "站內付 2.0 專屬代碼（如 51000xx）因出現在公開交易訊息代碼附錄而收錄於 product=all_in_one；若日後拆產品線可再細分。"
     ]
   },
@@ -82,7 +82,7 @@
       ],
       "troubleshooting_steps": [
         "至廠商管理後台 > 信用卡 > 交易明細查詢；若交易為灰底表示扣款失敗（官方說明）",
-        "若消費者稱銀行已授權但綠界顯示失敗：官方表示此狀況代表綠界未向銀行申請授權成功，即扣款失敗",
+        "若消費者稱銀行已授權但綠界顯示失敗：此狀況代表綠界未向銀行申請授權成功，即扣款失敗（官方說明）",
         "若消費者堅持已扣款：請其查銀行帳單明細；若有列帳，上傳客服線上回報（官方流程）"
       ],
       "source_url": "https://developers.ecpay.com.tw/9108/",
@@ -322,7 +322,7 @@
       ],
       "troubleshooting_steps": [
         "若為消費者：請洽詢商店處理（官方說明）",
-        "若為商店：參考官方「30日收款額度計算」與「申請提高30日收款額度」說明（Support 文件連結）"
+        "若為商店：參考「30日收款額度計算」與「申請提高30日收款額度」說明（官方說明）"
       ],
       "source_url": "https://support.ecpay.com.tw/31408/",
       "source_document": "綠界 Support－【金流】常見交易失敗原因",
@@ -1559,7 +1559,7 @@
         "含非法字元或超過 30 字"
       ],
       "troubleshooting_steps": [
-        "依官方規則調整 MerchantOrderNo 格式後重送"
+        "（建議）依官方備註調整 MerchantOrderNo（限英數字、底線，長度 30 字）後重送"
       ],
       "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
       "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
@@ -1585,7 +1585,8 @@
       ],
       "troubleshooting_steps": [
         "（建議）檢查 Amt 是否為正確整數金額",
-        "若超過單筆上限，請與商店／藍新調整額度（官方訊息）"
+        "超過商店單筆金額限制時，請與商店連繫（官方訊息）",
+        "（建議）若需提高額度，再與商店／藍新調整單筆上限"
       ],
       "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
       "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
@@ -1657,7 +1658,8 @@
         "CheckValue 計算錯誤"
       ],
       "troubleshooting_steps": [
-        "核對 CheckValue 組字與 HashKey／HashIV（官方備註）",
+        "核對 CheckValue（官方備註）",
+        "（建議）核對 CheckValue 組字與 HashKey／HashIV",
         "（建議）確認參數排序與大小寫規則與文件一致"
       ],
       "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
@@ -1776,21 +1778,23 @@
       "api_scope": "business_error",
       "code": "MPG03009",
       "official_message": "交易失敗（備註：交易資料 SHA256 檢查不符合；交易資料 TradeInfo 解密失敗；EncryptType 參數值錯誤；銀行回覆此筆交易授權失敗原因，例：LINE Pay 為「交易失敗(LINE Pay錯誤代碼+中文訊息)」）",
-      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：交易失敗。",
+      "explanation_zh_tw": "藍新 MPG 錯誤代碼（出現於 Status 欄位，非 HTTP 狀態）。官方錯誤原因：交易失敗。測試環境附錄另載：玉山 Wallet、台灣 Pay、BitoPro 點選［模擬失敗］一律回傳此碼。",
       "possible_causes": [
         "TradeSha（SHA256）檢查不符合",
         "TradeInfo 解密失敗",
         "EncryptType 參數值錯誤",
-        "銀行或支付工具回覆授權失敗"
+        "銀行或支付工具回覆授權失敗",
+        "測試環境中，玉山 Wallet、台灣 Pay、BitoPro 點選［模擬失敗］一律回傳此碼（官方附錄 1 測試區腳本，PDF 第 100 頁）"
       ],
       "troubleshooting_steps": [
         "核對 TradeSha 與 TradeInfo（官方備註列舉原因）",
         "（建議）確認 HashKey／HashIV／EncryptType 與環境一致",
         "若為授權失敗，依銀行回覆原因處理（官方備註）",
+        "測試環境若使用玉山 Wallet／台灣 Pay／BitoPro，［模擬失敗］一律回傳此碼（官方附錄 1）",
         "（建議）可用 newebpay-tradeinfo 與 newebpay-tradesha 重現加解密與檢查碼"
       ],
       "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
-      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",
+      "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）；附錄 1 測試區腳本（PDF 第 100 頁）",
       "source_version": "文件版本 NDNF-1.2.6（修訂紀錄最末列日期 2026/09/01）",
       "verified_at": "2026-12-16",
       "related_tools": [
