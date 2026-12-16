@@ -32,7 +32,7 @@ from datetime import date
 
 import markdown
 
-from sitekit.covers import TOPIC_MOTIF, cover_svg, tone_of
+from sitekit.covers import TOPIC_MOTIF, cover_svg, tone_of, mini_vis
 from sitekit.highlight import LANG_LABEL, highlight
 from sitekit.icons import LOGO, icon, _P as ICON_PATHS
 
@@ -517,10 +517,10 @@ def bento_html(articles, heads):
             prev = "".join('<li><a href="%s">%s</a></li>' % (aurl(a), esc(a["short"])) for a in arts[:3])
             tiles.append('<article class="bt bt-feat tone-%s"><div class="bt-art">%s</div><div class="bt-body"><div class="bt-hd"><span class="bt-ic">%s</span><h3>%s</h3><span class="bt-n">%d 篇</span></div>'
                          '<p>%s</p><ul class="bt-list">%s</ul>%s</div></article>' % (
-                             tone, cover_svg(motif, "bento-" + t["id"], t["name"]), icon(t["icon"]), esc(t["name"]), len(arts), esc(t["desc"]), prev, more))
+                             tone, cover_svg(motif, "bento-" + t["id"], t["name"], bento=True), icon(t["icon"]), esc(t["name"]), len(arts), esc(t["desc"]), prev, more))
         else:
             minor.append('<article class="bt bt-mini tone-%s"><div class="bt-hd"><span class="bt-ic">%s</span><h3>%s</h3><span class="bt-n">%d 篇</span></div>'
-                         '<p>%s</p>%s</article>' % (tone, icon(t["icon"]), esc(t["name"]), len(arts), esc(t["desc"]), more))
+                         '<p>%s</p>%s%s</article>' % (tone, icon(t["icon"]), esc(t["name"]), len(arts), esc(t["desc"]), more, mini_vis(t["id"])))
     return '<div class="bento">%s<div class="bento-minor">%s</div></div>' % ("".join(tiles), "".join(minor))
 
 

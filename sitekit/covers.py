@@ -92,27 +92,34 @@ def barcode(x, y, w, h, seed):
     return '<path class="cv-ink" d="%s"/>' % "".join(d)
 
 
+def _chip(x, y, w, label, h=22):
+    """獨立的狀態標籤（彼此不連線）。"""
+    return ('<rect class="cv-sub" x="%g" y="%g" width="%g" height="%g" rx="%g"/>' % (x, y, w, h, h / 2.0) +
+            t(x + w / 2.0, y + h / 2.0 + 4, label, "cv-tk cv-zh", 11, 600, "middle"))
+
+
 def _motif(m, h):
     if m == "invoice":
+        # 電子發票證明聯（示意）：期別、字軌號碼、一維條碼、左右兩個 QR Code；條碼與 QR 為裝飾用示意。
         return (panel(104, 34, 206, 256) +
                 '<path class="cv-as" d="M116 34h182a12 12 0 0 1 12 12v26H104V46a12 12 0 0 1 12-12z"/>' +
-                t(122, 60, "電子發票證明聯", "cv-ta cv-zh", 13, 700) +
-                t(122, 94, "115 年 11-12 月", "cv-t cv-zh", 11) +
-                t(122, 120, "AB-12345678", "cv-tk", 17, 700) +
-                bar(122, 132, 128) + bar(122, 144, 84) +
-                barcode(122, 160, 170, 24, h) +
-                qr(122, 200, h + 1) + qr(234, 200, h + 2) +
+                t(207, 60, "電子發票證明聯", "cv-ta cv-zh", 13, 700, "middle") +
+                t(207, 94, "115年11-12月", "cv-tk cv-zh", 12, 600, "middle") +
+                t(207, 120, "AB-12345678", "cv-tk", 17, 700, "middle") +
+                barcode(122, 134, 170, 24, h) +
+                qr(122, 172, h + 1) + qr(234, 172, h + 2) +
+                t(207, 246, "條碼／QR 為示意", "cv-t cv-zh", 9, None, "middle") +
+                bar(150, 258, 114, 5) + bar(168, 270, 78, 5) +
                 arrow(322, 150, 378) + dots([(338, 150, 3, .5), (352, 150, 3, .85)]) +
                 panel(386, 60, 190, 80) +
                 t(404, 86, "手機條碼載具", "cv-t cv-zh", 11) +
                 t(404, 118, "/AB1+C.D", "cv-tk", 20, 700) +
                 '<rect class="cv-as" x="526" y="74" width="34" height="20" rx="6"/>' + t(543, 88, "B2C", "cv-ta", 10, 700, "middle") +
+                # 三種狀態各自獨立列出（不用流程線串接），不暗示固定順序
                 panel(386, 156, 190, 116) +
-                '<path class="cv-ln" d="M406 184v52"/>' +
-                check(406, 182, 8) + t(424, 186, "開立", "cv-tk cv-zh", 12, 600) +
-                check(406, 210, 8) + t(424, 214, "上傳平台", "cv-tk cv-zh", 12, 600) +
-                '<circle class="cv-pn cv-ring" cx="406" cy="238" r="7"/>' + t(424, 242, "歸戶載具", "cv-t cv-zh", 12) +
-                '<rect class="cv-af" x="500" y="172" width="60" height="22" rx="11"/>' + t(530, 187, "已開立", "cv-tw cv-zh", 11, 700, "middle"))
+                t(402, 176, "狀態示意", "cv-t cv-zh", 10, 600) +
+                '<rect class="cv-as" x="402" y="186" width="50" height="22" rx="11"/>' + t(427, 201, "已開立", "cv-ta cv-zh", 11, 700, "middle") +
+                _chip(402, 216, 62, "已上傳") + _chip(470, 216, 90, "已歸戶載具"))
     if m == "invapi":
         req = [("POST", " /issue", "cv-ta"), ("Content-Type", ": json", "cv-t"), ("Data", ": AES(…)", "cv-tk")]
         code = "".join(t(84, 108 + i * 24, a, cls or "cv-t", 12, 700 if i == 0 else None) + t(84 + len(a) * 7.4, 108 + i * 24, b, "cv-tk", 12) for i, (a, b, cls) in enumerate(req) if a)
@@ -136,8 +143,8 @@ def _motif(m, h):
                 '<rect x="108" y="112" width="36" height="27" rx="5" fill="#fff" fill-opacity=".72"/>'
                 '<path d="M120 112v27M108 125h36" stroke="#000" stroke-opacity=".12"/>'
                 '<path d="M160 118a10 10 0 0 1 0 15M167 113a17 17 0 0 1 0 25" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2" stroke-linecap="round"/>' +
-                t(108, 172, "•••• •••• •••• 4242", "cv-tc", 15, 600) +
-                t(108, 198, "VALID 12/29", "cv-tc cv-o", 10) +
+                t(108, 172, "•••• •••• •••• ••••", "cv-tc", 15, 600) +
+                t(108, 198, "示意", "cv-tc cv-o cv-zh", 10) +
                 '<circle cx="270" cy="192" r="11" fill="#fff" fill-opacity=".35"/><circle cx="284" cy="192" r="11" fill="#fff" fill-opacity=".55"/>' +
                 arrow(346, 154, 388) + dots([(360, 154, 3, .5), (372, 154, 3, .85)]) +
                 panel(396, 50, 186, 222) +
@@ -231,12 +238,76 @@ def _motif(m, h):
     return s
 
 
-def cover_svg(motif, uid, title=""):
+
+def _bento_invoice(h):
+    """首頁主要分類：寬幅構圖（viewBox 820x320），左右留白小，縮短容器高度後元件仍清楚。"""
+    inv = (panel(40, 22, 280, 276) +
+           '<path class="cv-as" d="M52 22h256a12 12 0 0 1 12 12v30H40V34a12 12 0 0 1 12-12z"/>' +
+           t(180, 50, "電子發票證明聯", "cv-ta cv-zh", 15, 700, "middle") +
+           t(180, 90, "115年11-12月", "cv-tk cv-zh", 13, 600, "middle") +
+           t(180, 120, "AB-12345678", "cv-tk", 20, 700, "middle") +
+           barcode(70, 134, 220, 28, h) +
+           qr(70, 176, h + 1, 6) + qr(224, 176, h + 2, 6) +
+           t(180, 270, "條碼／QR 為示意", "cv-t cv-zh", 10, None, "middle") +
+           bar(136, 280, 88, 5))
+    car = (panel(470, 22, 310, 124) +
+           t(492, 54, "手機條碼載具", "cv-t cv-zh", 12) +
+           t(492, 104, "/AB1+C.D", "cv-tk", 26, 700) +
+           barcode(648, 70, 110, 50, h + 3) +
+           t(758, 136, "條碼示意", "cv-t cv-zh", 9, None, "end"))
+    st = (panel(470, 164, 310, 134) +
+          t(492, 192, "狀態示意", "cv-t cv-zh", 11, 600) +
+          '<rect class="cv-as" x="492" y="206" width="62" height="26" rx="13"/>' + t(523, 224, "已開立", "cv-ta cv-zh", 12, 700, "middle") +
+          _chip(492, 246, 74, "已上傳", 26) + _chip(576, 246, 104, "已歸戶載具", 26))
+    arr = arrow(352, 160, 438) + dots([(372, 160, 3.5, .5), (396, 160, 3.5, .85)])
+    return inv + arr + car + st
+
+
+def _bento_card(h):
+    """首頁主要分類：金流，viewBox 640x320，內容放大並收緊上下留白。"""
+    card = (panel(96, 56, 262, 164, 16) +
+            '<rect class="cv-sh" x="64" y="42" width="262" height="164" rx="16"/>'
+            '<rect x="64" y="34" width="262" height="164" rx="16" fill="url(#cv%xc)"/>' % h +
+            '<rect x="88" y="72" width="42" height="31" rx="6" fill="#fff" fill-opacity=".72"/>'
+            '<path d="M102 72v31M88 87h42" stroke="#000" stroke-opacity=".12"/>'
+            '<path d="M148 78a11 11 0 0 1 0 17M156 72a19 19 0 0 1 0 29" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2.2" stroke-linecap="round"/>' +
+            t(88, 148, "•••• •••• •••• ••••", "cv-tc", 17, 600) +
+            t(88, 178, "示意", "cv-tc cv-o cv-zh", 11) +
+            '<circle cx="282" cy="170" r="12" fill="#fff" fill-opacity=".35"/><circle cx="298" cy="170" r="12" fill="#fff" fill-opacity=".55"/>')
+    arr = arrow(366, 120, 414) + dots([(380, 120, 3.5, .5), (394, 120, 3.5, .85)])
+    tx = (panel(424, 22, 186, 276) +
+          t(442, 54, "交易明細", "cv-tk cv-zh", 13, 700) + t(592, 54, "TXN", "cv-t", 10, None, "end") +
+          '<path class="cv-div" d="M424 70h186"/>' +
+          t(442, 102, "訂單", "cv-t cv-zh", 12) + t(592, 102, "SHOP-0001", "cv-tk", 13, 600, "end") +
+          t(442, 134, "金額", "cv-t cv-zh", 12) + t(592, 134, "NT$ 1,280", "cv-tk", 15, 700, "end") +
+          t(442, 166, "方式", "cv-t cv-zh", 12) + t(592, 166, "信用卡", "cv-tk cv-zh", 13, 600, "end") +
+          '<rect class="cv-as" x="438" y="196" width="158" height="76" rx="10"/>' +
+          check(462, 234, 12) + t(484, 230, "付款成功", "cv-ta cv-zh", 15, 700) + t(484, 252, "paid · 200 OK", "cv-ta cv-o", 11))
+    return card + arr + tx
+
+
+BENTO_VB = {"invoice": "0 0 820 320", "card": "0 0 640 320"}
+
+
+def cover_svg(motif, uid, title="", bento=False):
     """回傳 inline SVG；配色由 CSS（.cv-<tone>）決定，淺色／深色模式各自調整。"""
     h = zlib.crc32(uid.encode("utf-8")) & 0xFFFFFF
     tone = tone_of(motif)
     lab = LABEL.get(motif, "GUIDE")
     gx = 380 + (h % 200)
+    if bento and motif in BENTO_VB:
+        # 主要分類卡片：meet（完整顯示、不裁切、不拉伸），容器比例與 viewBox 接近
+        body = _bento_invoice(h) if motif == "invoice" else _bento_card(h)
+        vb = BENTO_VB[motif]
+        vw = vb.split()[2]
+        return ('<svg class="cover-svg cv-%s cv-bento" viewBox="%s" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s 主題插圖（示意）：%s" focusable="false">'
+                '<defs><linearGradient id="cv%xb" x1="0" y1="0" x2="1" y2="1"><stop class="cv-s1" offset="0"/><stop class="cv-s2" offset="1"/></linearGradient>'
+                '<linearGradient id="cv%xc" x1="0" y1="0" x2="1" y2="1"><stop class="cv-c1" offset="0"/><stop class="cv-c2" offset="1"/></linearGradient>'
+                '<radialGradient id="cv%xg" cx="%d" cy="20" r="300" gradientUnits="userSpaceOnUse"><stop class="cv-g" offset="0"/><stop class="cv-g0" offset="1"/></radialGradient>'
+                '<pattern id="cv%xp" width="32" height="32" patternUnits="userSpaceOnUse"><path class="cv-gp" d="M32 0H0v32"/></pattern></defs>'
+                '<rect width="%s" height="320" fill="url(#cv%xb)"/><rect width="%s" height="320" fill="url(#cv%xp)"/><rect width="%s" height="320" fill="url(#cv%xg)"/>'
+                '%s%s</svg>') % (tone, vb, lab, _esc(title.replace('"', "'")), h, h, h, gx, h, int(vw), h, int(vw), h, int(vw), h, body,
+                                 t(30, 302, lab, "cv-lab", 12, 700))
     return ('<svg class="cover-svg cv-%s" viewBox="0 0 640 320" preserveAspectRatio="xMidYMid slice" role="img" aria-label="%s 主題插圖：%s" focusable="false">'
             '<defs><linearGradient id="cv%xb" x1="0" y1="0" x2="1" y2="1"><stop class="cv-s1" offset="0"/><stop class="cv-s2" offset="1"/></linearGradient>'
             '<linearGradient id="cv%xc" x1="0" y1="0" x2="1" y2="1"><stop class="cv-c1" offset="0"/><stop class="cv-c2" offset="1"/></linearGradient>'
@@ -245,3 +316,31 @@ def cover_svg(motif, uid, title=""):
             '<rect width="640" height="320" fill="url(#cv%xb)"/><rect width="640" height="320" fill="url(#cv%xp)"/><rect width="640" height="320" fill="url(#cv%xg)"/>'
             '%s%s</svg>') % (tone, lab, _esc(title.replace('"', "'")), h, h, h, gx, h, h, h, h, _motif(motif, h),
                              t(30, 300, lab, "cv-lab", 12, 700))
+
+MINI_VIS = {
+    # 物流配送：配送節點與路線
+    "logistics": '<path class="cv-a" d="M10 25C26 25 24 13 40 13" stroke-dasharray="4 4"/><path class="cv-a" d="M40 13c14 0 14 11 28 11" stroke-dasharray="4 4" opacity=".55"/>'
+                 '<circle class="cv-af" cx="10" cy="25" r="4"/><circle class="cv-af" cx="40" cy="13" r="4"/><circle class="cv-pn cv-ring2" cx="70" cy="24" r="4.5"/>',
+    # API 安全：SHA256 程式碼示意
+    "security": '<rect class="cv-pn" x="1" y="3" width="78" height="30" rx="6"/>'
+                '<circle class="cv-bar" cx="8" cy="9" r="1.8"/><circle class="cv-bar" cx="13.5" cy="9" r="1.8"/><circle class="cv-bar" cx="19" cy="9" r="1.8"/>'
+                '<path class="cv-div" d="M1 14h78"/>'
+                '<text class="cv-ta" x="8" y="26" font-size="9.5" font-weight="600">sha256</text><text class="cv-tk" x="45" y="26" font-size="9.5">(raw)</text>',
+    # Webhook：Request / Response 資料流
+    "webhook": '<rect class="cv-pn" x="1" y="5" width="18" height="26" rx="4"/><rect class="cv-pn" x="61" y="5" width="18" height="26" rx="4"/>'
+               '<path class="cv-a" d="M23 12h30"/><path class="cv-a" d="m49 8.5 4 3.5-4 3.5"/><text class="cv-ta" x="38" y="9" font-size="7.5" font-weight="700" text-anchor="middle">POST</text>'
+               '<path class="cv-ln" d="M57 25H27" stroke-dasharray="3 3"/><path class="cv-ln" d="m31 21.5-4 3.5 4 3.5"/><text class="cv-t" x="42" y="34.5" font-size="7.5" font-weight="600" text-anchor="middle">200</text>',
+    # 常見錯誤：錯誤訊息及驗證結果
+    "debug": '<rect class="cv-pn" x="1" y="3" width="78" height="30" rx="6"/>'
+             '<circle cx="10" cy="12" r="4" fill="none" stroke="var(--a)" stroke-width="1.6"/><path d="m8.4 10.4 3.2 3.2m0-3.2-3.2 3.2" stroke="var(--a)" stroke-width="1.5" stroke-linecap="round"/>'
+             '<text class="cv-ta" x="18" y="15" font-size="8.5" font-weight="700">403</text><rect class="cv-bar" x="36" y="9" width="34" height="5" rx="2.5"/>'
+             '<path class="cv-div" d="M1 20h78"/>' + check(10, 27, 4) + '<rect class="cv-bar" x="18" y="24.5" width="26" height="5" rx="2.5"/><text class="cv-tk" x="72" y="30" font-size="8" font-weight="600" text-anchor="end">200</text>',
+}
+
+
+def mini_vis(topic_id):
+    body = MINI_VIS.get(topic_id)
+    if not body:
+        return ""
+    tone = tone_of(TOPIC_MOTIF.get(topic_id, "guide"))
+    return ('<svg class="bt-vis cover-svg cv-%s" viewBox="0 0 80 36" aria-hidden="true" focusable="false">%s</svg>') % (tone, body)

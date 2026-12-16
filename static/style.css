@@ -843,3 +843,50 @@ a.pv-name:hover{text-decoration:none;color:var(--text)}
   .fx-n .fx-ring{animation:none!important;opacity:0!important}
   .fx-live{box-shadow:none}
 }
+
+/* ===== Phase 3：視覺細節與版面平衡精修 ===== */
+:root{--r-card:18px;--card-pad:24px}
+/* P2：分類區塊標題群組靠左，右側「瀏覽全部教學」 */
+.sec-kb-head{max-width:none;display:flex;align-items:flex-end;justify-content:space-between;gap:16px 32px;margin-bottom:36px}
+.sec-kb-title{max-width:44em}
+.sec-kb-title .sec-sub{margin-top:12px}
+.sec-kb-all{flex:none;white-space:nowrap;padding-bottom:4px}
+
+/* P0：主要分類卡片共用列基準（subgrid）：插圖、標題、描述、文章列表、底部連結各自同一列 */
+.bt-art .cv-bento{background:linear-gradient(135deg,var(--b1),var(--b2))}
+.bt-list a{transition:color .15s}
+.bt-list a:focus-visible{outline-offset:-2px;border-radius:var(--r-sm)}
+.bt-more{align-self:flex-start;padding:4px 0;border-radius:var(--r-sm)}
+.bt-more:focus-visible{outline-offset:2px}
+/* P5：卡片本身不是連結，hover 只加強邊框，不上浮，避免誤以為整張卡片可點 */
+.bt-feat{border-radius:var(--r-card);transition:border-color .2s,box-shadow .25s var(--ease)}
+.bt-feat:hover{transform:none;border-color:var(--tc,var(--border-strong));box-shadow:var(--sh-1)}
+.bento-minor{border-radius:var(--r-card)}
+.bt-mini{transition:background-color .2s}
+.bt-mini:hover{background:var(--surface-2)}
+/* P3：次要分類的小型技術示意，放在標題列右側，不增加高度 */
+.bt-mini{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;column-gap:12px}
+.bt-mini .bt-hd,.bt-mini p{grid-column:1/-1}
+.bt-mini .bt-more{grid-column:1;justify-self:start;align-self:center;margin-top:0}
+.bt-vis{grid-column:2;grid-row:3;width:72px;height:32px;align-self:center;opacity:.95}
+.bt-mini .bt-hd{gap:9px}
+
+@media (min-width:861px){
+  .bento{grid-template-rows:repeat(5,auto) auto;container-type:inline-size}
+  .bt-feat{display:grid;grid-template-rows:subgrid;grid-row:1/span 5;row-gap:0}
+  .bt-feat .bt-body{display:grid;grid-template-rows:subgrid;grid-row:2/span 4;align-content:start;padding:22px var(--card-pad) 20px}
+  /* P1：桌面版插圖高度約為原本的 80%（原高 = 寬卡寬度 / 2） */
+  .bt-feat .bt-art{aspect-ratio:auto;height:clamp(200px,calc((100cqw - 20px) * .2333),300px)}
+  .bt-feat .bt-hd{margin-bottom:10px}
+  .bt-feat .bt-list{margin-bottom:12px}
+  .bento-minor{grid-row:6}
+}
+@media (max-width:860px){
+  .bt-art{aspect-ratio:2/1}
+  .tone-einv.bt-feat .bt-art{aspect-ratio:820/320}
+}
+@media (max-width:640px){
+  .sec-kb-head{flex-direction:column;align-items:flex-start;gap:14px;margin-bottom:28px}
+  .sec-kb-all{padding-bottom:0}
+  .bt-feat .bt-body{padding:18px}
+}
