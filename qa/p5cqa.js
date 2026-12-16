@@ -821,6 +821,29 @@ async function main() {
     await leakFlow(pg, spy, net, wss, c.name, c.path, c.markers, c.after, c.markers.filter((m) => m !== MARKER));
   }
 
+  // --- 發票封包產生器／錯誤代碼搜尋：同樣做標記字串外洩掃描（含陽性對照） ---
+  await leakFlow(pg, spy, net, wss, "invoice-request", "/tools/ecpay-invoice-request/", [MARKER, AES_KEY, AES_IV], async () => {
+    await pg.click("[data-example]");
+    await pg.fill("#inv-key", AES_KEY);
+    await pg.fill("#inv-iv", AES_IV);
+    await pg.fill("#inv-mid", "MID_" + MARKER.slice(0, 16));
+    await pg.fill("#inv-relate", "REL_" + MARKER.slice(0, 12));
+    await pg.click("[data-run]");
+    await waitOutText(pg, "#inv-aes");
+  }, [AES_KEY, AES_IV, "MID_" + MARKER.slice(0, 16)]);
+  const invAes = (await pg.locator("#inv-aes").innerText().catch(() => "")).trim();
+  R("invoice-request marker really processed (AES output non-empty)", invAes.length > 8, "aesLen=" + invAes.length);
+
+  await leakFlow(pg, spy, net, wss, "api-error-codes", "/tools/api-error-codes/", [MARKER], async () => {
+    await waitKbReady(pg);
+    await pg.fill("#err-q", MARKER);
+    await pg.click("[data-run]");
+    await waitToolSettled(pg, "[data-err-status], .tk-err-empty, .tk-err-card");
+  }, [MARKER]);
+  const errStatus = await pg.locator("[data-err-status]").innerText().catch(() => "");
+  const errEmpty = await pg.locator(".tk-err-empty").count();
+  R("api-error-codes marker search ran (empty or status updated)", errEmpty >= 1 || /0|無|沒有|筆/.test(errStatus), "status=" + errStatus.slice(0, 80));
+
   // --- Webhook XSS textContent ---
   await pg.goto(BASE + "/tools/webhook-inspector/", { waitUntil: "networkidle" });
   await pg.evaluate(() => { window.__xssWh = 0; });
