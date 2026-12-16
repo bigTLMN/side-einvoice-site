@@ -1,5 +1,6 @@
 /* 開發工具頁面樣式（只在 /tools/ 頁面載入）。沿用 style.css 的 Design Tokens。 */
-.tk-page{padding-top:28px;padding-bottom:72px}
+.tk-page{padding-top:28px;padding-bottom:72px;min-width:0;max-width:100%}
+.tk-page .wrap,.tk-page .tk-grid,.tk-page .tk-panel,.tk-page .tk-field,.tk-page .tk-steps-wrap,.tk-page .tk-step{min-width:0;max-width:100%}
 .tk-hd{margin:0 0 18px;max-width:60em}
 .tk-hd h1{font-size:clamp(26px,3vw,34px);margin:0 0 8px;letter-spacing:-.02em;font-weight:800}
 .tk-lead{color:var(--text-2);margin:0 0 12px;font-size:16.5px}
@@ -76,8 +77,9 @@ legend.tk-lbl{margin:0 0 6px}
 .tk-tabs [role=tab][aria-selected=true]{color:var(--brand);border-bottom-color:var(--brand)}
 [data-theme=dark] .tk-tabs [role=tab][aria-selected=true]{color:#5EEAD4;border-bottom-color:#5EEAD4}
 .tk-tabs [role=tab]:hover{color:var(--text)}
-.tk-kv-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--r-md)}
-.tk-kv{width:100%;border-collapse:collapse;font-size:13.5px;min-width:420px}
+.tk-kv-wrap{overflow-x:auto;max-width:100%;min-width:0;-webkit-overflow-scrolling:touch;border:1px solid var(--border);border-radius:var(--r-md)}
+.tk-kv{width:100%;border-collapse:collapse;font-size:13.5px;min-width:0}
+@media (min-width:640px){.tk-kv{min-width:420px}}
 .tk-kv th{text-align:left;font-weight:700;color:var(--text-2);background:var(--surface-2);padding:6px 8px;font-size:13px}
 .tk-kv td{padding:4px;border-top:1px solid var(--border);vertical-align:middle}
 .tk-kv td:first-child{width:38%}
@@ -85,8 +87,9 @@ legend.tk-lbl{margin:0 0 6px}
 .tk-kv .tk-input{height:36px;padding:4px 8px}
 
 /* 範例標示、訊息 */
-.tk-example{margin:10px 0 0;font-size:13.5px;color:var(--text-2);line-height:1.6}
+.tk-example{margin:10px 0 0;font-size:13.5px;color:var(--text-2);line-height:1.6;overflow-wrap:anywhere;word-break:break-word;max-width:100%;min-width:0}
 .tk-tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--brand);margin-right:6px;white-space:nowrap}
+.tk-example code,.tk-hint code,.tk-disclaimer code{overflow-wrap:anywhere;word-break:break-all}
 [data-theme=dark] .tk-tag{color:#5EEAD4}
 .tk-tag-warn{background:var(--c-warn-bg);color:var(--c-warn);border:1px solid color-mix(in srgb,var(--c-warn) 35%,transparent)}
 [data-theme=dark] .tk-tag-warn{color:var(--c-warn)}
@@ -107,8 +110,8 @@ legend.tk-lbl{margin:0 0 6px}
 .tk-verdict.is-ok{background:var(--c-ok-bg);color:var(--c-ok);border-color:color-mix(in srgb,var(--c-ok) 40%,transparent)}
 .tk-verdict.is-bad{background:var(--c-err-bg);color:var(--c-err);border-color:color-mix(in srgb,var(--c-err) 40%,transparent)}
 .tk-verdict.is-warn{background:var(--c-warn-bg);color:var(--c-warn);border-color:color-mix(in srgb,var(--c-warn) 40%,transparent)}
-.tk-outrow{margin:0 0 12px}
-.tk-val{display:block;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);overflow-wrap:anywhere;word-break:break-all;min-height:42px;line-height:1.6}
+.tk-outrow{margin:0 0 12px;min-width:0;max-width:100%}
+.tk-val{display:block;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);overflow-wrap:anywhere;word-break:break-all;overflow-x:auto;max-width:100%;min-width:0;min-height:42px;line-height:1.6;box-sizing:border-box}
 .tk-notes{margin:0 0 12px;font-size:13.5px;color:var(--text-2)}
 .tk-notes p{margin:0 0 4px}
 .tk-hints{margin:0 0 14px;padding:10px 14px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);font-size:13.5px}
@@ -123,7 +126,7 @@ legend.tk-lbl{margin:0 0 6px}
 [data-theme=dark] .tk-step-n{color:#5EEAD4}
 .tk-step-t{margin:0;font-size:14px;font-weight:700;flex:1 1 auto;min-width:0}
 .tk-step-d{margin:6px 0 0;font-size:13px;color:var(--text-2);line-height:1.6}
-.tk-pre{margin:8px 0 0;padding:10px 12px;max-height:220px;overflow:auto;background:var(--code-bg);color:var(--code-fg);border-radius:var(--r-sm);font-family:var(--mono);font-size:12.5px;line-height:1.65;white-space:pre;tab-size:2}
+.tk-pre{margin:8px 0 0;padding:10px 12px;max-height:220px;max-width:100%;min-width:0;overflow:auto;background:var(--code-bg);color:var(--code-fg);border-radius:var(--r-sm);font-family:var(--mono);font-size:12.5px;line-height:1.65;white-space:pre;tab-size:2;box-sizing:border-box}
 .tk-pre:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .tk-disclaimer{margin:16px 0 0;font-size:13px;color:var(--text-2);line-height:1.7;border-top:1px dashed var(--border-strong);padding-top:12px}
 
@@ -186,7 +189,9 @@ legend.tk-lbl{margin:0 0 6px}
 .tk-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:640px){.tk-grid-2{grid-template-columns:1fr}}
 .tk-endpoint{margin:8px 0 0;font-family:var(--mono);font-size:12.5px;color:var(--text-2);overflow-wrap:anywhere}
-.tk-items{min-width:560px}
+/* 商品明細表：窄螢幕改由 .tk-kv-wrap 水平捲動，禁止 min-width 撐開整頁 */
+.tk-items{min-width:0}
+@media (min-width:640px){.tk-items{min-width:520px}}
 .tk-check{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;cursor:pointer}
 .tk-check input{width:16px;height:16px}
 .tk-opt{margin:0 0 14px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2)}
