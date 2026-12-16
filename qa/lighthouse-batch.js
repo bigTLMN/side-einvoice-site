@@ -1,7 +1,7 @@
 /**
  * Phase 5C Lighthouse batch (mobile). Writes JSON/HTML + summary (+ optional home trace).
  * Usage: node qa/lighthouse-batch.js <label> <baseUrl> [paths...]
- * Env: LH_RUNS=3|5  LH_TRACE=1  LH_SHA=<sha>
+ * Env: LH_RUNS=3|5|9  LH_TRACE=1  LH_SHA=<sha>  LH_MERGE=1（若 OUT 已有 summary.json 則合併，不覆寫）
  */
 const fs = require("fs");
 const path = require("path");
@@ -26,7 +26,7 @@ const defaultPages = [
   "/tools/url-encode-decode/",
 ];
 const list = pages.length ? pages : defaultPages;
-const RUNS = Math.max(3, Math.min(5, parseInt(process.env.LH_RUNS || "3", 10) || 3));
+const RUNS = Math.max(1, Math.min(15, parseInt(process.env.LH_RUNS || "3", 10) || 3));
 let sha = process.env.LH_SHA || "";
 if (!sha) {
   try { sha = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim(); } catch (_) { sha = "unknown"; }
@@ -48,16 +48,42 @@ if (!chrome) {
 }
 
 const lh = path.join(__dirname, "..", "node_modules", "lighthouse", "cli", "index.js");
-const summary = {
-  label,
-  commit_sha: sha,
-  base,
-  chrome,
-  runs_per_page: RUNS,
-  runs: [],
-  cpu_warnings: [],
-  created_at: new Date().toISOString(),
-};
+const summaryPath = path.join(OUT, "summary.json");
+const merge = process.env.LH_MERGE === "1" || process.env.LH_MERGE === "true";
+
+function emptySummary() {
+  return {
+    label,
+    commit_sha: sha,
+    base,
+    chrome,
+    runs_per_page: RUNS,
+    runs: [],
+    cpu_warnings: [],
+    created_at: new Date().toISOString(),
+  };
+}
+
+let summary = emptySummary();
+if (merge && fs.existsSync(summaryPath)) {
+  try {
+    const prev = JSON.parse(fs.readFileSync(summaryPath, "utf8"));
+    if (prev && Array.isArray(prev.runs)) {
+      summary = prev;
+      summary.label = label;
+      summary.commit_sha = sha;
+      summary.base = base;
+      summary.chrome = chrome;
+      summary.runs_per_page = RUNS;
+      if (!Array.isArray(summary.cpu_warnings)) summary.cpu_warnings = [];
+      summary.updated_at = new Date().toISOString();
+      console.log("MERGE existing summary.json runs=", summary.runs.length);
+    }
+  } catch (e) {
+    console.error("WARN: could not merge summary.json, starting fresh:", e.message);
+    summary = emptySummary();
+  }
+}
 
 function median(arr) {
   const a = arr.slice().sort((x, y) => x - y);
@@ -65,29 +91,72 @@ function median(arr) {
   return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
 }
 
-function extractCpu(data) {
-  const notes = [];
-  const runtime = data.runtimeError || data.runtimeWarnings || [];
-  const env = data.environment || {};
-  if (env.benchmarkIndex != null) notes.push({ type: "benchmarkIndex", value: env.benchmarkIndex });
-  const i18n = (data.i18n && data.i18n.rendererFormattedStrings) || {};
-  const audits = data.audits || {};
-  // Lighthouse stores CPU throttling warnings in runtimeWarnings / environment
-  if (Array.isArray(data.runtimeWarnings)) {
-    for (const w of data.runtimeWarnings) {
-      notes.push({ type: "runtimeWarning", message: w.message || String(w) });
-      if (/CPU|throttl|slow/i.test(w.message || "")) summary.cpu_warnings.push(w.message);
+function warnMessages(data) {
+  // Lighthouse 13.x uses runWarnings (not runtimeWarnings)
+  const raw = data.runWarnings || data.runtimeWarnings || [];
+  if (!Array.isArray(raw)) return [];
+  return raw.map((w) => (typeof w === "string" ? w : (w && w.message) || String(w)));
+}
+
+function extractLcpElement(audits) {
+  // LH 13.x no longer ships largest-contentful-paint-element; node is under lcp-breakdown-insight
+  const legacy = audits["largest-contentful-paint-element"];
+  if (legacy && legacy.displayValue) return String(legacy.displayValue);
+  const insight = audits["lcp-breakdown-insight"];
+  const items = (insight && insight.details && insight.details.items) || [];
+  for (const it of items) {
+    if (it && it.type === "node") {
+      const bits = [it.selector, it.nodeLabel, it.snippet].filter(Boolean);
+      return bits.join(" | ");
     }
   }
-  if (audits["timing-budget"] && audits["timing-budget"].details) {
-    notes.push({ type: "timing-budget", value: audits["timing-budget"].score });
+  return "";
+}
+
+function extractCpu(data) {
+  const notes = [];
+  const env = data.environment || {};
+  if (env.benchmarkIndex != null) notes.push({ type: "benchmarkIndex", value: env.benchmarkIndex });
+  for (const msg of warnMessages(data)) {
+    notes.push({ type: "runWarning", message: msg });
+    if (/CPU|throttl|slow/i.test(msg)) summary.cpu_warnings.push(msg);
   }
   return { benchmarkIndex: env.benchmarkIndex, notes, hostUserAgent: env.hostUserAgent || "" };
+}
+
+function writeSummaries(slug) {
+  // Per-page file so 逐頁呼叫不會只剩最後一頁
+  if (slug) {
+    const pageRuns = summary.runs.filter((r) => {
+      const s = r.path === "/" ? "home" : String(r.path || "").replace(/^\/|\/$/g, "").replace(/\//g, "_");
+      return s === slug;
+    });
+    const pageSummary = {
+      label,
+      commit_sha: sha,
+      base,
+      slug,
+      runs_per_page: RUNS,
+      runs: pageRuns,
+      median: pageRuns.length ? median(pageRuns.map((r) => r.performance).filter((x) => x != null)) : null,
+      cpu_warnings: summary.cpu_warnings.slice(),
+      written_at: new Date().toISOString(),
+    };
+    fs.writeFileSync(path.join(OUT, `summary-${slug}.json`), JSON.stringify(pageSummary, null, 2));
+  }
+  fs.writeFileSync(summaryPath, JSON.stringify(summary, null, 2));
 }
 
 for (const p of list) {
   const url = base + p;
   const slug = p === "/" ? "home" : p.replace(/^\/|\/$/g, "").replace(/\//g, "_");
+  // Drop prior rows for this path when re-running the same page in merge mode
+  if (merge) {
+    summary.runs = summary.runs.filter((r) => r.path !== p);
+    Object.keys(summary).forEach((k) => {
+      if (k === `median_${slug}` || k === `runs_${slug}` || k === `benchmark_${slug}`) delete summary[k];
+    });
+  }
   const scores = [];
   const benches = [];
   for (let i = 1; i <= RUNS; i++) {
@@ -104,7 +173,8 @@ for (const p of list) {
       "--chrome-flags=--headless --no-sandbox",
     ];
     if (p === "/" && i === 1 && process.env.LH_TRACE === "1") {
-      args.push(`--extra-headers={}`); // placeholder no-op; gather mode below
+      // Gathering full traces via CLI extra flags is brittle; prefer separate LH_TRACE_PAGES runs.
+      args.push("--quiet");
     }
     console.log("LH", label, sha.slice(0, 7), url, "run", i);
     const r = spawnSync(process.execPath, args, { encoding: "utf8", maxBuffer: 40 * 1024 * 1024 });
@@ -142,10 +212,11 @@ for (const p of list) {
       tbt: audits["total-blocking-time"]?.numericValue,
       cls: audits["cumulative-layout-shift"]?.numericValue,
       si: audits["speed-index"]?.numericValue,
-      lcpElement: audits["largest-contentful-paint-element"]?.displayValue || "",
+      lcpElement: extractLcpElement(audits),
       serverResponse: audits["server-response-time"]?.numericValue,
       mainthread: audits["mainthread-work-breakdown"]?.numericValue,
       benchmarkIndex: cpu.benchmarkIndex,
+      runWarnings: warnMessages(data),
       file: path.basename(found),
     };
     scores.push(row.performance);
@@ -156,10 +227,11 @@ for (const p of list) {
   summary[`median_${slug}`] = ok.length ? median(ok) : null;
   summary[`runs_${slug}`] = scores;
   summary[`benchmark_${slug}`] = benches;
+  writeSummaries(slug);
 }
 
-fs.writeFileSync(path.join(OUT, "summary.json"), JSON.stringify(summary, null, 2));
-console.log("WROTE", path.join(OUT, "summary.json"));
+writeSummaries(null);
+console.log("WROTE", summaryPath);
 console.log(JSON.stringify({
   label,
   commit_sha: sha,

@@ -1,14 +1,37 @@
 /**
  * Phase 5C 瀏覽器驗收：九工具、新工具功能、首頁入口、操作後溢出、隱私／網路、XSS、BFCache、asset_version。
- * 用法：BASE=http://127.0.0.1:8810 CHROME="C:\\...\\chrome.exe" OUT=... node qa/p5cqa.js
+ * 用法：BASE=http://127.0.0.1:8810 CHROME="C:\\...\\chrome.exe" P5CQA_OUT=... node qa/p5cqa.js
+ * 注意：結果檔請用 P5CQA_OUT（檔案路徑）。截圖腳本請用 P5CSHOT_OUT（資料夾）。
+ * 兼容舊變數 OUT，但若 OUT 指向資料夾會立即報錯（避免 EISDIR）。
  * 實機 Safari／Firefox／WebKit：環境不支援時標 NOT_TESTED，不偽造 PASS。
  */
 const { chromium, firefox, webkit } = require("playwright-core");
 const fs = require("fs");
 const path = require("path");
+const { execSync } = require("child_process");
 
 const BASE = process.env.BASE || "http://127.0.0.1:8810";
-const OUT = process.env.OUT || path.join(__dirname, "..", "public", "p5cqa.json");
+function resolveOutFile() {
+  const preferred = process.env.P5CQA_OUT;
+  const legacy = process.env.OUT;
+  const fallback = path.join(__dirname, "..", "public", "p5cqa.json");
+  const candidate = preferred || legacy || fallback;
+  try {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+      console.error(
+        "EISDIR: P5CQA_OUT/OUT 指向資料夾「" + candidate + "」。" +
+        "p5cqa 需要 JSON 檔案路徑；若剛跑過 p5cshot，請改用 P5CSHOT_OUT 當截圖目錄，並以 P5CQA_OUT=<file.json> 指定結果檔。"
+      );
+      process.exit(1);
+    }
+  } catch (e) {
+    if (e && e.code !== "ENOENT") throw e;
+  }
+  return candidate;
+}
+const OUT = resolveOutFile();
+let HEAD_SHA = "unknown";
+try { HEAD_SHA = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim(); } catch (_) {}
 const CHROME = process.env.CHROME || process.env.EDGE ||
   (process.platform === "win32"
     ? "C:\\\\Program Files (x86)\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe"
@@ -446,7 +469,7 @@ async function main() {
   } catch (e) {
     R("chromium.launch", false, String(e.message || e));
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
-    fs.writeFileSync(OUT, JSON.stringify({ results, base: BASE }, null, 2));
+    fs.writeFileSync(OUT, JSON.stringify({ results, base: BASE, commit_sha: HEAD_SHA }, null, 2));
     process.exit(1);
   }
 
@@ -902,6 +925,7 @@ async function main() {
   const pass = results.filter((x) => x.status === "PASS").length;
   const out = {
     base: BASE,
+    commit_sha: HEAD_SHA,
     fail,
     pass,
     partial,
@@ -911,6 +935,7 @@ async function main() {
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2));
+  console.log("HEAD=" + HEAD_SHA);
   console.log("Wrote", OUT, "PASS=" + pass, "FAIL=" + fail, "PARTIAL=" + partial, "NOT_TESTED=" + notTested);
   process.exit(fail ? 1 : 0);
 }

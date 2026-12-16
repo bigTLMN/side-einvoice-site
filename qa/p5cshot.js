@@ -1,7 +1,8 @@
 /**
  * Phase 5C screenshots → artifacts/p5c-screenshots/ then zip externally.
- * Usage: BASE=http://127.0.0.1:8810 OUT=... node qa/p5cshot.js
+ * Usage: BASE=http://127.0.0.1:8810 P5CSHOT_OUT=... node qa/p5cshot.js
  * Filenames: page__state__viewport__theme__dsfN.png
+ * 注意：截圖目錄請用 P5CSHOT_OUT。p5cqa 結果檔請用 P5CQA_OUT。兼容舊變數 OUT，但若 OUT 指向檔案會報錯。
  */
 const { chromium } = require("playwright-core");
 const fs = require("fs");
@@ -9,7 +10,25 @@ const path = require("path");
 const { execSync } = require("child_process");
 
 const BASE = (process.env.BASE || "http://127.0.0.1:8810").replace(/\/$/, "");
-const OUT = process.env.OUT || path.join(__dirname, "..", "..", "side-einvoice-phase5c-artifacts", "p5c-screenshots");
+function resolveShotDir() {
+  const preferred = process.env.P5CSHOT_OUT;
+  const legacy = process.env.OUT;
+  const fallback = path.join(__dirname, "..", "..", "side-einvoice-phase5c-artifacts", "p5c-screenshots");
+  const candidate = preferred || legacy || fallback;
+  try {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      console.error(
+        "EISDIR-risk: P5CSHOT_OUT/OUT 指向檔案「" + candidate + "」。" +
+        "p5cshot 需要資料夾路徑；請用 P5CSHOT_OUT=<dir>，p5cqa 請改用 P5CQA_OUT=<file.json>。"
+      );
+      process.exit(1);
+    }
+  } catch (e) {
+    if (e && e.code !== "ENOENT") throw e;
+  }
+  return candidate;
+}
+const OUT = resolveShotDir();
 fs.mkdirSync(OUT, { recursive: true });
 
 let commitSha = "unknown";
