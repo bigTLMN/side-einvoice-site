@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Branch | `feature/phase5a-developer-tools` | PASS |
 | Base | `master` @ `2d2aab4` | PASS |
-| Commit | （見本報告提交後 `git rev-parse HEAD`） | PASS |
+| Commit | `c5b4dafc0d84ad872f45bf925c9e383482307ae8`（短 SHA `c5b4daf`） | PASS |
 | Push / Deploy | 未 push、未部署正式站、未動 `D:\side-einvoice-site` | PASS |
 
 ## 2. 修改檔案清單
