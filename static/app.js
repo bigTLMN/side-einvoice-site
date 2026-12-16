@@ -50,8 +50,9 @@
   }
   $$("[data-kbd]").forEach(function (k) { k.textContent = isMac ? "⌘ K" : "Ctrl K"; });
 
-  /* ---------- 全站搜尋（Ctrl/Cmd + K） ---------- */
-  var sd = $("#search"), q = $("#sd-q"), list = $("#sd-list"), index = null, sel = 0, lastFocus = null, results = [];
+  /* ---------- 全站搜尋（Ctrl/Cmd + K）：文章、章節、分類分組顯示 ---------- */
+  var sd = $("#search"), q = $("#sd-q"), list = $("#sd-list"), sdClear = $("[data-search-clear]"), index = null, sel = 0, lastFocus = null, results = [], expanded = {};
+  var SEC_SHOW = 3;
   function loadIndex() {
     if (index) return Promise.resolve(index);
     return fetch("/assets/search.json", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (j) { index = j; return j; });
@@ -71,76 +72,138 @@
     var s = Math.max(0, i - 28);
     return (s > 0 ? "…" : "") + body.slice(s, i + 70) + "…";
   }
+  function has(s, t) { return String(s || "").toLowerCase().indexOf(t) >= 0; }
+  // 排序層級：1 精確標題 > 2 API 名稱與技術關鍵字 > 3 章節 > 4 一般正文
+  var TECH = /^[a-z0-9_./|-]{3,}$/;
   function search(raw) {
-    var terms = raw.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    var phrase = raw.trim().toLowerCase(), terms = phrase.split(/\s+/).filter(Boolean);
     if (!index) return [];
-    if (!terms.length) return index.map(function (a) { return { a: a, href: a.u, title: a.t, cat: a.c, text: a.d, score: 0 }; });
+    var arts = index.filter(function (a) { return a.x !== "topic"; }), topics = index.filter(function (a) { return a.x === "topic"; });
+    if (!terms.length) return arts.map(function (a) { return { a: a, href: a.u, title: a.t, cat: a.c, text: a.d, secs: [], tier: 0, score: 0 }; });
     var out = [];
-    index.forEach(function (a) {
-      var hay = [a.t, a.d, a.k, a.b].join(" ").toLowerCase();
-      if (!terms.every(function (t) { return hay.indexOf(t) >= 0 || a.h.some(function (h) { return h[0].toLowerCase().indexOf(t) >= 0; }); })) return;
+    arts.forEach(function (a) {
+      var secHit = function (t) { return a.h.some(function (h) { return has(h[0], t); }); };
+      if (!terms.every(function (t) { return has(a.t, t) || has(a.d, t) || has(a.k, t) || has(a.b, t) || secHit(t); })) return;
+      var tier = 4;
+      if (has(a.t, phrase)) tier = 1;
+      else if (terms.every(function (t) { return has(a.k, t) || (TECH.test(t) && (has(a.b, t) || secHit(t) || has(a.d, t))); })) tier = 2;
+      else if (terms.some(secHit)) tier = 3;
       var score = 0;
-      terms.forEach(function (t) {
-        if (a.t.toLowerCase().indexOf(t) >= 0) score += 10;
-        if (a.k.toLowerCase().indexOf(t) >= 0) score += 5;
-        if (a.d.toLowerCase().indexOf(t) >= 0) score += 3;
-      });
-      var t0 = terms[0];
-      var txt = a.t.toLowerCase().indexOf(t0) >= 0 || a.d.toLowerCase().indexOf(t0) >= 0 ? a.d : (snippet(a.b, t0) || a.d);
-      out.push({ href: a.u, title: a.t, cat: a.c, text: txt, score: score });
+      terms.forEach(function (t) { if (has(a.t, t)) score += 10; if (has(a.k, t)) score += 5; if (has(a.d, t)) score += 3; if (secHit(t)) score += 2; });
+      var secs = [];
       a.h.forEach(function (h) {
-        if (terms.some(function (t) { return h[0].toLowerCase().indexOf(t) >= 0; })) {
-          out.push({ href: a.u + "#" + h[1], title: h[0], cat: a.t, text: "", score: score - 1 + 4 });
-        }
+        var n = terms.filter(function (t) { return has(h[0], t); }).length;
+        if (n) secs.push({ href: a.u + "#" + h[1], title: h[0], score: n * 10 + (h[0].toLowerCase() === phrase ? 50 : 0) + (has(h[0], phrase) ? 5 : 0) });
       });
+      secs.sort(function (x, y) { return y.score - x.score; });
+      var t0 = terms[0];
+      var txt = has(a.t, t0) || has(a.d, t0) ? a.d : (snippet(a.b, t0) || a.d);
+      out.push({ href: a.u, title: a.t, cat: a.c, text: txt, secs: secs, tier: tier, score: score });
     });
-    out.sort(function (x, y) { return y.score - x.score; });
-    return out.slice(0, 20);
+    out.sort(function (x, y) { return x.tier - y.tier || y.score - x.score; });
+    topics.forEach(function (c) {
+      if (terms.every(function (t) { return has(c.t, t) || has(c.n, t) || has(c.d, t) || has(c.k, t); })) out.push({ topic: true, href: c.u, title: c.t, cat: c.c, text: c.d });
+    });
+    return out;
   }
+  var TIER_LABEL = { 1: "標題符合", 2: "API／關鍵字", 3: "章節符合", 4: "內文符合" };
+  var flat = [];
   function render() {
     var raw = q.value; var terms = raw.trim().split(/\s+/).filter(Boolean);
-    results = search(raw); sel = 0;
-    if (!results.length) { list.innerHTML = '<li class="sd-empty">找不到「' + esc(raw) + '」相關的內容，換個關鍵字試試。</li>'; q.removeAttribute("aria-activedescendant"); return; }
-    list.innerHTML = results.map(function (r, i) {
-      return '<li class="sd-item" role="option" id="sd-o' + i + '" aria-selected="' + (i === 0) + '"><a href="' + esc(r.href) + '" tabindex="-1">' +
-        '<span class="sd-cat">' + esc(r.cat || "") + '</span><span class="sd-t">' + hl(r.title, terms) + "</span>" +
-        (r.text ? '<span class="sd-x">' + hl(r.text, terms) + "</span>" : "") + "</a></li>";
-    }).join("");
-    q.setAttribute("aria-activedescendant", "sd-o0");
+    if (sdClear) sdClear.hidden = !raw;
+    results = search(raw); sel = 0; flat = [];
+    if (!results.length) { list.innerHTML = '<li class="sd-empty" role="presentation">找不到「' + esc(raw) + '」相關的內容，換個關鍵字試試。</li>'; q.removeAttribute("aria-activedescendant"); return; }
+    var html = [], arts = results.filter(function (r) { return !r.topic; }), cats = results.filter(function (r) { return r.topic; });
+    function opt(kind, r, inner, extra) {
+      var i = flat.length; flat.push({ kind: kind, r: r });
+      return '<li class="sd-item sd-' + kind + '" role="option" id="sd-o' + i + '" aria-selected="false"' + (extra || "") + ">" + inner + "</li>";
+    }
+    if (arts.length) {
+      html.push('<li class="sd-group" role="presentation">文章<span>' + arts.length + "</span></li>");
+      arts.forEach(function (r, ai) {
+        html.push(opt("art", r, '<a href="' + esc(r.href) + '" tabindex="-1"><span class="sd-cat">' + esc(r.cat || "") + (r.tier ? '<span class="sd-tier">' + TIER_LABEL[r.tier] + "</span>" : "") +
+          '</span><span class="sd-t">' + hl(r.title, terms) + "</span>" + (r.text ? '<span class="sd-x">' + hl(r.text, terms) + "</span>" : "") + "</a>"));
+        if (r.secs && r.secs.length) {
+          var key = r.href, lim = expanded[key] ? r.secs.length : SEC_SHOW;
+          r.secs.slice(0, lim).forEach(function (s) {
+            html.push(opt("sec", s, '<a href="' + esc(s.href) + '" tabindex="-1"><span class="sd-sec-ic" aria-hidden="true">#</span><span class="sd-t">' + hl(s.title, terms) + '</span><span class="sr-only">（' + esc(r.title) + " 的章節）</span></a>"));
+          });
+          if (r.secs.length > SEC_SHOW && !expanded[key]) html.push(opt("more", { key: key }, '<button type="button" tabindex="-1" data-sd-more="' + esc(key) + '">再顯示 ' + (r.secs.length - SEC_SHOW) + " 個相關章節</button>"));
+        }
+      });
+    }
+    if (cats.length) {
+      html.push('<li class="sd-group" role="presentation">分類<span>' + cats.length + "</span></li>");
+      cats.forEach(function (r) { html.push(opt("cat", r, '<a href="' + esc(r.href) + '" tabindex="-1"><span class="sd-cat">分類 · ' + esc(r.cat) + '</span><span class="sd-t">' + hl(r.title, terms) + '</span><span class="sd-x">' + hl(r.text, terms) + "</span></a>")); });
+    }
+    list.innerHTML = html.join("");
+    setSel(0);
   }
-  function move(n) {
+  function setSel(i) {
     var items = $$(".sd-item", list); if (!items.length) return;
-    items[sel].setAttribute("aria-selected", "false");
-    sel = (sel + n + items.length) % items.length;
+    if (items[sel]) items[sel].setAttribute("aria-selected", "false");
+    sel = (i + items.length) % items.length;
     items[sel].setAttribute("aria-selected", "true");
     q.setAttribute("aria-activedescendant", items[sel].id);
     items[sel].scrollIntoView({ block: "nearest" });
   }
+  function move(n) { setSel(sel + n); }
+  function expandMore(key) { expanded[key] = true; var keepSel = sel; render(); setSel(keepSel); }
+  function activate(i) {
+    var f = flat[i]; if (!f) return;
+    if (f.kind === "more") { expandMore(f.r.key); return; }
+    go(f.r.href);
+  }
+  function go(href) {
+    var u = new URL(href, location.href);
+    closeSearch(true);
+    if (u.pathname === location.pathname && u.hash) {
+      location.hash = u.hash;
+      var t = d.getElementById(decodeURIComponent(u.hash.slice(1))); if (t) t.scrollIntoView();
+    } else location.href = href;
+  }
   function openSearch(prefill) {
     if (!sd) return;
-    lastFocus = d.activeElement; sd.hidden = false; d.body.style.overflow = "hidden";
+    lastFocus = d.activeElement; sd.hidden = false; d.body.style.overflow = "hidden"; expanded = {};
     if (typeof prefill === "string") q.value = prefill;
     q.focus(); q.select();
+    if (sdClear) sdClear.hidden = !q.value;
     loadIndex().then(render).catch(function () { list.innerHTML = '<li class="sd-empty">搜尋索引載入失敗，請重新整理頁面。</li>'; });
   }
-  function closeSearch() { if (!sd || sd.hidden) return; sd.hidden = true; d.body.style.overflow = ""; if (lastFocus) lastFocus.focus(); }
+  function closeSearch(navigating) {
+    if (!sd || sd.hidden) return; sd.hidden = true; d.body.style.overflow = "";
+    if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+  }
   $$("[data-search-open]").forEach(function (b) {
     b.addEventListener("click", function () { var kq = $("#kb-q"); openSearch(kq && b.closest(".kb-search") ? kq.value : undefined); });
   });
-  $$("[data-search-close]").forEach(function (b) { b.addEventListener("click", closeSearch); });
+  $$("[data-search-close]").forEach(function (b) { b.addEventListener("click", function () { closeSearch(); }); });
+  if (sdClear) sdClear.addEventListener("click", function () { q.value = ""; expanded = {}; render(); q.focus(); });
+  if (list) list.addEventListener("click", function (e) {
+    var m = e.target.closest("[data-sd-more]"); if (m) { e.preventDefault(); expandMore(m.getAttribute("data-sd-more")); q.focus(); return; }
+    var a = e.target.closest("a"); if (a && list.contains(a)) { e.preventDefault(); go(a.getAttribute("href")); }
+  });
   if (q) {
-    q.addEventListener("input", function () { if (index) render(); });
+    q.addEventListener("input", function () { expanded = {}; if (index) render(); });
     q.addEventListener("keydown", function (e) {
       if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
       else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
-      else if (e.key === "Enter") { var r = results[sel]; if (r) { e.preventDefault(); location.href = r.href; closeSearch(); } }
-      else if (e.key === "Tab") { e.preventDefault(); move(e.shiftKey ? -1 : 1); }
+      else if (e.key === "Enter") { if (flat[sel]) { e.preventDefault(); activate(sel); } }
     });
   }
+  // 焦點限制在搜尋對話框內（Tab 在輸入框、清除、關閉之間循環）
+  if (sd) sd.addEventListener("keydown", function (e) {
+    if (e.key !== "Tab") return;
+    var f = $$("input, button:not([hidden]):not([tabindex='-1'])", $(".sd-panel", sd)).filter(function (x) { return x.offsetParent !== null; });
+    if (!f.length) return;
+    var i = f.indexOf(d.activeElement);
+    if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+  });
   d.addEventListener("keydown", function (e) {
     if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) { e.preventDefault(); if (sd && sd.hidden) openSearch(); else closeSearch(); }
     else if (e.key === "/" && sd && sd.hidden && !/INPUT|TEXTAREA|SELECT/.test((d.activeElement || {}).tagName || "")) { e.preventDefault(); openSearch(); }
-    else if (e.key === "Escape") { closeSearch(); closeDrawers(); closeMenu(); }
+    else if (e.key === "Escape") { if (sd && !sd.hidden) { closeSearch(); return; } closeDrawers(); if (mbtn && mbtn.getAttribute("aria-expanded") === "true") { closeMenu(); mbtn.focus(); } }
   });
 
   /* ---------- 程式碼區塊：複製、行號、Tabs ---------- */
@@ -167,7 +230,12 @@
     var tabs = $$("[role=tab]", g), panes = $$("[role=tabpanel]", g);
     tabs.forEach(function (t, i) {
       t.addEventListener("click", function () {
-        tabs.forEach(function (x, j) { x.setAttribute("aria-selected", i === j ? "true" : "false"); panes[j].hidden = i !== j; });
+        tabs.forEach(function (x, j) { x.setAttribute("aria-selected", i === j ? "true" : "false"); x.tabIndex = i === j ? 0 : -1; panes[j].hidden = i !== j; });
+      });
+      t.tabIndex = i === 0 ? 0 : -1;
+      t.addEventListener("keydown", function (e) {
+        var k = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!k) return;
+        e.preventDefault(); var n = tabs[(i + k + tabs.length) % tabs.length]; n.click(); n.focus();
       });
     });
   });
@@ -225,17 +293,36 @@
     spy();
   }
 
-  /* ---------- 文章列表：搜尋、篩選、排序、載入更多 ---------- */
+  /* ---------- 文章列表：搜尋、篩選、排序、檢視模式、分類情境 ---------- */
   var grid = $(".kb-grid");
   if (grid && $("#kb-q")) {
     var cards = $$(".acard", grid), kq = $("#kb-q"), sortSel = $("#kb-sort"), more = $("#kb-more"), countEl = $(".kb-count"),
       empty = $(".kb-empty"), feat = $("[data-featured]"), clearBtns = $$("[data-filter-clear]"), PAGE = 8, shown = PAGE;
     var featLi = feat ? $(".acard", feat) : null, featHref = featLi ? $("a", featLi).getAttribute("href") : null;
     var state = { topic: "", provider: "", lang: "" };
+    var CTX = {}; try { CTX = JSON.parse(($("#kb-ctx-data") || {}).textContent || "{}"); } catch (e) {}
     var params = new URLSearchParams(location.search);
     ["topic", "provider", "lang"].forEach(function (k) { if (params.get(k)) state[k] = params.get(k); });
     if (params.get("q")) kq.value = params.get("q");
     if (params.get("sort") === "date") sortSel.value = "date";
+    var h1 = $("#kb-h1"), lead = $("#kb-lead"), stats = $("#kb-stats"), back = $("[data-kb-back]"), kbpBody = $("#kbp-body"), kbpH = $("#kbp-h"), kbpEy = $("#kbp-eyebrow"), kbpAll = $("[data-kbp-all]");
+    var defaultPath = kbpBody ? kbpBody.innerHTML : "", baseTitle = d.title, curCtx = null;
+    function setCtx(tid) {
+      var c = tid && CTX[tid] ? CTX[tid] : null, key = c ? tid : "";
+      if (key === curCtx) return; curCtx = key;
+      h1.textContent = c ? c.title : h1.getAttribute("data-default");
+      lead.textContent = c ? c.desc : lead.getAttribute("data-default");
+      stats.textContent = c ? (c.count ? c.count + " 篇" + c.name + "相關教學 · 依官方文件整理並附參考資料" : c.name + "的教學整理中，目前還沒有文章") : stats.getAttribute("data-default");
+      back.hidden = !c;
+      d.title = c ? baseTitle.replace(/^教學文章/, c.title) : baseTitle;
+      if (kbpBody) {
+        var tpl = c ? d.getElementById("kbp-" + tid) : null;
+        kbpBody.innerHTML = c ? (tpl ? tpl.innerHTML : "") : defaultPath;
+        kbpH.textContent = c ? (tpl ? c.name + "相關的學習步驟" : "從完整學習路徑開始") : kbpH.getAttribute("data-default");
+        kbpEy.textContent = c ? "與「" + c.name + "」相關的學習路徑" : kbpEy.getAttribute("data-default");
+        kbpAll.hidden = !c;
+      }
+    }
     function sync() {
       var p = new URLSearchParams();
       ["topic", "provider", "lang"].forEach(function (k) { if (state[k]) p.set(k, state[k]); });
@@ -248,7 +335,7 @@
       var filtering = !!(state.topic || state.provider || state.lang || terms.length);
       $$(".fchip").forEach(function (b) { b.setAttribute("aria-pressed", state[b.getAttribute("data-filter")] === b.getAttribute("data-value") ? "true" : "false"); });
       clearBtns.forEach(function (b) { if (b.closest(".kb-fhd")) b.hidden = !filtering; });
-      var nActive = ["topic", "provider", "lang"].filter(function (k) { return state[k]; }).length, nEl = $("[data-filter-n]");
+      var nActive = ["provider", "lang"].filter(function (k) { return state[k]; }).length, nEl = $("[data-filter-n]");
       if (nEl) nEl.textContent = nActive ? String(nActive) : "";
       var key = sortSel.value;
       cards.sort(function (a, b) {
@@ -261,6 +348,7 @@
         if (state.lang && (" " + c.getAttribute("data-langs") + " ").indexOf(" " + state.lang + " ") < 0) return false;
         var t = c.getAttribute("data-text"); return terms.every(function (x) { return t.indexOf(x) >= 0; });
       });
+      // 精選文章：未篩選時獨立顯示一次，不重複出現在一般列表；篩選時併入結果列表
       if (feat) feat.hidden = filtering;
       var list2 = filtering ? match : match.filter(function (c) { return $("a", c).getAttribute("href") !== featHref; });
       if (!keepShown) shown = PAGE;
@@ -269,7 +357,12 @@
       more.hidden = list2.length <= shown;
       if (!more.hidden) more.textContent = "載入更多（還有 " + (list2.length - shown) + " 篇）";
       countEl.textContent = filtering ? "找到 " + match.length + " 篇" : "共 " + cards.length + " 篇";
+      if (!filtering && !feat) countEl.textContent = "共 " + cards.length + " 篇";
       empty.hidden = match.length > 0;
+      var em = $("[data-empty-msg]", empty);
+      if (em) em.textContent = state.topic && CTX[state.topic] && !CTX[state.topic].count && !terms.length && !state.provider && !state.lang
+        ? CTX[state.topic].name + "的教學還在整理中，目前沒有文章。可以先看其他教學，或參考串接服務。" : "沒有符合條件的文章。";
+      setCtx(state.topic);
       sync();
     }
     $$(".fchip").forEach(function (b) {
@@ -279,11 +372,23 @@
       });
     });
     clearBtns.forEach(function (b) { b.addEventListener("click", function () { state = { topic: "", provider: "", lang: "" }; kq.value = ""; apply(); kq.focus(); }); });
+    if (back) back.addEventListener("click", function (e) { e.preventDefault(); state = { topic: "", provider: "", lang: "" }; kq.value = ""; apply(); h1.focus && h1.setAttribute("tabindex", "-1"); h1.focus(); });
     kq.addEventListener("input", function () { apply(); });
     var ft = $("[data-filter-toggle]"), fbox = $(".kb-filters");
     if (ft && fbox) ft.addEventListener("click", function () { var o = !fbox.classList.contains("is-open"); fbox.classList.toggle("is-open", o); ft.setAttribute("aria-expanded", o ? "true" : "false"); });
     sortSel.addEventListener("change", function () { apply(); });
     more.addEventListener("click", function () { shown += PAGE; apply(true); });
+    // 檢視模式：卡片／緊湊列表（記住偏好）
+    var vbtns = $$("[data-view]"), results = $(".kb-results");
+    function setView(v, save) {
+      if (v !== "list") v = "card";
+      results.classList.toggle("is-list", v === "list");
+      vbtns.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-view") === v ? "true" : "false"); });
+      if (save) try { localStorage.setItem("kb-view", v); } catch (e) {}
+    }
+    var savedView = null; try { savedView = localStorage.getItem("kb-view"); } catch (e) {}
+    setView(savedView, false);
+    vbtns.forEach(function (b) { b.addEventListener("click", function () { setView(b.getAttribute("data-view"), true); }); });
     apply();
   }
 
@@ -396,5 +501,71 @@
       new IntersectionObserver(function (es) { visible = es[0].isIntersecting; if (visible && !d.hidden) start(); else stop(); }, { threshold: 0.15 }).observe(fig);
     } else start();
     d.addEventListener("visibilitychange", function () { if (d.hidden) stop(); else if (visible) start(); });
+  })();
+
+  /* ---------- Phase 4：首頁手機版精簡（流程程式碼展開、學習路徑展開）、Footer 收合 ---------- */
+  var mqMobile = window.matchMedia ? matchMedia("(max-width:640px)") : { matches: false, addEventListener: function () {} };
+  (function () {
+    var fx = $("[data-flow]"), tg = $("[data-fx-code-toggle]");
+    if (fx && tg) tg.addEventListener("click", function () {
+      var o = tg.getAttribute("aria-expanded") !== "true";
+      tg.setAttribute("aria-expanded", o ? "true" : "false"); fx.classList.toggle("code-open", o);
+      $("[data-fx-code-label]", tg).textContent = o ? "收合 Request / Response 範例" : "查看 Request / Response 範例";
+    });
+    var lpt = $("[data-lp-toggle]"), lpw = $(".lp-wrap");
+    if (lpt && lpw) lpt.addEventListener("click", function () {
+      var o = lpt.getAttribute("aria-expanded") !== "true";
+      lpt.setAttribute("aria-expanded", o ? "true" : "false"); lpw.classList.toggle("is-expanded", o);
+      $("[data-lp-label]", lpt).textContent = o ? "收合學習路徑" : "展開完整學習路徑";
+    });
+    var ftg = $$(".ftr-tg");
+    function setupFooter() {
+      ftg.forEach(function (b) {
+        var ul = d.getElementById(b.getAttribute("aria-controls")); if (!ul) return;
+        if (mqMobile.matches) { b.disabled = false; b.setAttribute("aria-expanded", "false"); ul.hidden = true; }
+        else { b.disabled = true; b.setAttribute("aria-expanded", "true"); ul.hidden = false; }
+      });
+    }
+    ftg.forEach(function (b) {
+      b.addEventListener("click", function () {
+        var ul = d.getElementById(b.getAttribute("aria-controls")); var o = b.getAttribute("aria-expanded") !== "true";
+        b.setAttribute("aria-expanded", o ? "true" : "false"); if (ul) ul.hidden = !o;
+      });
+    });
+    setupFooter();
+    if (mqMobile.addEventListener) mqMobile.addEventListener("change", setupFooter); else if (mqMobile.addListener) mqMobile.addListener(setupFooter);
+  })();
+
+  /* ---------- 服務頁：串接需求產生器（純前端，不送出、不儲存任何資料） ---------- */
+  (function () {
+    var box = $("[data-inq]"); if (!box) return;
+    var out = $("[data-inq-text]", box), warn = $("[data-inq-warn]", box), note = $("#inq-note", box), mail = $("[data-inq-mail]", box), copyBtn = $("[data-inq-copy]", box);
+    var mailBase = mail ? mail.getAttribute("href") : "";
+    var SECRET = /(hash\s*key|hash\s*iv|api[\s_-]*key|secret|token|password|密碼|金鑰)\s*[:：=]\s*\S{4,}|\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{16,}\b/i;
+    function val(name) { var x = $('input[name="' + name + '"]:checked', box); return x ? x.value : ""; }
+    function vals(name) { return $$('input[name="' + name + '"]:checked', box).map(function (x) { return x.value; }); }
+    function build() {
+      var n = (note.value || "").trim(), risky = !!n && SECRET.test(n);
+      warn.hidden = !risky;
+      var lines = [
+        "您好，我想詢問串接服務：",
+        "・網站平台：" + (val("platform") || "（尚未選擇）"),
+        "・服務需求：" + (vals("need").join("、") || "（尚未選擇）"),
+        "・目前進度：" + (val("stage") || "（尚未選擇）"),
+        "・補充說明：" + (risky ? "（偵測到疑似金鑰或憑證，已略過，請刪除後重新填寫）" : (n || "無")),
+        "",
+        "（此內容由「串接需求產生器」產生，不包含任何金鑰或正式環境憑證。）"
+      ];
+      out.value = lines.join("\n");
+      if (mail) mail.setAttribute("href", mailBase + "?subject=" + encodeURIComponent("串接服務詢問") + "&body=" + encodeURIComponent(out.value));
+    }
+    box.addEventListener("change", build); box.addEventListener("input", build);
+    copyBtn.addEventListener("click", function () {
+      var text = out.value;
+      var done = function () { toast("已複製諮詢內容"); copyBtn.textContent = "已複製"; setTimeout(function () { copyBtn.textContent = "複製諮詢內容"; }, 1600); };
+      function fallback() { out.focus(); out.select(); try { d.execCommand("copy"); done(); } catch (e) {} }
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+    });
+    build();
   })();
 })();

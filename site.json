@@ -2,7 +2,7 @@
   "name": "台灣發票金流串接筆記",
   "base_url": "https://einvoice.tmfdesk.com",
   "description": "自架網站的電子發票、金流、物流串接教學與代串接服務：綠界、藍新、ezPay、Amego 等台灣服務商的 API 實作筆記，以及從測試環境到上線維護的完整協助。",
-  "asset_version": "4",
+  "asset_version": "5",
   "nav": [
     [
       "/articles/",
@@ -29,12 +29,14 @@
     "services": {
       "path": "/services/",
       "title": "代串接與維護服務",
-      "description": "為 WordPress、WooCommerce、Laravel、Node.js、Next.js 等自架網站代為串接台灣電子發票、金流與物流，並提供上線後的維護。依需求報價。"
+      "description": "為 WordPress、WooCommerce、Laravel、Node.js、Next.js 等自架網站代為串接台灣電子發票、金流與物流，並提供上線後的維護。依需求報價。",
+      "updated": "2026-12-16"
     },
     "about": {
       "path": "/about/",
       "title": "關於與聯絡",
-      "description": "關於台灣發票金流串接筆記，以及聯絡方式：Email yixin0279@gmail.com、LINE 官方帳號 @583fspad。"
+      "description": "關於台灣發票金流串接筆記，以及聯絡方式：Email yixin0279@gmail.com、LINE 官方帳號 @583fspad。",
+      "updated": "2026-12-16"
     },
     "articles": {
       "path": "/articles/",
@@ -236,5 +238,31 @@
       ]
     }
   ],
-  "tools": []
+  "tools": [],
+  "learn": {
+    "ecpay-checkmacvalue-guide": [
+      "CheckMacValue 在送出訂單與接收付款結果（ReturnURL）時各自的用途",
+      "依官方範例的 6 個計算步驟：排序、加上 HashKey／HashIV、URL encode、轉小寫、SHA256、轉大寫",
+      "綠界「.NET 編碼(ecpay)」URL encode 規則與最常見的計算錯誤",
+      "收到 ReturnURL 後的處理順序：重算比對、確認 RtnCode、回應 1|OK、留意 SimulatePaid"
+    ],
+    "ecpay-einvoice-api-tutorial": [
+      "測試環境的特店資訊與 API 主機，以及正式環境金鑰的保管方式",
+      "外層 JSON 加上 AES-128-CBC 加密 Data 的封包格式與解密流程",
+      "開立、作廢、折讓的常用欄位與容易出錯的地方",
+      "實測結果：已折讓的發票不能直接作廢，以及上線前檢查清單"
+    ],
+    "self-hosted-site-einvoice-guide": [
+      "個人網路賣家的稅籍登記門檻，以及網站上要揭露的資訊",
+      "開立發票的時點：為什麼「付款成功」通常就是觸發點",
+      "電子發票開立後 48 小時內上傳的規定與加值中心的角色",
+      "網站從結帳、付款、退貨到對帳的發票流程"
+    ],
+    "woocommerce-ecpay-faq": [
+      "什麼情況用官方外掛就好、什麼情況需要客製開發",
+      "外掛的系統需求、設定位置與金流／物流／發票的設定欄位",
+      "金流、物流、電子發票各自的測試參數（不可混用）",
+      "付款結果沒回傳、LINE 內建瀏覽器無法結帳、HTTP 403 等常見問題"
+    ]
+  }
 }

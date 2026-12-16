@@ -135,7 +135,8 @@ def _motif(m, h):
                 t(396, 120, "InvoiceNo", "cv-t", 11) + t(396, 142, "AB-12345678", "cv-tk", 16, 700) +
                 t(396, 172, "RandomNumber", "cv-t", 11) + t(560, 172, "4821", "cv-tk", 12, 600, "end") +
                 '<path class="cv-div" d="M394 188h168"/>' +
-                check(408, 218, 10) + t(426, 222, "發票已開立", "cv-ta cv-zh", 13, 700))
+                check(408, 218, 10) + t(426, 222, "發票已開立", "cv-ta cv-zh", 13, 700) +
+                t(396, 246, "示意資料", "cv-t cv-zh", 10))
     if m == "card":
         return (panel(112, 92, 226, 142, 16) +
                 '<rect class="cv-sh" x="86" y="80" width="226" height="142" rx="16"/>'
@@ -182,7 +183,8 @@ def _motif(m, h):
                 arrow(386, 160, 424) +
                 '<path class="cv-as cv-a1 cv-w2" d="M496 76l52 20v40c0 34-22 60-52 72-30-12-52-38-52-72V96z"/>' +
                 '<path class="cv-a cv-w3" d="m476 140 14 14 28-30"/>' +
-                panel(430, 226, 150, 34, 10) + t(505, 248, "9F2C…A81E", "cv-tk", 12, 600, "middle"))
+                panel(430, 226, 150, 34, 10) + t(505, 248, "9F2C…A81E", "cv-tk", 12, 600, "middle") +
+                t(360, 258, "示意", "cv-t cv-zh", 10, None, "end"))
     if m == "lock":
         return (panel(62, 78, 176, 160) +
                 t(80, 110, "{", "cv-tk", 14) + t(94, 136, '"amount": 1280,', "cv-tk", 12) + t(94, 160, '"buyer": "…",', "cv-tk", 12) +
@@ -216,7 +218,7 @@ def _motif(m, h):
                 t(84, 136, "HTTP/1.1 403 Forbidden", "cv-ta", 12, 700) +
                 t(84, 164, "error: signature mismatch", "cv-ta cv-o", 12) +
                 t(84, 192, "# 檢查參數排序與 URL 編碼", "cv-t cv-zh", 12) +
-                t(84, 220, "$ retry → 200 OK", "cv-tk", 12) + '<rect class="cv-af" x="210" y="209" width="8" height="15"/>' +
+                t(422, 258, "示意輸出", "cv-t cv-zh", 10, None, "end") + t(84, 220, "$ retry → 200 OK", "cv-tk", 12) + '<rect class="cv-af" x="210" y="209" width="8" height="15"/>' +
                 '<circle class="cv-as cv-a1 cv-w2" cx="510" cy="150" r="52"/><path class="cv-a cv-w3" d="m548 188 30 30"/>' +
                 '<path class="cv-a cv-w2" d="M496 132h28M496 150h20M496 168h28"/>' + check(530, 168, 9))
     # guide：步驟清單

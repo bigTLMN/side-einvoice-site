@@ -315,25 +315,25 @@ def footer_html():
 <p class="ftr-contact">{imail}{email}</p>
 <p class="ftr-contact">{ichat}<a href="{line}" target="_blank" rel="noopener">LINE 官方帳號 {lineid}</a>（<a href="{line}" target="_blank" rel="noopener">點此加好友</a>）</p>
 </div>
-<div><h2 class="ftr-h">技術教學</h2><ul><li><a href="/articles/">全部文章</a></li>{topics}</ul></div>
-<div><h2 class="ftr-h">串接服務</h2><ul><li><a href="/services/">服務項目</a></li><li><a href="/services/#process">合作流程</a></li><li><a href="/services/#pricing">費用</a></li><li><a href="/services/#contact">聯絡諮詢</a></li></ul></div>
-<div><h2 class="ftr-h">關於</h2><ul><li><a href="/about/">關於與聯絡</a></li><li><a href="/about/#principles">我們的原則</a></li><li><a href="/feed.xml">{irss}RSS 訂閱</a></li><li><a href="/sitemap.xml">網站地圖</a></li></ul></div>
+<div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l1" disabled>技術教學{ichev}</button></h2><ul id="ftr-l1"><li><a href="/articles/">全部文章</a></li>{topics}</ul></div>
+<div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l2" disabled>串接服務{ichev}</button></h2><ul id="ftr-l2"><li><a href="/services/">服務項目</a></li><li><a href="/services/#process">合作流程</a></li><li><a href="/services/#pricing">費用</a></li><li><a href="/services/#contact">聯絡諮詢</a></li></ul></div>
+<div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l3" disabled>關於{ichev}</button></h2><ul id="ftr-l3"><li><a href="/about/">關於與聯絡</a></li><li><a href="/about/#principles">我們的原則</a></li><li><a href="/feed.xml">{irss}RSS 訂閱</a></li><li><a href="/sitemap.xml">網站地圖</a></li></ul></div>
 </div>
 <div class="wrap ftr-bottom">
 <p class="muted">本站文章僅供技術參考，不構成法律或稅務意見。API 規格以各服務商官方文件為準。服務商名稱與商標屬各公司所有，本站為獨立技術整理，與各服務商沒有合作或代理關係。</p>
 <p class="muted">© {year} {site}</p>
 </div></footer>""".format(logo=LOGO, site=esc(SITE["name"]), topics=topics, email=contact_email(), line=CONTACT["line_url"],
-                         lineid=CONTACT["line_id"], imail=icon("mail"), ichat=icon("chat"), irss=icon("rss"),
+                         lineid=CONTACT["line_id"], imail=icon("mail"), ichat=icon("chat"), irss=icon("rss"), ichev=icon("arrow", "ic ftr-chev"),
                          year=date.today().year)
 
 
 SEARCH_DIALOG = """<div class="sd" id="search" hidden>
 <div class="sd-backdrop" data-search-close></div>
 <div class="sd-panel" role="dialog" aria-modal="true" aria-label="搜尋教學文章">
-<div class="sd-input">{isearch}<input id="sd-q" type="search" placeholder="搜尋文章、欄位或錯誤訊息，例如 CheckMacValue" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="sd-list" aria-autocomplete="list"><button type="button" class="sd-esc" data-search-close aria-label="關閉搜尋">Esc</button></div>
+<div class="sd-input">{isearch}<input id="sd-q" type="search" placeholder="搜尋文章、欄位或錯誤訊息，例如 CheckMacValue" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="sd-list" aria-autocomplete="list"><button type="button" class="sd-clear" data-search-clear aria-label="清除搜尋文字" hidden>{iclose}</button><button type="button" class="sd-esc" data-search-close aria-label="關閉搜尋"><span class="sd-esc-k">Esc</span><span class="sd-esc-m">{iclose}關閉</span></button></div>
 <ul class="sd-list" id="sd-list" role="listbox" aria-label="搜尋結果"></ul>
 <div class="sd-ft"><span><kbd>↑</kbd><kbd>↓</kbd> 選擇</span><span><kbd>Enter</kbd> 開啟</span><span><kbd>Esc</kbd> 關閉</span></div>
-</div></div>""".format(isearch=icon("search"))
+</div></div>""".format(isearch=icon("search"), iclose=icon("close"))
 
 THEME_JS = ("<script>(function(){try{var t=localStorage.getItem('theme');if(t!=='dark'&&t!=='light')"
             "t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';"
@@ -416,6 +416,19 @@ def learning_path_html(bys, heads, compact=False):
     return '<ol class="lp%s">%s</ol>' % (" lp-compact" if compact else "", "".join(steps))
 
 
+def topic_path_html(tid, bys, heads):
+    steps = []
+    for i, st in enumerate(SITE.get("learning_path", [])):
+        links = [(x, bys[x["slug"]]) for x in st["links"] if x["slug"] in bys and tid in bys[x["slug"]]["topics_l"]]
+        if not links:
+            continue
+        lis = "".join('<li><a href="%s">%s<span>%s</span></a></li>' % (esc(h), icon("book"), esc(l))
+                      for h, l in (resolve_link(x, bys, heads) for x, _ in links))
+        steps.append('<li class="lp-step"><div class="lp-node"><span>%02d</span></div><div class="lp-body"><h3>%s</h3><p>%s</p><ul class="lp-links">%s</ul></div></li>' % (
+            i + 1, esc(st["title"]), esc(st["desc"]), lis))
+    return '<ol class="lp lp-compact">%s</ol>' % "".join(steps) if steps else ""
+
+
 FLOW_NODES = [
     ("shop", "購物網站", "建立訂單", "cart"),
     ("pay", "金流 API", "建立交易、導向付款", "card"),
@@ -483,24 +496,29 @@ def hero_flow():
     return """<figure class="fx" data-flow aria-label="API 串接流程示意圖：購物網站建立訂單，呼叫金流 API，付款成功後金流端以 Webhook 通知你的伺服器，驗證簽章後再開立電子發票並建立物流單">
 <div class="fx-hd"><span class="fx-title"><span class="fx-live" aria-hidden="true"></span>API Integration Flow</span><span class="badge badge-demo">流程示意</span></div>
 <div class="fx-graph">{d}{m}</div>
-<div class="fx-code" aria-hidden="true">
+<button type="button" class="fx-code-tg" data-fx-code-toggle aria-expanded="false" aria-controls="fx-code">{icode}<span data-fx-code-label>查看 Request / Response 範例</span></button>
+<div class="fx-code" id="fx-code">
 <div class="fx-ch"><span class="fx-step" data-flow-step>STEP 6 / 6</span><span class="fx-ev" data-flow-ev>invoice.issued · shipment.created</span></div>
 <div class="fx-io"><div><span class="fx-k">Request</span><pre data-flow-req>{req}</pre></div><div><span class="fx-k">Response</span><pre data-flow-res>{res}</pre></div></div>
 </div>
 <figcaption class="fx-note">示意流程與假資料：路徑、欄位與事件名稱僅供說明，不代表任何服務商的實際 API 規格。</figcaption>
-</figure>""".format(d=_flow_svg("d"), m=_flow_svg("m"), req=req, res=res)
+</figure>""".format(d=_flow_svg("d"), m=_flow_svg("m"), req=req, res=res, icode=icon("code"))
 
 
 def providers_html(articles):
-    items = []
+    have, svc = [], []
     for p in PROVIDERS:
         n = sum(1 for a in articles if p["id"] in a["providers"])
         name = "%s <span>%s</span>" % (esc(p["name"]), esc(p["en"])) if p["name"] != p["en"] else esc(p["name"])
         if n:
-            items.append('<li><a class="pv-name" href="/articles/?provider=%s">%s<small>%d 篇</small></a></li>' % (p["id"], name, n))
+            have.append('<li><a class="pv-name" href="/articles/?provider=%s">%s<small>%d 篇教學</small></a></li>' % (p["id"], name, n))
         else:
-            items.append('<li><span class="pv-name">%s</span></li>' % name)
-    return items
+            svc.append('<li><span class="pv-name">%s</span></li>' % name)
+    out = '<div class="pv-grp"><p class="pv-k"><span class="pv-dot pv-dot-on" aria-hidden="true"></span>已有教學</p><ul class="pv-list">%s</ul></div>' % "".join(have)
+    if svc:
+        out += ('<div class="pv-grp"><p class="pv-k"><span class="pv-dot" aria-hidden="true"></span>可協助串接・教學整理中</p>'
+                '<ul class="pv-list pv-list-svc">%s</ul></div>') % "".join(svc)
+    return out
 
 
 BENTO_FEATURE = ["einvoice", "payment"]
@@ -607,6 +625,16 @@ def article_page(a, articles, i_order):
     langs = "".join('<span class="chip">%s%s</span>' % (icon("code"), esc(l)) for l in a["langs"])
     tags = "".join('<span class="tag">%s</span>' % esc(t) for t in a["tags"])
     toc_block = toc_html(tokens)
+    learn = SITE.get("learn", {}).get(a["slug"], [])
+    learn_html = ('<section class="learn" aria-labelledby="learn-h"><p class="learn-h" id="learn-h">%s本篇你將學會</p><ul>%s</ul></section>' % (
+        icon("check"), "".join("<li>%s</li>" % esc(x) for x in learn))) if learn else ""
+    lang_heads = []
+    for t in tokens:
+        mm = re.match(r"^(Python|Node\.js|PHP) 範例$", plain(t["name"]))
+        if mm:
+            lang_heads.append((mm.group(1), t["id"]))
+    lang_html = ('<nav class="lang-jump" aria-label="範例程式語言"><span class="lang-jump-k">%s範例語言</span>%s</nav>' % (
+        icon("code"), "".join('<a href="#%s">%s</a>' % (hid, esc(n)) for n, hid in lang_heads))) if len(lang_heads) >= 2 else ""
     body = """<div class="doc-bar"><button type="button" class="doc-bar-btn" data-drawer="doc-nav" aria-controls="doc-nav" aria-expanded="false">{ilayers}文章導覽</button><button type="button" class="doc-bar-btn" data-drawer="doc-toc" aria-controls="doc-toc" aria-expanded="false">{ilist}本頁目錄</button></div>
 <div class="doc">
 <aside class="doc-side drawer" id="doc-nav" aria-label="技術文件導覽"><div class="drawer-hd"><span>文章導覽</span><button type="button" class="icon-btn" data-drawer-close aria-label="關閉">{iclose}</button></div>{side}</aside>
@@ -618,7 +646,7 @@ def article_page(a, articles, i_order):
 <p class="post-lead">{desc}</p>
 <div class="post-meta"><span class="m">{ical}發布 <time datetime="{d}">{d}</time></span><span class="m">更新 <time datetime="{u}">{u}</time></span><span class="m">{iclock}約 {mins} 分鐘閱讀</span>{langs}</div>
 <div class="tags">{tags}</div>
-</header>
+{learn}{langj}</header>
 <div class="content">{c}</div>
 <aside class="disclaimer"><strong>免責聲明：</strong>本文為一般技術整理，不構成法律、稅務或會計意見。API 欄位與規則可能隨服務商更新而改變，正式上線前請以官方最新文件及實際測試結果為準；稅務問題請洽所轄國稅局或會計師。</aside>
 {pager}
@@ -633,13 +661,18 @@ def article_page(a, articles, i_order):
         badges=badges(a), t=esc(a["title"]), desc=esc(a["description"]), ical=icon("calendar"), iclock=icon("clock"),
         d=a["date"], u=a["updated"], mins=a["minutes"], langs=langs, tags=tags, c=content, pager=pager, related=related,
         imail=icon("mail"), ichat=icon("chat"), email=contact_email(), line=CONTACT["line_url"], lineid=CONTACT["line_id"],
-        toc=toc_block)
+        toc=toc_block, learn=learn_html, langj=lang_html)
     return path, layout(a["title"], a["description"], path, body, og_type="article", extra_head=extra, page="article"), content
 
 
 # ---------------------------------------------------------------- 文章列表
 
-def list_page(articles, featured):
+QUICK_TOPICS = ("einvoice", "payment", "logistics")  # 手機版常用分類；其餘分類在「更多篩選」面板
+TOPIC_TITLE = {"einvoice": "電子發票串接教學", "payment": "金流支付串接教學", "logistics": "物流配送串接教學",
+               "security": "API 安全與加密", "webhook": "Webhook 與回傳處理", "debug": "常見錯誤與除錯"}
+
+
+def list_page(articles, featured, topic_paths):
     def group(name, key, opts):
         btns = "".join('<button type="button" class="fchip" data-filter="%s" data-value="%s" aria-pressed="false">%s<span class="fchip-n">%d</span></button>' % (
             key, esc(v), esc(lab), n) for v, lab, n in opts if n)
@@ -654,27 +687,37 @@ def list_page(articles, featured):
     lang_opts = [(l, l, sum(1 for a in articles if l in a["langs"])) for l in all_langs]
     pm = SITE["pages"]["articles"]
     cards = "".join(card(a) for a in sorted(articles, key=lambda x: x["order"]))
+    # 手機版常用分類 Quick Filters（只列出有文章的主分類）
+    quick = "".join('<button type="button" class="fchip qchip" data-filter="topic" data-value="%s" aria-pressed="false">%s<span class="fchip-n">%d</span></button>' % (
+        esc(v), esc(lab), n) for v, lab, n in topic_opts if n and v in QUICK_TOPICS)
+    # 分類情境（沿用 ?topic= 路由；canonical 一律指向 /articles/）
+    ctx = {t["id"]: {"title": TOPIC_TITLE.get(t["id"], t["name"]), "name": t["name"], "desc": t["desc"],
+                     "count": sum(1 for a in articles if t["id"] in a["topics_l"]), "path": bool(topic_paths.get(t["id"]))} for t in TOPICS}
+    tpls = "".join('<template id="kbp-%s">%s</template>' % (tid, h) for tid, h in topic_paths.items() if h)
     return """<section class="kb-hero"><div class="wrap">
 <nav class="crumbs" aria-label="麵包屑"><ol><li><a href="/">首頁</a></li><li><a href="/articles/" aria-current="page">教學文章</a></li></ol></nav>
-<h1>教學文章</h1>
-<p class="lead">{desc}</p>
+<div class="kb-title"><h1 id="kb-h1" data-default="教學文章">教學文章</h1><a class="kb-back" href="/articles/" data-kb-back hidden>{iback}全部文章</a></div>
+<p class="lead" id="kb-lead" data-default="{desc}">{desc}</p>
 <form class="kb-search" role="search" onsubmit="return false"><label class="sr-only" for="kb-q">搜尋文章</label>{isearch}<input id="kb-q" type="search" placeholder="搜尋標題、摘要或標籤" autocomplete="off"><button type="button" class="kb-k" data-search-open aria-label="開啟全站搜尋">全文搜尋 <kbd data-kbd>Ctrl K</kbd></button></form>
-<p class="kb-stats">{n} 篇教學 · {tn} 個技術主題 · 依官方文件整理並附參考資料</p>
+<p class="kb-stats" id="kb-stats" data-default="{n} 篇教學 · {tn} 個技術主題 · 依官方文件整理並附參考資料">{n} 篇教學 · {tn} 個技術主題 · 依官方文件整理並附參考資料</p>
 </div></section>
 <div class="wrap kb">
-<aside class="kb-filters" aria-label="篩選文章"><div class="kb-fhd"><span class="kb-ftitle">{ifilter}篩選</span><button type="button" class="kb-ftoggle" data-filter-toggle aria-expanded="false">{ifilter}篩選條件<span class="kb-ftoggle-n" data-filter-n></span></button><button type="button" class="link-btn" data-filter-clear hidden>清除篩選</button></div>{g1}{g2}{g3}</aside>
+<aside class="kb-filters" aria-label="篩選文章"><div class="kb-fhd"><span class="kb-ftitle">{ifilter}篩選</span><button type="button" class="kb-ftoggle" data-filter-toggle aria-expanded="false" aria-controls="kb-fpanel">{ifilter}<span class="kb-ftoggle-t">更多篩選</span><span class="kb-ftoggle-n" data-filter-n></span></button><button type="button" class="link-btn" data-filter-clear hidden>清除篩選</button></div><div class="kb-fpanel" id="kb-fpanel">{g1}{g2}{g3}</div><div class="kb-quick" role="group" aria-label="常用分類"><span class="kb-quick-k">常用分類</span>{quick}</div></aside>
 <section class="kb-results" aria-label="文章列表">
-<div class="kb-bar"><p class="kb-count" aria-live="polite">共 {n} 篇</p><label class="kb-sort">排序<select id="kb-sort"><option value="order">學習順序</option><option value="date">最近更新</option></select></label></div>
+<div class="kb-bar"><p class="kb-count" aria-live="polite">共 {n} 篇</p><div class="kb-tools"><div class="kb-view" role="group" aria-label="檢視模式"><button type="button" class="kb-vbtn" data-view="card" aria-pressed="true" title="卡片模式">{igrid}<span>卡片</span></button><button type="button" class="kb-vbtn" data-view="list" aria-pressed="false" title="緊湊列表模式">{ilist}<span>列表</span></button></div><label class="kb-sort">排序<select id="kb-sort"><option value="order">學習順序</option><option value="date">最近更新</option></select></label></div></div>
 <div class="kb-featured" data-featured>{feat}</div>
 <ul class="kb-grid">{cards}</ul>
-<div class="kb-empty" hidden><p>沒有符合條件的文章。</p><button type="button" class="btn btn-ghost" data-filter-clear>清除篩選</button></div>
+<div class="kb-empty" hidden><p data-empty-msg>沒有符合條件的文章。</p><div class="kb-empty-act"><button type="button" class="btn btn-ghost" data-filter-clear>看全部文章</button><a class="btn btn-ghost" href="/services/">了解串接服務</a></div></div>
 <div class="kb-more-wrap"><button type="button" class="btn btn-ghost" id="kb-more" hidden>載入更多</button></div>
 </section>
 </div>
-<section class="wrap kb-path" aria-labelledby="kbp-h"><div class="sec-head"><p class="eyebrow">學習路徑</p><h2 id="kbp-h" class="sec-h">不知道從哪裡開始？照順序讀</h2></div>{path}</section>""".format(
+<section class="wrap kb-path" aria-labelledby="kbp-h"><div class="sec-head"><p class="eyebrow" id="kbp-eyebrow" data-default="學習路徑">學習路徑</p><h2 id="kbp-h" class="sec-h" data-default="不知道從哪裡開始？照順序讀">不知道從哪裡開始？照順序讀</h2></div><div id="kbp-body">{path}</div><p class="kbp-all" data-kbp-all hidden><a class="link-arrow" href="/articles/">看完整學習路徑與全部文章{iarrow}</a></p>{tpls}</section>
+<script type="application/json" id="kb-ctx-data">{ctx}</script>""".format(
         desc=esc(pm["description"]), isearch=icon("search"), n=len(articles), tn=sum(1 for t in topic_opts if t[2]),
         ifilter=icon("filter"), g1=group("技術主題", "topic", topic_opts), g2=group("服務商", "provider", prov_opts),
-        g3=group("範例語言", "lang", lang_opts), feat=featured, cards=cards, path="{{path}}")
+        g3=group("範例語言", "lang", lang_opts), feat=featured, cards=cards, path="{{path}}", quick=quick,
+        iback=icon("arrow-left"), igrid=icon("layers"), ilist=icon("list"), iarrow=icon("arrow"), tpls=tpls,
+        ctx=json.dumps(ctx, ensure_ascii=False).replace("</", "<\\/"))
 
 
 # ---------------------------------------------------------------- main
@@ -780,7 +823,8 @@ def main():
         write(pm["path"], layout(pm["title"], pm["description"], pm["path"], pg, page=key))
     # 文章列表
     feat_html = ('<ul class="kb-feat-list">%s</ul>' % card(featured, "acard acard-feat", "h2")) if featured else ""
-    lst = list_page(articles, feat_html).replace("{{path}}", learning_path_html(bys, heads, compact=True))
+    topic_paths = {t["id"]: topic_path_html(t["id"], bys, heads) for t in TOPICS}
+    lst = list_page(articles, feat_html, topic_paths).replace("{{path}}", learning_path_html(bys, heads, compact=True))
     write("/articles/", layout(pagemeta["articles"]["title"], pagemeta["articles"]["description"], "/articles/", lst, page="articles"))
     # 文章頁
     index = []
@@ -791,6 +835,11 @@ def main():
         index.append({"t": a["title"], "u": path, "d": a["description"], "c": TOPIC[a["primary"]]["name"] if a["primary"] else "",
                       "k": " ".join(a["tags"] + [TOPIC[t]["name"] for t in a["topics_l"]] + [PROVIDER[p]["en"] for p in a["providers"]]),
                       "h": [[t, h] for h, t in heads[a["slug"]]], "b": body_txt[:6000]})
+    for t in TOPICS:
+        n = sum(1 for a in articles if t["id"] in a["topics_l"])
+        if n:
+            index.append({"x": "topic", "t": TOPIC_TITLE.get(t["id"], t["name"]), "n": t["name"], "u": "/articles/?topic=%s" % t["id"],
+                          "d": t["desc"], "k": " ".join(t["keywords"]), "c": "%d 篇" % n})
     write("/assets/search.json", json.dumps(index, ensure_ascii=False, separators=(",", ":")))
     # 開發者工具（架構保留：只有 status 為 live 且有內容檔的工具才會輸出與出現在選單）
     tools = [t for t in SITE.get("tools", []) if t.get("status") == "live"]
@@ -809,7 +858,8 @@ def main():
                              '<div class="wrap page nf"><p class="eyebrow">404</p><h1>找不到頁面</h1><p>這個網址不存在，請回到<a href="/">首頁</a>或看看<a href="/articles/">教學文章</a>。</p></div>', page="404"))
     # sitemap
     urls = [("/", articles[0]["updated"] if articles else str(date.today()))]
-    urls += [(pagemeta[k]["path"], str(date.today())) for k in ("services", "about", "articles")]
+    latest = max(a["updated"] for a in articles) if articles else str(date.today())
+    urls += [(pagemeta[k]["path"], pagemeta[k].get("updated") or latest) for k in ("services", "about", "articles")]
     urls += [("/articles/%s/" % a["slug"], a["updated"]) for a in articles]
     urls += [("/tools/%s/" % t["slug"], str(date.today())) for t in tools]
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']

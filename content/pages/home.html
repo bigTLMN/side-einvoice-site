@@ -15,8 +15,8 @@
 <div class="hero-visual">{{hero_flow}}</div>
 </div>
 <div class="wrap pv" aria-labelledby="pv-h">
-<h2 id="pv-h" class="pv-h">文章涵蓋的服務商</h2>
-<ul class="pv-list">{{providers}}</ul>
+<h2 id="pv-h" class="pv-h">支援的服務商</h2>
+<div class="pv-groups">{{providers}}</div>
 <p class="pv-note">名稱與商標屬各公司所有。本站為獨立技術整理，與上述公司沒有合作、代理或授權關係。</p>
 </div>
 </section>
@@ -40,7 +40,8 @@
 <section class="sec sec-lp" aria-labelledby="lp-h">
 <div class="wrap lp-wrap">
 <div class="sec-head lp-head"><p class="eyebrow">學習路徑</p><h2 id="lp-h" class="sec-h">從認識到上線，照順序讀</h2><p class="sec-sub">初學者可以從第一步開始；已經在串接的工程師，直接跳到需要的段落。</p></div>
-{{learning_path}}
+<div class="lp-home" id="lp-home">{{learning_path}}</div>
+<div class="lp-more"><button type="button" class="btn btn-ghost lp-tg" data-lp-toggle aria-expanded="false" aria-controls="lp-home"><span data-lp-label>展開完整學習路徑</span></button><a class="link-arrow" href="/articles/">直接看教學列表<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
 </div>
 </section>
 
@@ -50,7 +51,7 @@
 <div class="svc-pitch">
 <p class="eyebrow eyebrow-inv">專業串接服務</p>
 <h2 id="svc-h">自架網站的電子發票、金流、物流串接，交給熟悉台灣規格的人</h2>
-<p>你的網站不是用開店平台，而是 WordPress／WooCommerce、Laravel、Node.js、Next.js 或自己寫的系統？要接綠界、藍新、ezPay、Amego 這類服務時，簽章、加密、作廢、折讓、對帳，每一步都可能卡住。我們專門處理這一段。</p>
+<p>你的網站不是用開店平台，而是 WordPress／WooCommerce、Laravel、Node.js、Next.js 或自己寫的系統？要接綠界、藍新、ezPay、光貿（Amego）這類服務時，簽章、加密、作廢、折讓、對帳，每一步都可能卡住。我們專門處理這一段。</p>
 <div class="actions"><a class="btn btn-accent" href="/services/">看服務內容</a><a class="btn btn-inv" href="/services/#contact">聯絡諮詢</a></div>
 </div>
 <div class="svc-what">
@@ -72,6 +73,7 @@
 </ul>
 <p class="svc-muted">如果你使用的開店平台已經內建金流與電子發票，通常直接使用平台功能即可，不一定需要另外串接。</p>
 </div>
+<div class="svc-process">
 <h3 class="svc-h3">合作流程</h3>
 <ol class="process process-inv">
 <li><span class="pr-n">01</span><b>需求確認</b><span>了解你的網站架構、使用的服務商、付款方式與發票情境（個人、公司統編、載具、捐贈）。</span></li>
@@ -79,5 +81,7 @@
 <li><span class="pr-n">03</span><b>上線</b><span>切換正式環境的金鑰與網址，陪你完成上線初期的實際交易檢查。</span></li>
 <li><span class="pr-n">04</span><b>維護</b><span>上線後的 API 異動、錯誤排查與對帳問題，可選擇持續維護。</span></li>
 </ol>
+</div>
+<p class="svc-mobile-more"><a href="/services/#process">合作流程、交付內容與費用說明請看服務頁<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
 </div>
 </section>
