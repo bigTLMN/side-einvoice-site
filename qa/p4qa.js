@@ -318,7 +318,9 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
     const norm = (s) => String(s || '').replace(/\r\n/g, '\n');
     R('generator: 複製諮詢內容 copies exact text; Email link prefilled via mailto (opens own mail app)', norm(clip) === norm(t2) && mail.startsWith('mailto:yixin0279@gmail.com?subject=') && decodeURIComponent(mail).includes('網站平台：Python'), mail.slice(0, 80));
     R('generator: secret-looking input warns and is left out of the text; normal API names not flagged', warn && !t3.includes('ejCk326UnaZWKisg') && warn2 && !t4.includes('pwFHCqoQZGmho4w6') && !warn3, JSON.stringify({ warn, warn2, warn3 }));
-    R('generator: no network request while filling / copying / pressing Enter (nothing uploaded)', reqs.length === 0, reqs.join(' '));
+    // 僅略過同源靜態 favicon GET（瀏覽器偶發重抓），其餘請求仍算失敗——不得上傳諮詢內容
+    const uploadish = reqs.filter((r) => !/^GET https?:\/\/[^/]+\/assets\/favicon\.svg$/i.test(r));
+    R('generator: no network request while filling / copying / pressing Enter (nothing uploaded)', uploadish.length === 0, uploadish.join(' ') || reqs.join(' '));
     R('generator: no field asks for API Key / HashKey / HashIV / credentials', !/API Key|HashKey|HashIV|金鑰|密碼/.test(formFields), formFields);
     await ctx.close();
   });
