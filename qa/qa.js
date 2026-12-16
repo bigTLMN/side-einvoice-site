@@ -5,7 +5,7 @@ const fs = require('fs');
 const BASE = process.env.BASE || 'http://127.0.0.1:8797';
 const OUT = process.env.OUT || '/workspace/einvoice-redesign/shots/after';
 const PAGES = { home: '/', articles: '/articles/', article: '/articles/ecpay-einvoice-api-tutorial/', article2: '/articles/ecpay-checkmacvalue-guide/', services: '/services/', about: '/about/' };
-const WIDTHS = [1920, 1440, 1024, 768, 390, 320];
+const WIDTHS = [1920, 1440, 1280, 1024, 768, 390, 320];
 const results = []; const R = (name, status, detail) => { results.push({ name, status, detail: detail || '' }); };
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -176,13 +176,113 @@ const results = []; const R = (name, status, detail) => { results.push({ name, s
     await pg.screenshot({ path: OUT + '/features/focus-ring.png', clip: { x: 0, y: 0, width: 900, height: 80 } });
     R('keyboard: skip link first + visible focus ring', skip === 'skip' && ow !== 'none' ? 'PASS' : 'FAIL', 'first=' + skip + ' outline=' + ow);
   } catch (e) { R('focus', 'FAIL', e.message); }
-  // reduced motion
+  // ---- Phase 2：Hero API 流程順序（前置事件未完成時，後續節點／連線不得進入處理中或完成）
+  const ORDER = ['shop', 'pay', 'paid', 'hook', 'inv', 'log'];
+  for (const w of [1440, 390]) {
+    try {
+      const ctx = await b.newContext({ viewport: { width: w, height: w < 700 ? 844 : 900 } });
+      const pg = await ctx.newPage(); await pg.goto(BASE + '/', { waitUntil: 'networkidle' });
+      const res = await pg.evaluate(async (ORDER) => {
+        const fig = document.querySelector('[data-flow]');
+        const svg = [...fig.querySelectorAll('.fx-svg')].find(s => s.getClientRects().length);
+        const edges = [...svg.querySelectorAll('[data-edge]')].map(g => ({ g, from: g.dataset.from, to: g.dataset.to }));
+        const node = id => svg.querySelector('[data-node="' + id + '"]').dataset.state;
+        const allIdle = () => [...svg.querySelectorAll('[data-node]')].every(n => n.dataset.state === 'idle'); const w0 = performance.now(); while (!allIdle() && performance.now() - w0 < 15000) await new Promise(r => setTimeout(r, 15));
+        const viol = [], firstDone = {}, sawIdle = {}, seen = { idle: 0, active: 0, done: 0 }, t0 = performance.now(); let samples = 0, particles = 0;
+        while (performance.now() - t0 < 12500) {
+          const t = Math.round(performance.now() - t0); samples++;
+          for (const e of edges) {
+            const es = e.g.dataset.state, fs = node(e.from), ts = node(e.to);
+            if (es !== 'idle' && fs !== 'done') viol.push(t + 'ms edge ' + e.from + '>' + e.to + '=' + es + ' but ' + e.from + '=' + fs);
+            if (ts !== 'idle' && es !== 'done') viol.push(t + 'ms node ' + e.to + '=' + ts + ' but edge ' + e.from + '>' + e.to + '=' + es);
+          }
+          for (const id of ORDER) { const s = node(id); seen[s]++; if (s === 'idle') sawIdle[id] = 1; if (s === 'done' && sawIdle[id] && firstDone[id] === undefined) firstDone[id] = t; }
+          particles = Math.max(particles, svg.querySelectorAll('.fx-pt').length);
+          await new Promise(r => setTimeout(r, 50));
+        }
+        return { viol: viol.slice(0, 5), nviol: viol.length, samples, seen, firstDone, particles, mode: fig.dataset.flowMode };
+      }, ORDER);
+      const fd = res.firstDone, mono = ORDER.every((id, i) => fd[id] !== undefined && (i === 0 || fd[id] >= fd[ORDER[Math.min(i - 1, 3)]]));
+      R('hero flow order ' + w + ': no downstream node/edge active or done before upstream (' + res.samples + ' samples)', res.nviol === 0 ? 'PASS' : 'FAIL', res.viol.join(' | '));
+      R('hero flow ' + w + ': animates through idle→active→done in event order, particles move', res.mode === 'animated' && res.seen.idle && res.seen.active && mono && res.particles > 0 ? 'PASS' : 'FAIL', JSON.stringify(res.firstDone) + ' particles=' + res.particles);
+      await ctx.close();
+    } catch (e) { R('hero flow order ' + w, 'FAIL', e.message.slice(0, 160)); }
+  }
+  // reduced motion：靜態完成狀態、沒有粒子、沒有脈衝
   try {
     const rm = await b.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
-    const rp = await rm.newPage(); await rp.goto(BASE + '/', { waitUntil: 'networkidle' });
-    const anim = await rp.$eval('.st-ok', e => getComputedStyle(e).opacity);
-    R('prefers-reduced-motion: flow shows static completed state', anim === '1' ? 'PASS' : 'FAIL', 'st-ok opacity=' + anim);
+    const rp = await rm.newPage(); await rp.goto(BASE + '/', { waitUntil: 'networkidle' }); await rp.waitForTimeout(3000);
+    const st = await rp.evaluate(() => ({ mode: document.querySelector('[data-flow]').dataset.flowMode, states: [...document.querySelectorAll('.fx-d [data-node]')].map(n => n.dataset.state), pts: document.querySelectorAll('.fx-pt').length, label: document.querySelector('.fx .badge-demo').textContent }));
+    R('prefers-reduced-motion: flow static, all steps completed, no particles, 示意 label', st.mode === 'static' && st.states.every(s => s === 'done') && st.pts === 0 && /示意/.test(st.label) ? 'PASS' : 'FAIL', JSON.stringify(st));
   } catch (e) { R('reduced motion', 'FAIL', e.message); }
+  // P0 版面比例 / P2 品牌訊息 / P4 CTA
+  try {
+    const out = {};
+    for (const [w, theme] of [[1920, 'light'], [1440, 'light'], [1280, 'light'], [1440, 'dark']]) {
+      const ctx = await b.newContext({ viewport: { width: w, height: 900 }, colorScheme: theme }); const pg = await ctx.newPage();
+      await pg.goto(BASE + '/', { waitUntil: 'networkidle' });
+      out[w + theme] = await pg.evaluate(() => {
+        const r = s => document.querySelector(s).getBoundingClientRect(), cs = s => getComputedStyle(document.querySelector(s));
+        const inner = el => { const c = getComputedStyle(el); return el.getBoundingClientRect().left + parseFloat(c.paddingLeft); };
+        return { wrapW: Math.round(r('.hero-grid').width), wrapL: Math.round(inner(document.querySelector('.hero-grid'))), hdrL: Math.round(inner(document.querySelector('.hdr-in'))), kbL: Math.round(inner(document.querySelector('.sec-kb .wrap'))),
+          h1: parseFloat(cs('.hero h1').fontSize), nav: parseFloat(cs('.nav a').fontSize), sub: parseFloat(cs('.hero-sub').fontSize), logo: Math.round(r('.logo').width),
+          btnBg: cs('.hero .btn-primary').backgroundColor, btnFg: cs('.hero .btn-primary').color, hdrBtn: cs('.hdr .btn-primary') ? cs('.hdr .btn-primary').backgroundColor : '',
+          feats: [...document.querySelectorAll('.hero-feats b')].map(x => x.textContent), featTxt: document.querySelector('.hero-feats').textContent, hasCount: /\d+\s*篇/.test(document.querySelector('.hero-copy').textContent) };
+      });
+      await ctx.close();
+    }
+    const L = out['1440light'], X = out['1920light'], D = out['1440dark'];
+    R('P0 desktop container widened + nav/hero/sections share one left edge (1920/1440/1280)', X.wrapW >= 1280 && [X, L, out['1280light']].every(o => Math.abs(o.wrapL - o.hdrL) <= 1 && Math.abs(o.kbL - o.hdrL) <= 1) ? 'PASS' : 'FAIL', JSON.stringify([X, L, out['1280light']].map(o => [o.wrapW, o.hdrL, o.wrapL, o.kbL])));
+    R('P0 type scale: hero h1 48-60px, nav 14-16px, subtitle 16-18.5px, logo enlarged', [X, L].every(o => o.h1 >= 48 && o.h1 <= 60 && o.nav >= 14 && o.nav <= 16 && o.sub >= 16 && o.sub <= 18.5 && o.logo >= 32) ? 'PASS' : 'FAIL', 'h1 ' + X.h1 + '/' + L.h1 + ' nav ' + L.nav + ' sub ' + L.sub + ' logo ' + L.logo);
+    R('P2 hero: no article-count metric; 3 features 實作導向/多語言範例/測試與上線 with real languages', !L.hasCount && L.feats.join() === '實作導向,多語言範例,測試與上線' && /Node\.js/.test(L.featTxt) && /Python/.test(L.featTxt) && /PHP/.test(L.featTxt) ? 'PASS' : 'FAIL', L.feats.join());
+    R('P4 primary CTA: light #0F766E/white, dark #14B8A6/dark text, header CTA same', L.btnBg === 'rgb(15, 118, 110)' && L.btnFg === 'rgb(255, 255, 255)' && D.btnBg === 'rgb(20, 184, 166)' && D.btnFg === 'rgb(4, 47, 46)' && L.hdrBtn === L.btnBg ? 'PASS' : 'FAIL', [L.btnBg, L.btnFg, D.btnBg, D.btnFg, L.hdrBtn].join(' '));
+    const ctx = await b.newContext({ viewport: { width: 1920, height: 900 } }); const pg = await ctx.newPage();
+    await pg.goto(BASE + '/articles/ecpay-einvoice-api-tutorial/', { waitUntil: 'networkidle' });
+    const pw = await pg.evaluate(() => { const c = document.querySelector('.content'); const p = c.querySelector('p'); return { w: Math.round(c.getBoundingClientRect().width), fs: parseFloat(getComputedStyle(p).fontSize), ch: Math.round(c.getBoundingClientRect().width / parseFloat(getComputedStyle(p).fontSize)) }; });
+    R('article prose keeps a readable measure at 1920 (<= 46 CJK chars/line)', pw.ch <= 46 ? 'PASS' : 'FAIL', JSON.stringify(pw));
+    await ctx.close();
+  } catch (e) { R('P0/P2/P4 checks', 'FAIL', e.message.slice(0, 200)); }
+  // P3：插圖分類差異（每個主題用不同色調）
+  try {
+    const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const pg = await ctx.newPage();
+    await pg.goto(BASE + '/articles/', { waitUntil: 'networkidle' });
+    const tones = await pg.evaluate(() => [...document.querySelectorAll('.cover-svg')].map(s => [s.getAttribute('class').split(' ')[1], getComputedStyle(s).getPropertyValue('--a').trim()]));
+    await pg.goto(BASE + '/', { waitUntil: 'networkidle' });
+    const bt = await pg.evaluate(() => [...document.querySelectorAll('.bt')].map(t => getComputedStyle(t.querySelector('.bt-ic')).color));
+    const uniq = new Set(tones.map(t => t[1])), uniqBt = new Set(bt);
+    R('P3 topic illustrations: distinct accent per topic (list covers + 6 bento tiles)', uniq.size >= 3 && uniqBt.size === 6 ? 'PASS' : 'FAIL', JSON.stringify(tones) + ' bento=' + uniqBt.size);
+    await ctx.close();
+  } catch (e) { R('P3 tones', 'FAIL', e.message); }
+  // P6：WCAG AA 對比（實際 DOM：每個可見文字元素的顏色 vs 實際背景色）
+  for (const theme of ['light', 'dark']) {
+    try {
+      const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme }); const bad = []; let n = 0;
+      for (const p of ['/', '/articles/', '/articles/ecpay-einvoice-api-tutorial/', '/services/', '/about/']) {
+        const pg = await ctx.newPage(); await pg.goto(BASE + p, { waitUntil: 'networkidle' });
+        const r = await pg.evaluate(() => {
+          const parse = c => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+          const lum = c => { const f = x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+          const blend = (top, bot) => [0, 1, 2].map(i => top[i] * top[3] + bot[i] * (1 - top[3])).concat(1);
+          const bgOf = el => { const stack = []; for (let e = el; e; e = e.parentElement) { const ecs = getComputedStyle(e); let c = parse(ecs.backgroundColor); if ((!c || c[3] === 0) && /gradient/.test(ecs.backgroundImage) && !/radial/.test(ecs.backgroundImage.split('),')[0])) { const g = parse(ecs.backgroundImage); if (g) c = g; } if (c && c[3] > 0) { stack.push(c); if (c[3] >= 1) break; } } let base = [255, 255, 255, 1]; if (!stack.length || stack[stack.length - 1][3] < 1) base = parse(getComputedStyle(document.body).backgroundColor); for (let i = stack.length - 1; i >= 0; i--) base = blend(stack[i], base); return base; };
+          const out = []; let n = 0;
+          document.querySelectorAll('body *').forEach(el => {
+            if (el.closest('svg,.sd,[hidden],.sr-only,.skip,pre,.drawer:not(.is-open) .drawer-hd')) return;
+            const own = [...el.childNodes].some(c => c.nodeType === 3 && c.textContent.trim()); if (!own) return;
+            const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) return;
+            const r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
+            const fg = parse(cs.color); if (!fg) return; const bg = bgOf(el); const f = fg[3] < 1 ? blend(fg, bg) : fg;
+            const L1 = lum(f), L2 = lum(bg), ratio = (Math.max(L1, L2) + .05) / (Math.min(L1, L2) + .05);
+            const size = parseFloat(cs.fontSize), large = size >= 24 || (size >= 18.66 && +cs.fontWeight >= 700); n++;
+            if (ratio < (large ? 3 : 4.5)) out.push((el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : el.tagName) + ' "' + el.textContent.trim().slice(0, 14) + '" ' + ratio.toFixed(2));
+          });
+          return { n, out };
+        });
+        n += r.n; r.out.forEach(x => bad.push(p + ' ' + x)); await pg.close();
+      }
+      R('P6 WCAG AA text contrast (' + theme + ', ' + n + ' text elements on 5 pages)', bad.length ? 'FAIL' : 'PASS', bad.slice(0, 8).join(' | '));
+      await ctx.close();
+    } catch (e) { R('contrast ' + theme, 'FAIL', e.message.slice(0, 160)); }
+  }
   await b.close();
   fs.writeFileSync(OUT + '/qa-results.json', JSON.stringify(results, null, 1));
   const fails = results.filter(r => r.status !== 'PASS');

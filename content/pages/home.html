@@ -6,27 +6,26 @@
 <h1><span class="nw">讓電子發票與金流串接，</span><br class="br-lg"><span class="nw">不再複雜。</span></h1>
 <p class="hero-sub">從 API 實作、測試到正式上線，為台灣自架網站打造可靠的交易系統。</p>
 <div class="actions"><a class="btn btn-primary btn-lg" href="/articles/">探索技術教學<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn btn-ghost btn-lg" href="/services/">了解串接服務</a></div>
-<dl class="hero-facts">
-<div><dt>{{article_count}} 篇</dt><dd>實作教學，附參考資料</dd></div>
-<div><dt>範例語言</dt><dd>{{languages}}</dd></div>
-<div><dt>先測試再上線</dt><dd>所有串接先在測試環境驗證</dd></div>
-</dl>
+<ul class="hero-feats">
+<li><span class="hf-ic">{{icon_code}}</span><div><b>實作導向</b><span>完整 API 串接範例：參數組成、檢查碼、加密與回傳處理</span></div></li>
+<li><span class="hf-ic">{{icon_layers}}</span><div><b>多語言範例</b><span>{{languages}} 範例程式碼</span></div></li>
+<li><span class="hf-ic">{{icon_flask}}</span><div><b>測試與上線</b><span>先在測試環境驗證，再切換正式環境的金鑰與網址</span></div></li>
+</ul>
 </div>
 <div class="hero-visual">{{hero_flow}}</div>
 </div>
-</section>
-
-<section class="providers" aria-labelledby="pv-h">
-<div class="wrap pv-in">
-<h2 id="pv-h" class="pv-h">涵蓋的台灣服務商</h2>
+<div class="wrap pv" aria-labelledby="pv-h">
+<h2 id="pv-h" class="pv-h">文章涵蓋的服務商</h2>
 <ul class="pv-list">{{providers}}</ul>
-<p class="pv-note">服務商名稱與商標屬各公司所有，本站為獨立技術整理，與上述公司沒有合作、代理或授權關係。</p>
+<p class="pv-note">名稱與商標屬各公司所有。本站為獨立技術整理，與上述公司沒有合作、代理或授權關係。</p>
 </div>
 </section>
 
-<section class="sec" aria-labelledby="topics-h">
+
+
+<section class="sec sec-kb" aria-labelledby="topics-h">
 <div class="wrap">
-<div class="sec-head"><p class="eyebrow">技術知識庫</p><h2 id="topics-h" class="sec-h">依主題找答案</h2><p class="sec-sub">每個主題整理官方文件中容易卡住的地方：欄位、加密方式、回傳處理與實測結果。</p></div>
+<div class="sec-head sec-split"><p class="eyebrow">技術知識庫</p><h2 id="topics-h" class="sec-h">依主題找答案</h2><p class="sec-sub">每個主題整理官方文件中容易卡住的地方：欄位、加密方式、回傳處理與實測結果。</p></div>
 {{bento}}
 </div>
 </section>
@@ -38,9 +37,9 @@
 </div>
 </section>
 
-<section class="sec" aria-labelledby="lp-h">
-<div class="wrap">
-<div class="sec-head"><p class="eyebrow">學習路徑</p><h2 id="lp-h" class="sec-h">從認識到上線，照順序讀</h2><p class="sec-sub">初學者可以從第一步開始；已經在串接的工程師，直接跳到需要的段落。</p></div>
+<section class="sec sec-lp" aria-labelledby="lp-h">
+<div class="wrap lp-wrap">
+<div class="sec-head lp-head"><p class="eyebrow">學習路徑</p><h2 id="lp-h" class="sec-h">從認識到上線，照順序讀</h2><p class="sec-sub">初學者可以從第一步開始；已經在串接的工程師，直接跳到需要的段落。</p></div>
 {{learning_path}}
 </div>
 </section>

@@ -1,78 +1,247 @@
 # -*- coding: utf-8 -*-
-"""依文章主題產生一致設計語言的 SVG 封面（不使用圖庫照片）。
+"""技術插圖系統（Phase 2）：依主題配色、具實際技術意義的 SVG 封面。
 
-motif：invoice（發票文件與資料傳輸）、card（信用卡與付款流程）、hash（雜湊與簽章驗證）、
-lock（AES 加解密）、webhook（伺服器之間的事件傳輸）、faq（除錯與常見問題）、
-truck（物流）、guide（流程整理）。
+每張插圖共用同一套語言：640x320 畫布、12px 圓角面板、1.5px 中性線條、2px 主題色線條、
+柔和投影與淡格線。顏色全部由 CSS 變數控制（.cv-<tone>），淺色／深色模式各有一組色值，
+主品牌色仍是翡翠綠，主題色只用在插圖。
+
+motif → tone：invoice/guide → einv（翡翠綠）、card → pay（科技藍）、truck → logi（低飽和紫）、
+hash/lock → sec（琥珀）、webhook → hook（青）、faq → dbg（珊瑚紅）。
 """
+import random
 import zlib
 
 LABEL = {
     "invoice": "E-INVOICE", "card": "PAYMENT", "hash": "SIGNATURE", "lock": "ENCRYPTION",
-    "webhook": "WEBHOOK", "faq": "TROUBLESHOOT", "truck": "LOGISTICS", "guide": "GUIDE",
+    "webhook": "WEBHOOK", "invapi": "E-INVOICE API", "faq": "TROUBLESHOOT", "truck": "LOGISTICS", "guide": "GUIDE",
 }
+TONE = {"invoice": "einv", "invapi": "einv", "guide": "einv", "card": "pay", "truck": "logi", "hash": "sec", "lock": "sec",
+        "webhook": "hook", "faq": "dbg"}
+TOPIC_MOTIF = {"einvoice": "invoice", "payment": "card", "logistics": "truck", "security": "hash",
+               "webhook": "webhook", "debug": "faq"}
 
-L = 'stroke="#5EEAD4" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"'
-S = 'stroke="#94A3B8" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"'
-T = 'font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="15" fill="#94A3B8"'
+
+def tone_of(motif):
+    return TONE.get(motif, "einv")
 
 
-def _motif(m):
+def _esc(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def panel(x, y, w, h, r=12, extra=""):
+    """投影 + 面板：所有插圖共用的表面。"""
+    return ('<rect class="cv-sh" x="%d" y="%d" width="%d" height="%d" rx="%d"/>'
+            '<rect class="cv-pn" x="%d" y="%d" width="%d" height="%d" rx="%d"%s/>') % (x, y + 6, w, h, r, x, y, w, h, r, extra)
+
+
+def t(x, y, s, cls="cv-t", size=12, weight=None, anchor=None):
+    a = ' font-size="%s"' % size
+    if weight:
+        a += ' font-weight="%s"' % weight
+    if anchor:
+        a += ' text-anchor="%s"' % anchor
+    return '<text class="%s" x="%s" y="%s"%s>%s</text>' % (cls, x, y, a, _esc(s))
+
+
+def bar(x, y, w, h=6, cls="cv-bar"):
+    return '<rect class="%s" x="%d" y="%d" width="%d" height="%d" rx="%g"/>' % (cls, x, y, w, h, h / 2.0)
+
+
+def check(cx, cy, r=9, cls="cv-af"):
+    return ('<circle class="%s" cx="%s" cy="%s" r="%s"/><path class="cv-ck" d="m%s %s %s %s %s -%s"/>' % (
+        cls, cx, cy, r, cx - r * .42, cy, r * .3, r * .3, r * .55, r * .6))
+
+
+def arrow(x1, y, x2, dashed=True, cls="cv-a"):
+    d = ' stroke-dasharray="5 7"' if dashed else ""
+    return ('<path class="%s" d="M%d %dH%d"%s/><path class="%s" d="m%d %d 9 8-9 8"/>' % (
+        cls, x1, y, x2 - 4, d, cls, x2 - 10, y - 8))
+
+
+def dots(points, cls="cv-af"):
+    return "".join('<circle class="%s" cx="%s" cy="%s" r="%s" opacity="%s"/>' % (cls, x, y, r, o) for x, y, r, o in points)
+
+
+def qr(x, y, seed, cell=5, n=11):
+    """簡化 QR：三個定位角 + 決定性隨機資料點，用單一 path 輸出。"""
+    rnd = random.Random(seed)
+    d = []
+    for i in range(n):
+        for j in range(n):
+            corner = (i < 3 and j < 3) or (i < 3 and j >= n - 3) or (i >= n - 3 and j < 3)
+            if corner:
+                continue
+            if rnd.random() < .48:
+                d.append("M%d %dh%dv%dh-%dz" % (x + j * cell, y + i * cell, cell, cell, cell))
+    fin = ""
+    for (fi, fj) in ((0, 0), (0, n - 3), (n - 3, 0)):
+        fx, fy = x + fj * cell, y + fi * cell
+        fin += '<rect class="cv-qrf" x="%g" y="%g" width="%d" height="%d" rx="1.5"/><rect class="cv-ink" x="%g" y="%g" width="%d" height="%d"/>' % (
+            fx + .75, fy + .75, cell * 3 - 1.5, cell * 3 - 1.5, fx + cell, fy + cell, cell, cell)
+    return '<path class="cv-ink" d="%s"/>%s' % ("".join(d), fin)
+
+
+def barcode(x, y, w, h, seed):
+    rnd = random.Random(seed)
+    d, cx = [], x
+    while cx < x + w - 3:
+        bw = rnd.choice((1, 1, 2, 3))
+        d.append("M%d %dh%dv%dh-%dz" % (cx, y, bw, h, bw))
+        cx += bw + rnd.choice((1, 2, 2, 3))
+    return '<path class="cv-ink" d="%s"/>' % "".join(d)
+
+
+def _motif(m, h):
     if m == "invoice":
-        return ('<rect x="236" y="74" width="132" height="176" rx="8" %s/>'
-                '<path d="M260 112h84M260 136h84M260 160h56" %s/>'
-                '<rect x="260" y="190" width="30" height="30" rx="3" %s/><path d="M300 198h44M300 212h30" %s/>'
-                '<path d="M392 162h70" %s stroke-dasharray="6 8"/><path d="m452 152 12 10-12 10" %s/>'
-                '<rect x="478" y="126" width="74" height="72" rx="10" %s/><path d="M496 154h38M496 170h26" %s/>' % (L, S, L, S, L, L, S, S))
+        return (panel(104, 34, 206, 256) +
+                '<path class="cv-as" d="M116 34h182a12 12 0 0 1 12 12v26H104V46a12 12 0 0 1 12-12z"/>' +
+                t(122, 60, "電子發票證明聯", "cv-ta cv-zh", 13, 700) +
+                t(122, 94, "115 年 11-12 月", "cv-t cv-zh", 11) +
+                t(122, 120, "AB-12345678", "cv-tk", 17, 700) +
+                bar(122, 132, 128) + bar(122, 144, 84) +
+                barcode(122, 160, 170, 24, h) +
+                qr(122, 200, h + 1) + qr(234, 200, h + 2) +
+                arrow(322, 150, 378) + dots([(338, 150, 3, .5), (352, 150, 3, .85)]) +
+                panel(386, 60, 190, 80) +
+                t(404, 86, "手機條碼載具", "cv-t cv-zh", 11) +
+                t(404, 118, "/AB1+C.D", "cv-tk", 20, 700) +
+                '<rect class="cv-as" x="526" y="74" width="34" height="20" rx="6"/>' + t(543, 88, "B2C", "cv-ta", 10, 700, "middle") +
+                panel(386, 156, 190, 116) +
+                '<path class="cv-ln" d="M406 184v52"/>' +
+                check(406, 182, 8) + t(424, 186, "開立", "cv-tk cv-zh", 12, 600) +
+                check(406, 210, 8) + t(424, 214, "上傳平台", "cv-tk cv-zh", 12, 600) +
+                '<circle class="cv-pn cv-ring" cx="406" cy="238" r="7"/>' + t(424, 242, "歸戶載具", "cv-t cv-zh", 12) +
+                '<rect class="cv-af" x="500" y="172" width="60" height="22" rx="11"/>' + t(530, 187, "已開立", "cv-tw cv-zh", 11, 700, "middle"))
+    if m == "invapi":
+        req = [("POST", " /issue", "cv-ta"), ("Content-Type", ": json", "cv-t"), ("Data", ": AES(…)", "cv-tk")]
+        code = "".join(t(84, 108 + i * 24, a, cls or "cv-t", 12, 700 if i == 0 else None) + t(84 + len(a) * 7.4, 108 + i * 24, b, "cv-tk", 12) for i, (a, b, cls) in enumerate(req) if a)
+        return (panel(62, 50, 250, 220) + '<path class="cv-div" d="M62 80h250"/>' +
+                dots([(82, 65, 4, .35), (96, 65, 4, .35), (110, 65, 4, .35)], "cv-ink") + t(294, 69, "request", "cv-t", 10, None, "end") +
+                '<rect class="cv-hl" x="74" y="168" width="226" height="56" rx="6"/>' + code +
+                t(84, 190, "merchant_id", "cv-t", 11) + t(84, 210, "header · data", "cv-t", 11) +
+                bar(196, 186, 92, 5, "cv-af") + bar(196, 206, 64, 5, "cv-af") +
+                arrow(322, 160, 368) + dots([(336, 160, 3, .5), (350, 160, 3, .85)]) +
+                panel(378, 62, 200, 196) +
+                '<path class="cv-as" d="M390 62h176a12 12 0 0 1 12 12v22H378V74a12 12 0 0 1 12-12z"/>' +
+                t(396, 84, "Response", "cv-ta", 11, 700) + t(560, 84, "200", "cv-ta", 11, 700, "end") +
+                t(396, 120, "InvoiceNo", "cv-t", 11) + t(396, 142, "AB-12345678", "cv-tk", 16, 700) +
+                t(396, 172, "RandomNumber", "cv-t", 11) + t(560, 172, "4821", "cv-tk", 12, 600, "end") +
+                '<path class="cv-div" d="M394 188h168"/>' +
+                check(408, 218, 10) + t(426, 222, "發票已開立", "cv-ta cv-zh", 13, 700))
     if m == "card":
-        return ('<rect x="200" y="92" width="190" height="122" rx="14" %s/><path d="M200 128h190" %s/>'
-                '<rect x="222" y="150" width="34" height="24" rx="4" %s/><path d="M222 192h70" %s/>'
-                '<path d="M410 153h60" %s stroke-dasharray="6 8"/><path d="m460 143 12 10-12 10" %s/>'
-                '<circle cx="512" cy="153" r="30" %s/><path d="m498 154 10 10 19-21" %s/>' % (L, S, L, S, L, L, S, L))
-    if m == "hash":
-        return ('<rect x="150" y="110" width="150" height="90" rx="8" %s/>'
-                '<text x="166" y="142" %s>key=value</text><text x="166" y="170" %s>&amp;HashKey</text>'
-                '<path d="M312 155h44" %s/><path d="m346 145 12 10-12 10" %s/>'
-                '<rect x="368" y="122" width="96" height="66" rx="8" %s/><text x="384" y="161" font-family="ui-monospace,Menlo,monospace" font-size="16" fill="#5EEAD4">SHA256</text>'
-                '<path d="M476 155h30" %s/><path d="m496 145 12 10-12 10" %s/>'
-                '<text x="516" y="150" %s>9F2C</text><text x="516" y="172" %s>A81E</text>' % (S, T, T, L, L, L, L, L, T, T))
-    if m == "lock":
-        return ('<text x="150" y="160" %s>{ "Data" }</text>'
-                '<path d="M262 155h50" %s stroke-dasharray="6 8"/><path d="m302 145 12 10-12 10" %s/>'
-                '<rect x="330" y="128" width="72" height="62" rx="8" %s/><path d="M346 128v-14a20 20 0 0 1 40 0v14" %s/>'
-                '<path d="M366 152v14" %s/>'
-                '<path d="M418 155h50" %s stroke-dasharray="6 8"/><path d="m458 145 12 10-12 10" %s/>'
-                '<text x="482" y="150" %s>U2FsdG</text><text x="482" y="172" %s>Vk...==</text>' % (T, L, L, L, L, L, L, L, T, T))
-    if m == "webhook":
-        return ('<rect x="168" y="96" width="120" height="132" rx="10" %s/><path d="M190 130h76M190 160h76M190 190h40" %s/>'
-                '<rect x="430" y="96" width="120" height="132" rx="10" %s/><path d="M452 130h76M452 160h76M452 190h40" %s/>'
-                '<path d="M300 140h116" %s stroke-dasharray="6 8"/><path d="m406 130 12 10-12 10" %s/>'
-                '<path d="M416 186H300" %s stroke-dasharray="4 8"/><path d="m310 176-12 10 12 10" %s/>'
-                '<text x="334" y="128" %s>POST</text><text x="338" y="214" %s>200</text>' % (S, S, L, S, L, L, S, S, T, T))
-    if m == "faq":
-        return ('<rect x="170" y="84" width="300" height="160" rx="10" %s/><path d="M170 112h300" %s/>'
-                '<circle cx="190" cy="98" r="4" fill="#94A3B8"/><circle cx="206" cy="98" r="4" fill="#94A3B8"/>'
-                '<path d="M194 142l14 10-14 10" %s/><path d="M222 162h60" %s/><path d="M194 198h170M194 222h110" %s/>'
-                '<circle cx="520" cy="164" r="34" %s/><path d="M509 154a11 11 0 1 1 15 10c-3 1.5-4 3-4 6" %s/><path d="M520 182h.01" %s/>' % (S, S, L, L, S, L, L, L))
+        return (panel(112, 92, 226, 142, 16) +
+                '<rect class="cv-sh" x="86" y="80" width="226" height="142" rx="16"/>'
+                '<rect x="86" y="74" width="226" height="142" rx="16" fill="url(#cv%xc)"/>' % h +
+                '<rect x="108" y="112" width="36" height="27" rx="5" fill="#fff" fill-opacity=".72"/>'
+                '<path d="M120 112v27M108 125h36" stroke="#000" stroke-opacity=".12"/>'
+                '<path d="M160 118a10 10 0 0 1 0 15M167 113a17 17 0 0 1 0 25" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2" stroke-linecap="round"/>' +
+                t(108, 172, "•••• •••• •••• 4242", "cv-tc", 15, 600) +
+                t(108, 198, "VALID 12/29", "cv-tc cv-o", 10) +
+                '<circle cx="270" cy="192" r="11" fill="#fff" fill-opacity=".35"/><circle cx="284" cy="192" r="11" fill="#fff" fill-opacity=".55"/>' +
+                arrow(346, 154, 388) + dots([(360, 154, 3, .5), (372, 154, 3, .85)]) +
+                panel(396, 50, 186, 222) +
+                t(414, 78, "交易明細", "cv-tk cv-zh", 12, 700) + t(564, 78, "TXN", "cv-t", 10, None, "end") +
+                '<path class="cv-div" d="M396 92h186"/>' +
+                t(414, 116, "訂單", "cv-t cv-zh", 11) + t(564, 116, "SHOP-0001", "cv-tk", 12, 600, "end") +
+                t(414, 142, "金額", "cv-t cv-zh", 11) + t(564, 142, "NT$ 1,280", "cv-tk", 14, 700, "end") +
+                t(414, 168, "方式", "cv-t cv-zh", 11) + t(564, 168, "信用卡", "cv-tk cv-zh", 12, 600, "end") +
+                '<rect class="cv-as" x="410" y="194" width="158" height="58" rx="10"/>' +
+                check(434, 223, 11) + t(454, 219, "付款成功", "cv-ta cv-zh", 14, 700) + t(454, 237, "paid · 200 OK", "cv-ta cv-o", 10))
     if m == "truck":
-        return ('<path d="M190 112h170v100H190zM360 140h62l40 40v32H360z" %s/>'
-                '<circle cx="236" cy="222" r="16" %s/><circle cx="410" cy="222" r="16" %s/><path d="M212 140h60M212 166h100" %s/>' % (L, L, L, S))
-    # guide
-    return ('<circle cx="190" cy="162" r="18" %s/><circle cx="300" cy="162" r="18" %s/><circle cx="410" cy="162" r="18" %s/><circle cx="520" cy="162" r="18" %s/>'
-            '<path d="M208 162h74M318 162h74M428 162h74" %s stroke-dasharray="5 7"/>'
-            '<path d="m182 162 6 6 10-12M292 162l6 6 10-12" %s/><path d="M404 162h12M514 162h12" %s/>' % (L, L, S, S, S, L, S))
+        return (panel(64, 42, 340, 236) +
+                '<path class="cv-grd" d="M64 102h340M64 162h340M64 222h340M144 42v236M234 42v236M324 42v236"/>' +
+                '<path class="cv-a cv-w3" d="M110 236C170 236 160 156 236 156"/>' +
+                '<path class="cv-a cv-w3" d="M236 156C306 156 300 86 356 86" stroke-dasharray="6 7"/>' +
+                '<circle class="cv-af" cx="110" cy="236" r="8"/><circle class="cv-af" cx="236" cy="156" r="8"/>' +
+                '<circle class="cv-pn cv-ring2" cx="356" cy="86" r="9"/><circle class="cv-af" cx="356" cy="86" r="3.5"/>' +
+                '<circle class="cv-halo" cx="236" cy="156" r="16"/>' +
+                t(124, 262, "倉庫出貨", "cv-tk cv-zh", 11, 600) + t(250, 182, "轉運中心", "cv-tk cv-zh", 11, 600) +
+                t(300, 70, "超商門市", "cv-tk cv-zh", 11, 600) +
+                panel(424, 58, 158, 204) +
+                '<path class="cv-as cv-a1" d="M503 80l34 17-34 17-34-17z"/>'
+                '<path class="cv-pn cv-a1" d="M469 97l34 17v38l-34-17z"/><path class="cv-pn cv-a1" d="M537 97l-34 17v38l34-17z"/>'
+                '<path class="cv-a1" d="M486 88.5l34 17v12"/>' +
+                '<rect class="cv-as" x="442" y="170" width="64" height="22" rx="11"/>' + t(474, 185, "配送中", "cv-ta cv-zh", 11, 700, "middle") +
+                bar(442, 208, 122) + bar(442, 208, 82, 6, "cv-af") +
+                t(442, 238, "2 / 3 節點", "cv-t cv-zh", 11) + t(564, 238, "ETA", "cv-t", 10, None, "end"))
+    if m == "hash":
+        lines = [("params", " = sort(fields)"), ("raw", " = encode(params, key)"), ("sign", " = sha256(raw)"), ("ok", " = sign == received")]
+        code = "".join(t(84, 112 + i * 30, str(i + 1), "cv-t cv-o", 11) + t(108, 112 + i * 30, a, "cv-ta", 13, 600) +
+                       t(108 + len(a) * 8, 112 + i * 30, b, "cv-tk", 13) for i, (a, b) in enumerate(lines))
+        return (panel(60, 50, 316, 220) + '<path class="cv-div" d="M60 80h316"/>' +
+                dots([(80, 65, 4, .35), (94, 65, 4, .35), (108, 65, 4, .35)], "cv-ink") + t(356, 69, "signature.py", "cv-t", 10, None, "end") +
+                '<rect class="cv-hl" x="72" y="186" width="292" height="26" rx="5"/>' + code +
+                arrow(386, 160, 424) +
+                '<path class="cv-as cv-a1 cv-w2" d="M496 76l52 20v40c0 34-22 60-52 72-30-12-52-38-52-72V96z"/>' +
+                '<path class="cv-a cv-w3" d="m476 140 14 14 28-30"/>' +
+                panel(430, 226, 150, 34, 10) + t(505, 248, "9F2C…A81E", "cv-tk", 12, 600, "middle"))
+    if m == "lock":
+        return (panel(62, 78, 176, 160) +
+                t(80, 110, "{", "cv-tk", 14) + t(94, 136, '"amount": 1280,', "cv-tk", 12) + t(94, 160, '"buyer": "…",', "cv-tk", 12) +
+                t(94, 184, '"carrier": "…"', "cv-tk", 12) + t(80, 210, "}", "cv-tk", 14) +
+                arrow(248, 158, 284) +
+                '<path class="cv-a cv-w3" d="M302 140v-14a20 20 0 0 1 40 0v14"/>' +
+                '<rect class="cv-as cv-a1 cv-w2" x="290" y="140" width="64" height="54" rx="10"/>' +
+                '<circle class="cv-af" cx="322" cy="162" r="5"/><path class="cv-a cv-w2" d="M322 166v10"/>' +
+                t(322, 222, "AES-128", "cv-ta", 11, 700, "middle") +
+                arrow(362, 158, 398) +
+                panel(406, 78, 176, 160) +
+                t(424, 112, "U2FsdGVkX19v", "cv-ta", 13, 600) + t(424, 138, "A0q3LmRk8pZt", "cv-ta cv-o", 13) +
+                t(424, 164, "Wq7nE2xY…", "cv-ta cv-o2", 13) + bar(424, 190, 110) + t(424, 222, "加密封包", "cv-t cv-zh", 11))
+    if m == "webhook":
+        def rack(x, label):
+            s = panel(x, 66, 168, 188) + t(x + 18, 92, label, "cv-tk cv-zh", 12, 700)
+            for i in range(3):
+                y = 110 + i * 42
+                s += '<rect class="cv-sub" x="%d" y="%d" width="132" height="30" rx="6"/>' % (x + 18, y)
+                s += bar(x + 30, y + 12, 64) + '<circle class="cv-af" cx="%d" cy="%d" r="3.5"/>' % (x + 136, y + 15)
+            return s
+        return (rack(62, "金流端") + rack(410, "你的伺服器") +
+                '<rect class="cv-as" x="262" y="96" width="116" height="24" rx="12"/>' + t(320, 112, "POST 付款通知", "cv-ta cv-zh", 11, 700, "middle") +
+                arrow(240, 138, 400, False) + dots([(276, 138, 3.5, .45), (300, 138, 3.5, .7), (324, 138, 3.5, 1)]) +
+                '<path class="cv-ln" d="M404 196H244" stroke-dasharray="5 7"/><path class="cv-ln" d="m252 188-9 8 9 8"/>' +
+                '<rect class="cv-pn" x="286" y="208" width="68" height="24" rx="12"/>' + t(320, 224, "200 OK", "cv-tk", 11, 700, "middle"))
+    if m == "faq":
+        return (panel(64, 46, 376, 228) + '<path class="cv-div" d="M64 76h376"/>' +
+                dots([(84, 61, 4, .35), (98, 61, 4, .35), (112, 61, 4, .35)], "cv-ink") +
+                t(84, 108, "$ curl -X POST /api/invoice", "cv-tk", 12) +
+                t(84, 136, "HTTP/1.1 403 Forbidden", "cv-ta", 12, 700) +
+                t(84, 164, "error: signature mismatch", "cv-ta cv-o", 12) +
+                t(84, 192, "# 檢查參數排序與 URL 編碼", "cv-t cv-zh", 12) +
+                t(84, 220, "$ retry → 200 OK", "cv-tk", 12) + '<rect class="cv-af" x="210" y="209" width="8" height="15"/>' +
+                '<circle class="cv-as cv-a1 cv-w2" cx="510" cy="150" r="52"/><path class="cv-a cv-w3" d="m548 188 30 30"/>' +
+                '<path class="cv-a cv-w2" d="M496 132h28M496 150h20M496 168h28"/>' + check(530, 168, 9))
+    # guide：步驟清單
+    s = '<path class="cv-ln" d="M120 104H520"/>'
+    for i, (lab, st) in enumerate([("申請", 2), ("測試", 2), ("串接", 1), ("上線", 0)]):
+        x = 120 + i * 133
+        if st == 2:
+            s += check(x, 104, 13)
+        elif st == 1:
+            s += '<circle class="cv-pn cv-ring2" cx="%d" cy="104" r="13"/><circle class="cv-af" cx="%d" cy="104" r="5"/>' % (x, x)
+        else:
+            s += '<circle class="cv-pn" cx="%d" cy="104" r="12"/>' % x
+        s += panel(x - 52, 140, 104, 120, 10) + t(x, 166, lab, "cv-tk cv-zh", 13, 700, "middle")
+        s += bar(x - 36, 184, 72) + bar(x - 36, 198, 52) + bar(x - 36, 212, 62)
+        if st:
+            s += bar(x - 36, 236, 72 if st == 2 else 40, 6, "cv-af")
+        else:
+            s += bar(x - 36, 236, 72, 6)
+    return s
 
 
 def cover_svg(motif, uid, title=""):
-    """回傳 inline SVG。uid 用來產生不重複的 gradient id，並決定細微的色相差異。"""
-    h = zlib.crc32(uid.encode("utf-8"))
-    gid = "cg%x" % (h & 0xFFFFFF)
-    glow_x = 120 + (h % 400)
-    return ('<svg class="cover-svg" viewBox="0 0 640 320" preserveAspectRatio="xMidYMid slice" role="img" aria-label="%s 主題封面：%s" focusable="false">'
-            '<defs><linearGradient id="%s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#101B2D"/><stop offset="1" stop-color="#0B2A33"/></linearGradient>'
-            '<radialGradient id="%sg" cx="%d" cy="40" r="260" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#14B8A6" stop-opacity=".28"/><stop offset="1" stop-color="#14B8A6" stop-opacity="0"/></radialGradient>'
-            '<pattern id="%sp" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0v32" fill="none" stroke="#ffffff" stroke-opacity=".05"/></pattern></defs>'
-            '<rect width="640" height="320" fill="url(#%s)"/><rect width="640" height="320" fill="url(#%sp)"/><rect width="640" height="320" fill="url(#%sg)"/>'
-            '%s'
-            '<text x="28" y="292" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" letter-spacing="2" fill="#5EEAD4">%s</text>'
-            '</svg>') % (LABEL.get(motif, "GUIDE"), title.replace('"', "'").replace("<", "").replace("&", "&amp;"), gid, gid, glow_x, gid, gid, gid, gid, _motif(motif), LABEL.get(motif, "GUIDE"))
+    """回傳 inline SVG；配色由 CSS（.cv-<tone>）決定，淺色／深色模式各自調整。"""
+    h = zlib.crc32(uid.encode("utf-8")) & 0xFFFFFF
+    tone = tone_of(motif)
+    lab = LABEL.get(motif, "GUIDE")
+    gx = 380 + (h % 200)
+    return ('<svg class="cover-svg cv-%s" viewBox="0 0 640 320" preserveAspectRatio="xMidYMid slice" role="img" aria-label="%s 主題插圖：%s" focusable="false">'
+            '<defs><linearGradient id="cv%xb" x1="0" y1="0" x2="1" y2="1"><stop class="cv-s1" offset="0"/><stop class="cv-s2" offset="1"/></linearGradient>'
+            '<linearGradient id="cv%xc" x1="0" y1="0" x2="1" y2="1"><stop class="cv-c1" offset="0"/><stop class="cv-c2" offset="1"/></linearGradient>'
+            '<radialGradient id="cv%xg" cx="%d" cy="20" r="300" gradientUnits="userSpaceOnUse"><stop class="cv-g" offset="0"/><stop class="cv-g0" offset="1"/></radialGradient>'
+            '<pattern id="cv%xp" width="32" height="32" patternUnits="userSpaceOnUse"><path class="cv-gp" d="M32 0H0v32"/></pattern></defs>'
+            '<rect width="640" height="320" fill="url(#cv%xb)"/><rect width="640" height="320" fill="url(#cv%xp)"/><rect width="640" height="320" fill="url(#cv%xg)"/>'
+            '%s%s</svg>') % (tone, lab, _esc(title.replace('"', "'")), h, h, h, gx, h, h, h, h, _motif(motif, h),
+                             t(30, 300, lab, "cv-lab", 12, 700))

@@ -297,4 +297,104 @@
       if (el.getBoundingClientRect().top > window.innerHeight) { el.classList.add("reveal"); io.observe(el); }
     });
   }
+
+  // ---------- Hero：API Integration Flow（依事件順序推進；前置事件未完成時後續節點不會亮起）
+  (function () {
+    var fig = $("[data-flow]");
+    if (!fig) return;
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) { fig.setAttribute("data-flow-mode", "static"); return; } // 伺服器輸出的就是全部完成的靜態狀態
+    var C = function (k, s) { return '<span class="tok-' + k + '">' + s + "</span>"; };
+    var STEPS = {
+      shop: ["1 / 6", "order.created", C("kw", "POST") + " /your-shop/api/orders\n{ " + C("key", '"items"') + ": " + C("num", "2") + ", " + C("key", '"amount"') + ": " + C("num", "1280") + " }",
+        C("num", "201") + " Created\n{ " + C("key", '"order_no"') + ": " + C("str", '"SHOP-0001"') + " }"],
+      pay: ["2 / 6", "payment.requested", C("com", "// 示意：建立交易後導向付款頁") + "\n" + C("kw", "POST") + " /your-shop/api/payments\n{ " + C("key", '"order_no"') + ": " + C("str", '"SHOP-0001"') + " }",
+        C("num", "302") + " Found\n" + C("com", "→ 金流付款頁（示意）")],
+      paid: ["3 / 6", "payment.succeeded", C("com", "// 消費者完成付款，金流端授權成功") + "\n{ " + C("key", '"order_no"') + ": " + C("str", '"SHOP-0001"') + ", " + C("key", '"status"') + ": " + C("str", '"paid"') + " }",
+        C("com", "// 等待通知你的伺服器")],
+      hook: ["4 / 6", "webhook.received → signature verified", C("kw", "POST") + " /your-shop/webhooks/payment\n" + C("key", "X-Signature") + ": sha256=9f2c…a81e\n{ " + C("key", '"order_no"') + ": " + C("str", '"SHOP-0001"') + ", " + C("key", '"status"') + ": " + C("str", '"paid"') + " }",
+        C("num", "200") + " OK\n" + C("com", "// 簽章驗證通過，訂單改為已付款")],
+      fan: ["5 / 6", "invoice.issue · shipment.create", C("kw", "POST") + " /your-shop/jobs/invoice\n" + C("kw", "POST") + " /your-shop/jobs/shipment\n{ " + C("key", '"order_no"') + ": " + C("str", '"SHOP-0001"') + " }",
+        C("num", "202") + " Accepted\n" + C("com", "// 背景作業處理中")],
+      done: ["6 / 6", "invoice.issued · shipment.created", null, null]
+    };
+    var elStep = $("[data-flow-step]", fig), elEv = $("[data-flow-ev]", fig), elReq = $("[data-flow-req]", fig), elRes = $("[data-flow-res]", fig);
+    var finalReq = elReq.innerHTML, finalRes = elRes.innerHTML;
+    function step(k) {
+      var s = STEPS[k];
+      elStep.textContent = "STEP " + s[0]; elEv.textContent = s[1];
+      elReq.innerHTML = s[2] === null ? finalReq : s[2]; elRes.innerHTML = s[3] === null ? finalRes : s[3];
+    }
+    function setNode(id, st) { $$('[data-node="' + id + '"]', fig).forEach(function (n) { n.setAttribute("data-state", st); }); }
+    function setEdge(id, st) { $$('[data-edge="' + id + '"]', fig).forEach(function (n) { n.setAttribute("data-state", st); }); }
+    // 粒子：沿著目前可見的 SVG 路徑移動
+    var parts = [];
+    function emit(id, dur) {
+      $$('[data-edge="' + id + '"]', fig).forEach(function (g) {
+        var svg = g.ownerSVGElement; if (!svg || !svg.getClientRects().length) return;
+        var path = $(".fx-eb", g), layer = $(".fx-pts", svg), len = path.getTotalLength();
+        for (var i = 0; i < 3; i++) {
+          var halo = d.createElementNS("http://www.w3.org/2000/svg", "circle"), dot = d.createElementNS("http://www.w3.org/2000/svg", "circle");
+          halo.setAttribute("r", "6"); halo.setAttribute("class", "fx-pth"); dot.setAttribute("r", "2.4"); dot.setAttribute("class", "fx-pt");
+          layer.appendChild(halo); layer.appendChild(dot);
+          parts.push({ path: path, len: len, els: [halo, dot], t0: performance.now() + i * 140, dur: dur });
+        }
+      });
+    }
+    var raf = 0;
+    function tick(now) {
+      parts = parts.filter(function (p) {
+        var k = (now - p.t0) / p.dur;
+        if (k >= 1) { p.els.forEach(function (e) { e.remove(); }); return false; }
+        var q = Math.max(0, k), pt = p.path.getPointAtLength(q * p.len), op = k < 0 ? 0 : Math.min(1, Math.min(q * 5, (1 - q) * 5));
+        p.els.forEach(function (e) { e.setAttribute("cx", pt.x); e.setAttribute("cy", pt.y); e.style.opacity = op; });
+        return true;
+      });
+      raf = parts.length ? requestAnimationFrame(tick) : 0;
+    }
+    function particles(id, dur) { emit(id, dur); if (!raf) raf = requestAnimationFrame(tick); }
+    var NODES = ["shop", "pay", "paid", "hook", "inv", "log"], EDGES = ["e1", "e2", "e3", "f1", "f2"];
+    function reset() {
+      fig.classList.add("is-reset");
+      NODES.forEach(function (n) { setNode(n, "idle"); }); EDGES.forEach(function (e) { setEdge(e, "idle"); });
+      fig.getBoundingClientRect(); fig.classList.remove("is-reset");
+    }
+    function edge(id, ms) { fig.style.setProperty("--fx-dur", ms + "ms"); setEdge(id, "active"); particles(id, ms); }
+    // 時間軸：每一步都在前一步完成之後才發生
+    var TL = [
+      [0, function () { reset(); }],
+      [350, function () { setNode("shop", "active"); step("shop"); }],
+      [1200, function () { setNode("shop", "done"); edge("e1", 650); }],
+      [1850, function () { setEdge("e1", "done"); setNode("pay", "active"); step("pay"); }],
+      [2900, function () { setNode("pay", "done"); edge("e2", 650); }],
+      [3550, function () { setEdge("e2", "done"); setNode("paid", "active"); step("paid"); }],
+      [4300, function () { setNode("paid", "done"); edge("e3", 800); }],
+      [5100, function () { setEdge("e3", "done"); setNode("hook", "active"); step("hook"); }],
+      [6200, function () { setNode("hook", "done"); edge("f1", 800); edge("f2", 800); }],
+      [7000, function () { setEdge("f1", "done"); setEdge("f2", "done"); setNode("inv", "active"); setNode("log", "active"); step("fan"); }],
+      [7900, function () { setNode("inv", "done"); }],
+      [8300, function () { setNode("log", "done"); step("done"); }]
+    ];
+    var CYCLE = 11800, i = 0, timer = 0, running = false, cycleStart = 0;
+    function next() {
+      if (!running) return;
+      TL[i][1]();
+      i++;
+      var wait = i < TL.length ? TL[i][0] - TL[i - 1][0] : CYCLE - TL[TL.length - 1][0];
+      if (i >= TL.length) i = 0;
+      timer = setTimeout(next, wait);
+    }
+    function start() { if (running) return; running = true; i = 0; next(); }
+    function stop() {
+      running = false; clearTimeout(timer);
+      // 停止時回到合理的完整狀態，而不是停在半途
+      NODES.forEach(function (n) { setNode(n, "done"); }); EDGES.forEach(function (e) { setEdge(e, "done"); }); step("done");
+    }
+    fig.setAttribute("data-flow-mode", "animated");
+    var visible = true;
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (es) { visible = es[0].isIntersecting; if (visible && !d.hidden) start(); else stop(); }, { threshold: 0.15 }).observe(fig);
+    } else start();
+    d.addEventListener("visibilitychange", function () { if (d.hidden) stop(); else if (visible) start(); });
+  })();
 })();

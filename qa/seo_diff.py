@@ -102,8 +102,9 @@ for p in sorted(x for x in html_pages if x.startswith("articles/") and x != "art
     codes_o = [c.get_text() for c in co.find_all("code") if c.parent.name == "pre"]
     codes_n = [c.get_text() for c in cn.find_all("code") if c.parent.name == "pre"]
     code_eq = [a.rstrip("\n") for a in codes_o] == [b.rstrip("\n") for b in codes_n]
-    for x in cn.select(".anchor, .code-hd, .callout-t, .callout-ic, .tablist"):
-        x.decompose()
+    for root_ in (co, cn):  # 兩邊都移除介面標籤（舊站若已是新版版型也一樣處理）
+        for x in root_.select(".anchor, .code-hd, .callout-t, .callout-ic, .tablist"):
+            x.decompose()
     for x in co.find_all("pre"):
         x.decompose()
     for x in cn.find_all("pre"):
@@ -115,6 +116,11 @@ for p in sorted(x for x in html_pages if x.startswith("articles/") and x != "art
     if to_ != tn_:
         i = next((i for i in range(min(len(to_), len(tn_))) if to_[i] != tn_[i]), min(len(to_), len(tn_)))
         fails.append("  差異位置 %d：舊「%s」新「%s」" % (i, to_[i-20:i+40], tn_[i-20:i+40]))
+
+# 文章頁 HTML 是否逐位元組相同（只供參考）
+same = [p for p in sorted(x for x in html_pages if x.startswith("articles/") and x != "articles/index.html")
+        if open(os.path.join(old, p), "rb").read() == open(os.path.join(new, p), "rb").read()]
+passes.append("文章頁 HTML 逐位元組相同：%d 頁 %s" % (len(same), same))
 
 # 首頁／服務／關於：舊頁面每一段文字（p、li、h2、h3）在新頁面都還在
 for p in ("index.html", "services/index.html", "about/index.html"):

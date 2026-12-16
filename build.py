@@ -32,9 +32,9 @@ from datetime import date
 
 import markdown
 
-from sitekit.covers import cover_svg
+from sitekit.covers import TOPIC_MOTIF, cover_svg, tone_of
 from sitekit.highlight import LANG_LABEL, highlight
-from sitekit.icons import LOGO, icon
+from sitekit.icons import LOGO, icon, _P as ICON_PATHS
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CONTENT = os.path.join(ROOT, "content")
@@ -238,7 +238,7 @@ def classify(a):
     a["short"] = short
     motif = SITE.get("cover_overrides", {}).get(a["slug"])
     if not motif:
-        rules = [("hash", r"CheckMacValue|檢查碼"), ("lock", r"AES|加密"), ("webhook", r"Webhook|ReturnURL|回傳"),
+        rules = [("invapi", r"發票.*API|API.*發票"), ("hash", r"CheckMacValue|檢查碼"), ("lock", r"AES|加密"), ("webhook", r"Webhook|ReturnURL|回傳"),
                  ("faq", r"常見問題|FAQ|錯誤"), ("truck", r"^[^發]*物流"), ("card", r"金流|付款|信用卡"), ("invoice", r"發票")]
         motif = next((m for m, rx in rules if re.search(rx, a["title"], re.I)), "guide")
     a["motif"] = motif
@@ -416,55 +416,112 @@ def learning_path_html(bys, heads, compact=False):
     return '<ol class="lp%s">%s</ol>' % (" lp-compact" if compact else "", "".join(steps))
 
 
-HERO_FLOW = [("使用者下單", "建立訂單編號", "invoice"), ("金流付款", "導向付款頁", "card"),
-             ("Webhook 回傳", "驗證檢查碼", "webhook"), ("電子發票開立", "加密後呼叫 API", "invoice"),
-             ("物流建立", "產生物流單", "truck"), ("訂單完成", "通知消費者", "success")]
+FLOW_NODES = [
+    ("shop", "購物網站", "建立訂單", "cart"),
+    ("pay", "金流 API", "建立交易、導向付款", "card"),
+    ("paid", "付款成功", "交易授權完成", "success"),
+    ("hook", "Webhook", "驗證簽章、更新訂單", "webhook"),
+    ("inv", "電子發票開立", "加密後呼叫 API", "invoice"),
+    ("log", "物流建立", "產生物流單號", "truck"),
+]
+FLOW_EDGES = [("e1", "shop", "pay"), ("e2", "pay", "paid"), ("e3", "paid", "hook"), ("f1", "hook", "inv"), ("f2", "hook", "log")]
+FLOW_LAYOUT = {
+    "d": {"vb": (600, 320), "nw": 162, "nh": 60,
+          "pos": {"shop": (8, 20, 162), "pay": (219, 20, 162), "paid": (430, 20, 162), "hook": (430, 190, 162),
+                  "inv": (8, 140, 162), "log": (8, 240, 162)},
+          "edges": {"e1": "M170 50H219", "e2": "M381 50H430", "e3": "M511 80V190",
+                    "f1": "M430 220H330C292 220 292 170 254 170H170", "f2": "M430 220H330C292 220 292 270 254 270H170"},
+          "heads": {"e1": "m211 44 8 6-8 6", "e2": "m422 44 8 6-8 6", "e3": "m505 182 6 8 6-8",
+                    "f1": "m178 164-8 6 8 6", "f2": "m178 264-8 6 8 6"},
+          "labels": [(500, 128, "end", "Webhook POST"), (500, 144, "end", "付款結果通知"), (380, 244, "middle", "觸發後續作業")]},
+    "m": {"vb": (340, 474), "nw": 200, "nh": 56,
+          "pos": {"shop": (70, 8, 200), "pay": (70, 98, 200), "paid": (70, 188, 200), "hook": (70, 278, 200),
+                  "inv": (4, 404, 160), "log": (176, 404, 160)},
+          "edges": {"e1": "M170 64V98", "e2": "M170 154V188", "e3": "M170 244V278",
+                    "f1": "M170 334V358Q170 370 158 370H96Q84 370 84 382V404",
+                    "f2": "M170 334V358Q170 370 182 370H244Q256 370 256 382V404"},
+          "heads": {"e1": "m164 90 6 8 6-8", "e2": "m164 180 6 8 6-8", "e3": "m164 270 6 8 6-8",
+                    "f1": "m78 396 6 8 6-8", "f2": "m250 396 6 8 6-8"},
+          "labels": [(180, 265, "start", "Webhook POST · 付款結果通知")]},
+}
+
+
+def _flow_svg(kind):
+    L = FLOW_LAYOUT[kind]
+    w, h = L["vb"]
+    nh = L["nh"]
+    edges = []
+    for eid, a, b in FLOW_EDGES:
+        d = L["edges"][eid]
+        edges.append('<g class="fx-e" data-edge="%s" data-from="%s" data-to="%s" data-state="done"><path class="fx-eb" d="%s"/>'
+                     '<path class="fx-eo" d="%s" pathLength="1"/><path class="fx-eh" d="%s"/></g>' % (eid, a, b, d, d, L["heads"][eid]))
+    labels = "".join('<text class="fx-l" x="%d" y="%d" text-anchor="%s">%s</text>' % (x, y, an, esc(s)) for x, y, an, s in L["labels"])
+    nodes = []
+    for nid, title, sub, ic in FLOW_NODES:
+        x, y, nw = L["pos"][nid]
+        nodes.append(
+            '<g class="fx-n" data-node="%s" data-state="done" transform="translate(%d %d)">'
+            '<rect class="fx-ring" x="-4" y="-4" width="%d" height="%d" rx="15"/>'
+            '<rect class="fx-nb" width="%d" height="%d" rx="12"/>'
+            '<rect class="fx-ib" x="11" y="%d" width="32" height="32" rx="9"/>'
+            '<svg class="fx-i" x="18" y="%d" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">%s</svg>'
+            '<text class="fx-t" x="53" y="%d">%s</text><text class="fx-s" x="53" y="%d">%s</text>'
+            '<circle class="fx-dot" cx="%d" cy="13" r="3.5"/></g>' % (
+                nid, x, y, nw + 8, nh + 8, nw, nh, (nh - 32) // 2, (nh - 18) // 2, ICON_PATHS[ic],
+                nh // 2 - 3, esc(title), nh // 2 + 14, esc(sub), nw - 13))
+    return ('<svg class="fx-svg fx-%s" viewBox="0 0 %d %d" aria-hidden="true" focusable="false">'
+            '<g class="fx-edges">%s</g>%s<g class="fx-pts"></g>%s</svg>') % (kind, w, h, "".join(edges), labels, "".join(nodes))
 
 
 def hero_flow():
-    steps = "".join(
-        '<li style="--i:%d"><span class="fl-node">%s</span><span class="fl-txt"><b>%s</b><small>%s</small></span>'
-        '<span class="fl-st"><span class="st-wait">等待</span><span class="st-run">處理中</span><span class="st-ok">%s完成</span></span></li>' % (
-            i, icon(ic), esc(t), esc(s), icon("check")) for i, (t, s, ic) in enumerate(HERO_FLOW))
-    code = ('<span class="tok-com">// 示意：付款結果通知 → 開立發票（非任何服務商 API 格式）</span>\n'
-            '<span class="tok-kw">POST</span> /your-shop/payment/notify\n'
-            '{ <span class="tok-key">"order_no"</span>: <span class="tok-str">"SHOP-0001"</span>, <span class="tok-key">"paid"</span>: <span class="tok-kw">true</span>, <span class="tok-key">"amount"</span>: <span class="tok-num">1280</span> }')
-    resp = ('<span class="tok-num">200</span> OK  { <span class="tok-key">"invoice"</span>: <span class="tok-str">"issued"</span>, '
-            '<span class="tok-key">"shipment"</span>: <span class="tok-str">"created"</span> }')
-    return """<figure class="flow" aria-label="交易流程示意圖：下單、付款、Webhook 回傳、開立電子發票、建立物流、訂單完成">
-<div class="flow-hd"><span class="flow-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="flow-name">order-flow</span><span class="badge badge-demo">示意</span></div>
-<ol class="flow-steps">{steps}</ol>
-<div class="flow-code" aria-hidden="true"><pre class="fc-req">{code}</pre><pre class="fc-res">{resp}</pre></div>
-<figcaption class="flow-note">示意流程與假資料。路徑與欄位名稱為說明用途，不代表任何服務商的實際 API 規格。</figcaption>
-</figure>""".format(steps=steps, code=code, resp=resp)
+    req = ('<span class="tok-com">// 示意：你的伺服器收到付款結果通知</span>\n'
+           '<span class="tok-kw">POST</span> /your-shop/webhooks/payment\n'
+           '<span class="tok-key">X-Signature</span>: sha256=9f2c…a81e\n'
+           '{ <span class="tok-key">"order_no"</span>: <span class="tok-str">"SHOP-0001"</span>, <span class="tok-key">"status"</span>: <span class="tok-str">"paid"</span>, <span class="tok-key">"amount"</span>: <span class="tok-num">1280</span> }')
+    res = ('<span class="tok-num">200</span> OK\n'
+           '{ <span class="tok-key">"invoice"</span>: <span class="tok-str">"issued"</span>, <span class="tok-key">"shipment"</span>: <span class="tok-str">"created"</span> }')
+    return """<figure class="fx" data-flow aria-label="API 串接流程示意圖：購物網站建立訂單，呼叫金流 API，付款成功後金流端以 Webhook 通知你的伺服器，驗證簽章後再開立電子發票並建立物流單">
+<div class="fx-hd"><span class="fx-title"><span class="fx-live" aria-hidden="true"></span>API Integration Flow</span><span class="badge badge-demo">流程示意</span></div>
+<div class="fx-graph">{d}{m}</div>
+<div class="fx-code" aria-hidden="true">
+<div class="fx-ch"><span class="fx-step" data-flow-step>STEP 6 / 6</span><span class="fx-ev" data-flow-ev>invoice.issued · shipment.created</span></div>
+<div class="fx-io"><div><span class="fx-k">Request</span><pre data-flow-req>{req}</pre></div><div><span class="fx-k">Response</span><pre data-flow-res>{res}</pre></div></div>
+</div>
+<figcaption class="fx-note">示意流程與假資料：路徑、欄位與事件名稱僅供說明，不代表任何服務商的實際 API 規格。</figcaption>
+</figure>""".format(d=_flow_svg("d"), m=_flow_svg("m"), req=req, res=res)
 
 
 def providers_html(articles):
     items = []
     for p in PROVIDERS:
         n = sum(1 for a in articles if p["id"] in a["providers"])
-        sub = '<a href="/articles/?provider=%s">%d 篇教學</a>' % (p["id"], n) if n else "串接服務"
         name = "%s <span>%s</span>" % (esc(p["name"]), esc(p["en"])) if p["name"] != p["en"] else esc(p["name"])
-        items.append('<li><span class="pv-name">%s</span><span class="pv-sub">%s</span></li>' % (name, sub))
+        if n:
+            items.append('<li><a class="pv-name" href="/articles/?provider=%s">%s<small>%d 篇</small></a></li>' % (p["id"], name, n))
+        else:
+            items.append('<li><span class="pv-name">%s</span></li>' % name)
     return items
 
 
-BENTO_SIZE = {"einvoice": "xl", "payment": "lg", "security": "md", "webhook": "md", "debug": "md", "logistics": "md"}
-BENTO_ART = {"einvoice": "invoice", "payment": "card"}
+BENTO_FEATURE = ["einvoice", "payment"]
 
 
 def bento_html(articles, heads):
-    tiles = []
+    tiles, minor = [], []
     for t in TOPICS:
         arts = [a for a in articles if t["id"] in a["topics_l"]]
-        size = BENTO_SIZE.get(t["id"], "md")
-        prev = "".join('<li><a href="%s">%s</a></li>' % (aurl(a), esc(a["short"])) for a in arts[:3])
-        art = ('<div class="bt-art">%s</div>' % cover_svg(BENTO_ART[t["id"]], "bento-" + t["id"], t["name"])) if t["id"] in BENTO_ART else ""
-        more = ('<a class="bt-more" href="/articles/?topic=%s">查看 %d 篇%s</a>' % (t["id"], len(arts), icon("arrow"))) if arts else '<span class="bt-more muted">教學整理中</span>'
-        tiles.append('<article class="bt bt-%s"><div class="bt-hd"><span class="bt-ic">%s</span><h3>%s</h3><span class="bt-n">%d 篇</span></div>'
-                     '<p>%s</p>%s<ul class="bt-list">%s</ul>%s</article>' % (
-                         size, icon(t["icon"]), esc(t["name"]), len(arts), esc(t["desc"]), art, prev, more))
-    return '<div class="bento">%s</div>' % "".join(tiles)
+        motif = TOPIC_MOTIF.get(t["id"], "guide")
+        tone = tone_of(motif)
+        more = ('<a class="bt-more" href="/articles/?topic=%s">查看 %d 篇%s</a>' % (t["id"], len(arts), icon("arrow"))) if arts else '<span class="bt-more bt-soon">教學整理中</span>'
+        if t["id"] in BENTO_FEATURE:
+            prev = "".join('<li><a href="%s">%s</a></li>' % (aurl(a), esc(a["short"])) for a in arts[:3])
+            tiles.append('<article class="bt bt-feat tone-%s"><div class="bt-art">%s</div><div class="bt-body"><div class="bt-hd"><span class="bt-ic">%s</span><h3>%s</h3><span class="bt-n">%d 篇</span></div>'
+                         '<p>%s</p><ul class="bt-list">%s</ul>%s</div></article>' % (
+                             tone, cover_svg(motif, "bento-" + t["id"], t["name"]), icon(t["icon"]), esc(t["name"]), len(arts), esc(t["desc"]), prev, more))
+        else:
+            minor.append('<article class="bt bt-mini tone-%s"><div class="bt-hd"><span class="bt-ic">%s</span><h3>%s</h3><span class="bt-n">%d 篇</span></div>'
+                         '<p>%s</p>%s</article>' % (tone, icon(t["icon"]), esc(t["name"]), len(arts), esc(t["desc"]), more))
+    return '<div class="bento">%s<div class="bento-minor">%s</div></div>' % ("".join(tiles), "".join(minor))
 
 
 def featured_html(articles, featured):
@@ -706,6 +763,7 @@ def main():
         "{{featured}}": featured_html(by_order, featured) if featured else "",
         "{{learning_path}}": lp,
         "{{article_count}}": str(len(articles)),
+        "{{icon_code}}": icon("code"), "{{icon_layers}}": icon("layers2"), "{{icon_flask}}": icon("flask"),
         "{{languages}}": " · ".join(langs_all),
         "{{latest_articles}}": '<ul class="kb-grid">%s</ul>' % "".join(card(a) for a in articles[:6]),
         "{{email}}": contact_email(),
