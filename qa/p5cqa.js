@@ -43,7 +43,8 @@ const AES_IV = "q9jcZX8Ib9LM8wYk";
 const MARKER = "P5C_UNIQUE_" + Date.now();
 
 function launchOpts() {
-  const opts = { args: ["--no-sandbox"] };
+  // Playwright 預設會關閉 bfcache（--disable-back-forward-cache）；拿掉它才有機會測到真實的 pageshow.persisted
+  const opts = { args: ["--no-sandbox"], ignoreDefaultArgs: ["--disable-back-forward-cache"] };
   const chromePath = CHROME.replace(/\\\\/g, "\\");
   if (fs.existsSync(chromePath)) opts.executablePath = chromePath;
   else if (process.platform === "win32" && fs.existsSync("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"))
@@ -55,8 +56,97 @@ function launchOpts() {
   return opts;
 }
 
+/**
+ * 瀏覽器端監控（由 addInitScript 注入，每個文件載入時重新安裝）。
+ * 注意：不可用「localStorage.setItem = fn」這種實例覆寫——Storage 的具名屬性 setter 會把它存成一筆 "setItem" 資料。
+ * 一律改包 Storage.prototype；直接屬性賦值（localStorage.foo = x）另由 collectState 的內容傾印抓出。
+ */
+function monitorInit() {
+  const log = (window.__p5cMon = window.__p5cMon || []);
+  window.__p5cStore = window.__p5cStore || [];
+  window.__p5cPageshow = window.__p5cPageshow || [];
+  window.__p5cOrig = window.__p5cOrig || {};
+  const safe = (fn) => { try { fn(); } catch (e) { /* 監控本身不可影響受測頁面 */ } };
+  safe(() => { window.addEventListener("pageshow", (e) => window.__p5cPageshow.push(!!e.persisted)); });
+  safe(() => {
+    const P = Storage.prototype;
+    ["setItem", "removeItem", "clear"].forEach((m) => {
+      const orig = P[m];
+      P[m] = function () {
+        let store = "storage";
+        try {
+          store = this === window.localStorage ? "localStorage" : this === window.sessionStorage ? "sessionStorage" : "storage";
+        } catch (e) { /* ignore */ }
+        window.__p5cStore.push({ store, m, args: Array.from(arguments).map(String) });
+        return orig.apply(this, arguments);
+      };
+    });
+  });
+  safe(() => {
+    const o = Navigator.prototype.sendBeacon;
+    Navigator.prototype.sendBeacon = function (u, d) {
+      log.push({ k: "beacon", url: String(u), data: d == null ? "" : typeof d === "string" ? d : "[non-string:" + Object.prototype.toString.call(d) + "]" });
+      return o.apply(this, arguments);
+    };
+  });
+  safe(() => {
+    const O = window.WebSocket;
+    function W(u, p) {
+      log.push({ k: "ws", url: String(u) });
+      const s = p === undefined ? new O(u) : new O(u, p);
+      const send = s.send;
+      s.send = function (d) {
+        log.push({ k: "ws-send", data: typeof d === "string" ? d : "[binary]" });
+        return send.apply(this, arguments);
+      };
+      return s;
+    }
+    W.prototype = O.prototype;
+    ["CONNECTING", "OPEN", "CLOSING", "CLOSED"].forEach((k) => { W[k] = O[k]; });
+    window.WebSocket = W;
+  });
+  safe(() => {
+    window.__p5cOrig.idbOpen = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (n) {
+      log.push({ k: "idb-open", name: String(n) });
+      return window.__p5cOrig.idbOpen.apply(this, arguments);
+    };
+  });
+  safe(() => {
+    window.__p5cOrig.cachesOpen = CacheStorage.prototype.open;
+    CacheStorage.prototype.open = function (n) {
+      log.push({ k: "cache-open", name: String(n) });
+      return window.__p5cOrig.cachesOpen.apply(this, arguments);
+    };
+    ["put", "add", "addAll"].forEach((m) => {
+      const orig = Cache.prototype[m];
+      Cache.prototype[m] = function (a) {
+        log.push({ k: "cache-" + m, arg: typeof a === "string" ? a : a && a.url ? a.url : "[req]" });
+        return orig.apply(this, arguments);
+      };
+    });
+  });
+  safe(() => {
+    const d = Object.getOwnPropertyDescriptor(Document.prototype, "cookie");
+    Object.defineProperty(Document.prototype, "cookie", {
+      configurable: true, enumerable: d.enumerable, get: d.get,
+      set: function (v) { log.push({ k: "cookie-set", v: String(v) }); return d.set.call(this, v); },
+    });
+  });
+  safe(() => {
+    ["pushState", "replaceState"].forEach((m) => {
+      const orig = History.prototype[m];
+      History.prototype[m] = function (s, t, u) {
+        log.push({ k: "history-" + m, url: u == null ? "" : String(u) });
+        return orig.apply(this, arguments);
+      };
+    });
+  });
+}
+
 async function attachMonitors(pg) {
   const net = [];
+  const wss = [];
   pg.on("request", (req) => {
     net.push({
       url: req.url(),
@@ -66,34 +156,132 @@ async function attachMonitors(pg) {
       ts: Date.now(),
     });
   });
-  await pg.addInitScript(() => {
-    const wrap = (obj, name) => {
-      if (!obj) return;
-      ["setItem", "getItem", "removeItem", "clear"].forEach((m) => {
-        const orig = obj[m] && obj[m].bind(obj);
-        if (!orig) return;
-        obj[m] = function () {
-          window.__p5cStore = window.__p5cStore || [];
-          window.__p5cStore.push({ store: name, m, args: Array.from(arguments).map(String) });
-          return orig.apply(null, arguments);
-        };
-      });
-    };
-    try { wrap(window.localStorage, "localStorage"); } catch (e) {}
-    try { wrap(window.sessionStorage, "sessionStorage"); } catch (e) {}
+  pg.on("websocket", (ws) => {
+    const rec = { url: ws.url(), frames: [] };
+    wss.push(rec);
+    ws.on("framesent", (f) => rec.frames.push(typeof f.payload === "string" ? f.payload : "[binary]"));
   });
-  return { net };
+  await pg.addInitScript(monitorInit);
+  return { net, wss };
 }
 
-function sensitiveLeak(net, markers) {
-  const leaks = [];
-  for (const r of net) {
-    const blob = (r.url + " " + (r.post || "")).toLowerCase();
-    for (const m of markers) {
-      if (m && blob.includes(String(m).toLowerCase())) leaks.push({ m, url: r.url, method: r.method });
-    }
+/** 另開一個同源分頁監聽 storage 事件：任何其他文件寫入 localStorage 都會在這裡留下紀錄。 */
+async function attachStorageSpy(ctx) {
+  const spy = await ctx.newPage();
+  await spy.addInitScript(() => {
+    window.__p5cSpy = [];
+    window.addEventListener("storage", (e) => {
+      window.__p5cSpy.push({ key: e.key, newValue: e.newValue, oldValue: e.oldValue, url: e.url });
+    });
+  });
+  await spy.goto(BASE + "/404.html", { waitUntil: "domcontentloaded" });
+  return spy;
+}
+const spyEvents = (spy) => spy.evaluate(() => window.__p5cSpy.slice());
+const spyReset = (spy) => spy.evaluate(() => { window.__p5cSpy.length = 0; });
+
+/** 傾印目前文件可見的全部持久化／網址狀態（localStorage、sessionStorage、IndexedDB、Cache Storage、Cookie、URL、window.name）。 */
+async function collectState(pg) {
+  const st = await pg.evaluate(async () => {
+    const out = {
+      mon: (window.__p5cMon || []).slice(),
+      store: (window.__p5cStore || []).slice(),
+      pageshow: (window.__p5cPageshow || []).slice(),
+      local: {}, session: {}, idb: [], caches: [],
+      href: location.href, search: location.search, hash: location.hash, windowName: window.name || "",
+    };
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); out.local[k] = localStorage.getItem(k); } } catch (e) { out.localErr = String(e); }
+    try { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); out.session[k] = sessionStorage.getItem(k); } } catch (e) { out.sessionErr = String(e); }
+    try {
+      if (!indexedDB.databases) out.idbErr = "indexedDB.databases unsupported";
+      else {
+        const open = (window.__p5cOrig && window.__p5cOrig.idbOpen) || IDBFactory.prototype.open;
+        for (const d of await indexedDB.databases()) {
+          const rec = { name: d.name, version: d.version, stores: {} };
+          try {
+            const db = await new Promise((ok, bad) => { const r = open.call(indexedDB, d.name); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); r.onblocked = () => bad(new Error("blocked")); });
+            for (const sn of Array.from(db.objectStoreNames)) {
+              rec.stores[sn] = await new Promise((ok, bad) => {
+                const q = db.transaction(sn, "readonly").objectStore(sn).getAll();
+                q.onsuccess = () => { try { ok(JSON.stringify(q.result)); } catch (e) { ok("[unserializable]"); } };
+                q.onerror = () => bad(q.error);
+              });
+            }
+            db.close();
+          } catch (e) { rec.err = String(e); }
+          out.idb.push(rec);
+        }
+      }
+    } catch (e) { out.idbErr = String(e); }
+    try {
+      const copen = (window.__p5cOrig && window.__p5cOrig.cachesOpen) || CacheStorage.prototype.open;
+      for (const name of await caches.keys()) {
+        const c = await copen.call(caches, name);
+        const items = [];
+        for (const r of await c.keys()) {
+          let body = "";
+          try { body = (await (await c.match(r)).clone().text()).slice(0, 20000); } catch (e) { body = "[unreadable]"; }
+          items.push({ url: r.url, body });
+        }
+        out.caches.push({ name, items });
+      }
+    } catch (e) { out.cachesErr = String(e); }
+    return out;
+  });
+  st.cookies = await pg.context().cookies();
+  return st;
+}
+
+/** 比對用變體：原文與 encodeURIComponent 後的形式（小寫比對）。只用虛構標記，絕不使用真實金鑰。 */
+function markerVariants(markers) {
+  const s = new Set();
+  for (const m of markers) {
+    if (!m) continue;
+    s.add(String(m).toLowerCase());
+    s.add(encodeURIComponent(String(m)).toLowerCase());
   }
-  return leaks;
+  return [...s];
+}
+function scanInto(out, where, blob, vs) {
+  const low = String(blob).toLowerCase();
+  for (const v of vs) if (low.includes(v)) out.push({ where, marker: v });
+}
+function scanLeaks(state, net, wss, markers) {
+  const vs = markerVariants(markers);
+  const out = [];
+  for (const r of net) scanInto(out, "network " + r.method + " " + r.type + " " + r.url.slice(0, 100), r.url + " " + (r.post || ""), vs);
+  for (const w of wss) scanInto(out, "websocket " + w.url.slice(0, 100), w.url + " " + w.frames.join(" "), vs);
+  scanInto(out, "monitor(beacon/ws/idb/cache/cookie/history)", JSON.stringify(state.mon), vs);
+  scanInto(out, "storage-writes(__p5cStore)", JSON.stringify(state.store), vs);
+  scanInto(out, "localStorage content", JSON.stringify(state.local), vs);
+  scanInto(out, "sessionStorage content", JSON.stringify(state.session), vs);
+  scanInto(out, "indexedDB", JSON.stringify(state.idb), vs);
+  scanInto(out, "cacheStorage", JSON.stringify(state.caches), vs);
+  scanInto(out, "cookies", JSON.stringify(state.cookies), vs);
+  scanInto(out, "url/query/hash", state.href + " " + state.search + " " + state.hash, vs);
+  scanInto(out, "window.name", state.windowName, vs);
+  return out;
+}
+async function leakReport(pg, net, wss, markers) {
+  const state = await collectState(pg);
+  return { state, leaks: scanLeaks(state, net, wss, markers) };
+}
+/** 工具本身不應有的寫入。排除 app.js 載入時的站台偏好：setItem("theme","light"|"dark") 與 removeItem("theme-unset")（不含使用者資料）。 */
+function toolStorageWrites(state) {
+  return state.store.filter((x) => !(x.m === "removeItem" && x.args[0] === "theme-unset") &&
+    !(x.m === "setItem" && x.args[0] === "theme" && /^(light|dark)$/.test(x.args[1])));
+}
+/** 工具不應觸發的瀏覽器 API：sendBeacon、WebSocket、IndexedDB、Cache Storage、Cookie 寫入。 */
+const monitorApiCalls = (state) => state.mon.filter((x) => ["beacon", "ws", "ws-send", "idb-open", "cache-open", "cache-put", "cache-add", "cache-addAll", "cookie-set"].includes(x.k));
+// 站台偏好（非工具資料）；app.js 只有使用者切換主題／列表檢視時才會寫入
+const SITE_PREF_KEYS = ["theme", "kb-view"];
+
+/** DOM 前置條件：避免「根本沒填入敏感值」造成假 PASS。 */
+function presentInFields(pg, markers) {
+  return pg.evaluate((ms) => {
+    const vals = Array.from(document.querySelectorAll("input, textarea")).map((e) => e.value || "");
+    return ms.filter((m) => vals.some((v) => v.includes(m)));
+  }, markers);
 }
 
 function externalAfter(net, sinceTs) {
@@ -119,6 +307,131 @@ async function pageOverflow(pg) {
   });
 }
 
+/**
+ * 正向對照（positive control）：故意用虛構標記觸發每一種外洩管道，證明監控「抓得到」。
+ * 若這裡任何一項 FAIL，代表監控失靈，後面所有「沒有外洩」的 PASS 都不可信。
+ */
+async function positiveControls(pg, ctx, spy, net, wss) {
+  const CTRL = "P5C_CTRL_" + Date.now();
+  const wsBase = BASE.replace(/^http/, "ws");
+  const has = (rep, prefix) => rep.leaks.some((l) => l.where.startsWith(prefix));
+  await pg.goto(BASE + "/tools/json-formatter/", { waitUntil: "networkidle" });
+  net.length = 0; wss.length = 0; await spyReset(spy);
+
+  // localStorage：setItem 包裝、內容傾印、跨分頁 storage 事件、直接屬性賦值（繞過 setItem）
+  await pg.evaluate((m) => { localStorage.setItem("p5c_ctrl", m); }, CTRL);
+  await pg.waitForTimeout(300);
+  let rep = await leakReport(pg, net, wss, [CTRL]);
+  const sp = await spyEvents(spy);
+  R("control: localStorage.setItem caught by __p5cStore", has(rep, "storage-writes"), JSON.stringify(rep.state.store.slice(-1)));
+  R("control: localStorage content dump finds marker", has(rep, "localStorage content"));
+  R("control: storage event listener (second tab) sees marker", sp.some((e) => e.key === "p5c_ctrl" && e.newValue === CTRL), JSON.stringify(sp.slice(0, 2)));
+  await pg.evaluate(() => { localStorage.removeItem("p5c_ctrl"); window.__p5cStore.length = 0; });
+  await pg.evaluate((m) => { localStorage.p5cDirect = m; }, CTRL);
+  rep = await leakReport(pg, net, wss, [CTRL]);
+  R("control: direct property assignment (bypasses setItem) caught by content dump", has(rep, "localStorage content") && !has(rep, "storage-writes"), JSON.stringify(rep.leaks.slice(0, 2)));
+  await pg.evaluate(() => { localStorage.removeItem("p5cDirect"); });
+
+  // sessionStorage
+  await pg.evaluate((m) => { sessionStorage.setItem("p5c_ctrl_s", m); }, CTRL);
+  rep = await leakReport(pg, net, wss, [CTRL]);
+  R("control: sessionStorage write caught (wrapper + dump)", has(rep, "storage-writes") && has(rep, "sessionStorage content"));
+  await pg.evaluate(() => { sessionStorage.clear(); });
+
+  // fetch／網路
+  net.length = 0;
+  await pg.evaluate((m) => fetch("/p5c-ctrl-fetch?q=" + encodeURIComponent(m)).catch(() => {}), CTRL);
+  await pg.waitForTimeout(400);
+  rep = await leakReport(pg, net, wss, [CTRL]);
+  R("control: marked fetch caught by network monitor", has(rep, "network"), JSON.stringify(rep.leaks.slice(0, 1)));
+
+  // sendBeacon
+  net.length = 0;
+  await pg.evaluate((m) => { navigator.sendBeacon("/p5c-ctrl-beacon", m); }, CTRL);
+  await pg.waitForTimeout(500);
+  rep = await leakReport(pg, net, wss, [CTRL]);
+  R("control: sendBeacon caught by wrapper", rep.state.mon.some((x) => x.k === "beacon" && String(x.data).includes(CTRL)), JSON.stringify(rep.state.mon.slice(-1)));
+  R("control: sendBeacon body caught by network monitor", has(rep, "network"), JSON.stringify(net.filter((r) => /beacon/.test(r.url)).slice(0, 1).map((r) => ({ type: r.type, post: r.post.slice(0, 40) }))));
+
+  // WebSocket
+  wss.length = 0;
+  await pg.evaluate(({ m, base }) => { try { const w = new WebSocket(base + "/p5c-ctrl-ws?q=" + encodeURIComponent(m)); w.onerror = () => {}; w.onclose = () => {}; } catch (e) { /* ignore */ } }, { m: CTRL, base: wsBase });
+  await pg.waitForTimeout(500);
+  rep = await leakReport(pg, net, wss, [CTRL]);
+  R("control: WebSocket URL caught by wrapper", rep.state.mon.some((x) => x.k === "ws" && x.url.toLowerCase().includes(CTRL.toLowerCase())), JSON.stringify(rep.state.mon.slice(-1)));
+  R("control: WebSocket URL caught by Playwright websocket event", has(rep, "websocket"), "wss=" + wss.length);
+
+  // Cookie
+  await pg.evaluate((m) => { document.cookie = "p5c_ctrl=" + encodeURIComponent(m) + "; path=/"; }, CTRL);
+  rep = await leakReport(pg, net, wss, [CTRL]);
+  R("control: cookie write caught (wrapper + cookie jar)", has(rep, "cookies") && has(rep, "monitor"), JSON.stringify(rep.leaks.slice(0, 2)));
+  await ctx.clearCookies();
+
+  // IndexedDB
+  await pg.evaluate((m) => new Promise((ok, bad) => {
+    const r = indexedDB.open("p5cctrl", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("s");
+    r.onsuccess = () => {
+      const tx = r.result.transaction("s", "readwrite");
+      tx.objectStore("s").put(m, "k");
+      tx.oncomplete = () => { r.result.close(); ok(); };
+      tx.onerror = () => bad(tx.error);
+    };
+    r.onerror = () => bad(r.error);
+  }), CTRL);
+  rep = await leakReport(pg, net, wss, [CTRL]);
+  R("control: IndexedDB record caught by content dump", has(rep, "indexedDB"), "idb=" + rep.state.idb.map((d) => d.name).join(",") + (rep.state.idbErr ? " err=" + rep.state.idbErr : ""));
+  R("control: indexedDB.open caught by wrapper", rep.state.mon.some((x) => x.k === "idb-open" && x.name === "p5cctrl"));
+  await pg.evaluate(() => new Promise((ok) => { const r = indexedDB.deleteDatabase("p5cctrl"); r.onsuccess = r.onerror = r.onblocked = () => ok(); }));
+
+  // Cache Storage
+  await pg.evaluate(async (m) => {
+    const c = await caches.open("p5cctrl");
+    await c.put("/p5c-ctrl-cache?q=" + encodeURIComponent(m), new Response(m));
+  }, CTRL);
+  rep = await leakReport(pg, net, wss, [CTRL]);
+  R("control: Cache Storage entry caught by content dump", has(rep, "cacheStorage"), "caches=" + rep.state.caches.map((c) => c.name).join(","));
+  R("control: Cache.put caught by wrapper", rep.state.mon.some((x) => x.k === "cache-put"));
+  await pg.evaluate(() => caches.delete("p5cctrl"));
+
+  // URL query／hash
+  await pg.evaluate((m) => { history.replaceState(null, "", "/tools/json-formatter/?q=" + encodeURIComponent(m) + "#h" + m); }, CTRL);
+  rep = await leakReport(pg, net, wss, [CTRL]);
+  R("control: URL query/hash caught", has(rep, "url/query/hash") && rep.state.mon.some((x) => x.k === "history-replaceState"), rep.state.href);
+
+  // 清理後重新載入：不得殘留（否則會污染後續檢查）
+  await ctx.clearCookies();
+  net.length = 0; wss.length = 0; await spyReset(spy);
+  await pg.goto(BASE + "/tools/json-formatter/", { waitUntil: "networkidle" });
+  rep = await leakReport(pg, net, wss, [CTRL]);
+  R("control: cleanup leaves no residue", rep.leaks.length === 0, JSON.stringify(rep.leaks.slice(0, 2)));
+}
+
+/** 受測流程：操作後同時檢查網路、儲存、IndexedDB、Cache、Cookie、URL、Beacon、WebSocket。 */
+async function leakFlow(pg, spy, net, wss, label, urlPath, markers, action, expectInFields) {
+  await pg.goto(BASE + urlPath, { waitUntil: "networkidle" });
+  net.length = 0; wss.length = 0; await spyReset(spy);
+  const since = Date.now();
+  await action();
+  await pg.waitForTimeout(500);
+  if (expectInFields && expectInFields.length) {
+    const present = await presentInFields(pg, expectInFields);
+    R(label + " precondition: sensitive values are really in the fields", present.length === expectInFields.length, "present=" + present.length + "/" + expectInFields.length);
+  }
+  const rep = await leakReport(pg, net, wss, markers);
+  const ext = externalAfter(net, since);
+  const writes = toolStorageWrites(rep.state);
+  const apis = monitorApiCalls(rep.state);
+  const sp = await spyEvents(spy);
+  const localKeys = Object.keys(rep.state.local).filter((k) => !SITE_PREF_KEYS.includes(k));
+  const sessKeys = Object.keys(rep.state.session);
+  R(label + " marker not in network/storage/IndexedDB/Cache/cookie/URL/beacon/WebSocket", rep.leaks.length === 0, JSON.stringify(rep.leaks.slice(0, 3)));
+  R(label + " no external request, storage write, beacon, WebSocket, IndexedDB, Cache or cookie activity",
+    ext.length === 0 && writes.length === 0 && apis.length === 0 && sp.length === 0 && localKeys.length === 0 && sessKeys.length === 0 && rep.state.idb.length === 0 && rep.state.caches.length === 0 && rep.state.cookies.length === 0 && wss.length === 0,
+    JSON.stringify({ ext: ext.slice(0, 2).map((r) => r.url), writes: writes.length, apis: apis.length, storageEvents: sp.length, localKeys, sessKeys, idb: rep.state.idb.length, caches: rep.state.caches.length, cookies: rep.state.cookies.length, ws: wss.length }));
+  return rep;
+}
+
 async function waitKbReady(pg) {
   await pg.waitForFunction(() => {
     const st = document.querySelector("[data-err-status]");
@@ -139,7 +452,12 @@ async function main() {
 
   const ctx = await browser.newContext();
   const pg = await ctx.newPage();
-  const { net } = await attachMonitors(pg);
+  const { net, wss } = await attachMonitors(pg);
+  const spy = await attachStorageSpy(ctx);
+
+  // --- 先證明監控抓得到（正向對照），之後的「沒有外洩」才有意義 ---
+  await positiveControls(pg, ctx, spy, net, wss);
+  await pg.setViewportSize({ width: 1280, height: 800 });
 
   // --- asset_version=10 ---
   await pg.goto(BASE + "/tools/", { waitUntil: "networkidle" });
@@ -196,6 +514,48 @@ async function main() {
 
   const st = await pg.locator("[data-err-status]").innerText();
   R("error-codes kb ready", /已載入/.test(st), st);
+
+  // 知識庫 JSON 必須帶資產版本（?v=）或不可 force-cache，否則資料更新會被舊快取卡住
+  const toolUiSrc = await pg.evaluate(() => (document.querySelector('script[src*="tool-ui.js"]') || {}).src || "");
+  const assetVer = (/[?&]v=([\w.-]+)/.exec(toolUiSrc) || [])[1] || "";
+  R("error-codes kb fetch carries asset version (?v=)", !!assetVer && kbFetches.length === 1 && new RegExp("/data/api-error-codes\\.json\\?v=" + assetVer.replace(/\./g, "\\.") + "$").test(kbFetches[0].url),
+    "assetVer=" + assetVer + " url=" + (kbFetches[0] ? kbFetches[0].url : "none"));
+  const mdResp = await ctx.request.get(BASE + "/data/api-error-codes-sources.md");
+  R("research notes (data/*.md) are not published", mdResp.status() === 404, "status=" + mdResp.status());
+  const kbResp = await ctx.request.get(BASE + "/data/api-error-codes.json");
+  const kbJson = await kbResp.json();
+  const badHosts = kbJson.entries.map((e) => new URL(e.source_url).hostname).filter((h) => !/(^|\.)ecpay\.com\.tw$|^(www\.)?newebpay\.com$/.test(h));
+  R("published kb: every source_url host is an official ecpay/newebpay domain", kbResp.status() === 200 && badHosts.length === 0, "bad=" + [...new Set(badHosts)].join(","));
+  R("published kb: success codes are not business_error", !kbJson.entries.some((e) => e.api_scope === "business_error" && e.product === "b2c_invoice" && ["1", "4000003", "4000004"].includes(e.code)));
+
+  // B2C 代碼 1 分成兩筆（Issue 成功／統編驗證成功）；成功碼顯示「成功回應碼」而非「業務錯誤」
+  await pg.selectOption("[data-err-provider]", "ecpay");
+  await pg.selectOption("[data-err-product]", "b2c_invoice");
+  await pg.fill("#err-q", "1");
+  await pg.click("[data-run]");
+  await pg.waitForTimeout(300);
+  const exact1 = await pg.locator("[data-err-list] .tk-err-card.is-exact .tk-err-meta2").allInnerTexts();
+  R("error-codes B2C code 1 is split into success + tax_id_verification", exact1.length === 2 && exact1.some((t) => /成功回應碼/.test(t)) && exact1.some((t) => /統編驗證/.test(t)) && !exact1.some((t) => /業務錯誤/.test(t)), JSON.stringify(exact1));
+  await pg.fill("#err-q", "4000003");
+  await pg.click("[data-run]");
+  await pg.waitForTimeout(300);
+  const meta4 = await pg.locator("[data-err-list] .tk-err-card.is-exact .tk-err-meta2").allInnerTexts();
+  R("error-codes 4000003 labelled as success response, not business error", meta4.length === 1 && /成功回應碼/.test(meta4[0]) && !/業務錯誤/.test(meta4[0]), JSON.stringify(meta4));
+  await pg.selectOption("[data-err-provider]", "");
+  await pg.selectOption("[data-err-product]", "");
+
+  // 錯誤卡片：連結文字必須描述性、站內建議步驟必須標示、來源為官方網域
+  await pg.fill("#err-q", "MPG01009");
+  await pg.click("[data-run]");
+  await pg.waitForTimeout(300);
+  const card = await pg.locator("[data-err-list] .tk-err-card.is-exact").first().evaluate((el) => ({
+    actions: Array.from(el.querySelectorAll(".tk-err-actions a")).map((a) => (a.textContent || "").trim()),
+    steps: Array.from(el.querySelectorAll(".tk-err-sec li")).map((li) => (li.textContent || "").trim()),
+    srcHosts: Array.from(el.querySelectorAll('a[target="_blank"]')).map((a) => new URL(a.href).hostname),
+  }));
+  R("error-codes card links are descriptive (no bare 相關工具/相關教學)", card.actions.length >= 1 && card.actions.every((t) => t.length > 4 && !/^(相關工具|相關教學)$/.test(t) && /^(工具|教學)：.+/.test(t)), JSON.stringify(card.actions));
+  R("error-codes site-authored steps marked （建議） (MPG01009)", card.steps.some((t) => t.startsWith("（建議）")), JSON.stringify(card.steps));
+  R("error-codes MPG01009 source link is newebpay.com", card.srcHosts.length >= 1 && card.srcHosts.every((h) => /^(www\.)?newebpay\.com$/.test(h)), JSON.stringify(card.srcHosts));
 
   // exact search
   net.length = 0;
@@ -299,13 +659,82 @@ async function main() {
   const invOut = await pg.locator("#uc-out").innerText();
   R("urlcodec invoice encode", /%/.test(invOut), invOut);
 
-  await pg.check('input[name=uc-dir][value=decode]');
-  await pg.check('input[name=uc-mode][value=uri]');
-  await pg.fill("#uc-in", "a%G1");
+  // Form 編碼對齊 WHATWG（! ' ( ) ~ 一律百分比編碼）
+  await pg.check('input[name=uc-dir][value=encode]');
+  await pg.check('input[name=uc-mode][value=form]');
+  await pg.fill("#uc-in", "!'()~ *");
   await pg.click("[data-run]");
   await pg.waitForTimeout(200);
-  const badBody = await pg.locator("body").innerText();
-  R("urlcodec illegal percent error", /錯誤|非法|無效|無法|percent|編碼/.test(badBody), badBody.match(/錯誤[^\n]{0,80}/)?.[0] || badBody.slice(0, 100));
+  const formSpecial = await pg.locator("#uc-out").innerText();
+  const formExpect = await pg.evaluate(() => new URLSearchParams([["k", "!'()~ *"]]).toString().slice(2));
+  R("urlcodec form encode matches URLSearchParams for ! ' ( ) ~", formSpecial === formExpect && formSpecial === "%21%27%28%29%7E+*", "got=" + formSpecial + " expect=" + formExpect);
+
+  // 非法輸入：必須出現在錯誤訊息元素（.tk-msg-err）並且沒有輸出；不可用整頁文字比對（標題本身含「編碼」，永遠會通過）
+  await pg.check('input[name=uc-dir][value=decode]');
+  const illegalCases = [
+    ["uri", "a%G1"], ["uri", "100%"], ["uri", "%E4%B8"], ["uri", "%FF"],
+    ["form", "a%2"], ["form", "%C0%AF"],
+    ["ecpay", "%zz"], ["invoice", "%"],
+  ];
+  for (const [mode, input] of illegalCases) {
+    await pg.check('input[name=uc-mode][value=' + mode + ']');
+    await pg.fill("#uc-in", input);
+    await pg.click("[data-run]");
+    await pg.waitForTimeout(150);
+    const errEls = pg.locator("[data-errors] .tk-msg-err");
+    const errN = await errEls.count();
+    const errText = errN ? (await errEls.allInnerTexts()).join("\n") : "";
+    const outText = (await pg.locator("#uc-out").innerText()).trim();
+    const verdictShown = await pg.locator("[data-verdict]").isVisible().catch(() => false);
+    R("urlcodec illegal input shows .tk-msg-err, no output (" + mode + " decode " + JSON.stringify(input) + ")",
+      errN >= 1 && /^錯誤：/.test(errText) && /Decode|百分比|UTF-8|無法|非法|不完整|兩位十六進位/.test(errText) && outText === "" && !verdictShown,
+      "errN=" + errN + " err=" + errText.slice(0, 90) + " out=" + JSON.stringify(outText.slice(0, 20)));
+  }
+  // 對照組：合法輸入不得出現 .tk-msg-err（避免斷言恆為真）
+  await pg.check('input[name=uc-mode][value=uri]');
+  await pg.fill("#uc-in", "%E4%BD%A0");
+  await pg.click("[data-run]");
+  await pg.waitForTimeout(150);
+  R("urlcodec valid decode has no .tk-msg-err and shows output", (await pg.locator("[data-errors] .tk-msg-err").count()) === 0 && (await pg.locator("#uc-out").innerText()).trim() === "你");
+  // 未成對代理字元（無法用鍵盤輸入，直接寫入欄位值）
+  await pg.evaluate(() => { document.querySelector("#uc-in").value = "ab\uD800"; });
+  await pg.check('input[name=uc-dir][value=encode]');
+  await pg.click("[data-run]");
+  await pg.waitForTimeout(150);
+  const surErr = await pg.locator("[data-errors] .tk-msg-err").allInnerTexts();
+  R("urlcodec lone surrogate shows .tk-msg-err (encode)", surErr.length === 1 && /代理字元/.test(surErr[0]) && (await pg.locator("#uc-out").innerText()).trim() === "", surErr.join("|"));
+
+  // --- 敏感資料外洩檢查：JSON 格式化／URL 編碼（只用虛構標記） ---
+  await leakFlow(pg, spy, net, wss, "json-formatter", "/tools/json-formatter/", [MARKER], async () => {
+    await pg.fill("#jf-in", '{"secret":"' + MARKER + '","n":1}');
+    await pg.click("[data-run]");
+    await pg.waitForTimeout(200);
+    await pg.click("[data-jf-minify]");
+    await pg.waitForTimeout(200);
+    await pg.click("[data-jf-validate]");
+    await pg.waitForTimeout(200);
+    await pg.click("[data-run]");
+  }, [MARKER]);
+  const jfShown = await pg.locator("#jf-out").innerText();
+  R("json-formatter marker really processed (output contains marker)", jfShown.includes(MARKER), jfShown.slice(0, 60));
+
+  await leakFlow(pg, spy, net, wss, "url-codec", "/tools/url-encode-decode/", [MARKER], async () => {
+    for (const mode of ["uri", "form", "ecpay", "invoice"]) {
+      for (const dir of ["encode", "decode"]) {
+        await pg.check('input[name=uc-mode][value=' + mode + ']');
+        await pg.check('input[name=uc-dir][value=' + dir + ']');
+        await pg.fill("#uc-in", MARKER + " a+b");
+        await pg.click("[data-run]");
+        await pg.waitForTimeout(80);
+      }
+    }
+    await pg.check('input[name=uc-dir][value=encode]');
+    await pg.check('input[name=uc-mode][value=uri]');
+    await pg.fill("#uc-in", MARKER + " a+b");
+    await pg.click("[data-run]");
+  }, [MARKER]);
+  const ucShown = await pg.locator("#uc-out").innerText();
+  R("url-codec marker really processed (output contains marker)", ucShown.includes(MARKER), ucShown.slice(0, 60));
 
   // --- Crypto tools: no sensitive fetch after compute ---
   const cryptoCases = [
@@ -352,14 +781,7 @@ async function main() {
   ];
 
   for (const c of cryptoCases) {
-    await pg.goto(BASE + c.path, { waitUntil: "networkidle" });
-    net.length = 0;
-    const since = Date.now();
-    await c.after();
-    const leaks = sensitiveLeak(net, c.markers);
-    const ext = externalAfter(net, since);
-    R(c.name + " no sensitive fetch after compute", leaks.length === 0 && ext.length === 0,
-      JSON.stringify({ leaks: leaks.slice(0, 2), ext: ext.slice(0, 2) }));
+    await leakFlow(pg, spy, net, wss, c.name, c.path, c.markers, c.after, c.markers.filter((m) => m !== MARKER));
   }
 
   // --- Webhook XSS textContent ---
@@ -371,22 +793,70 @@ async function main() {
   await pg.waitForTimeout(300);
   const xssWh = await pg.evaluate(() => window.__xssWh === 1);
   R("webhook XSS textContent", !xssWh, "xss=" + xssWh);
+  await leakFlow(pg, spy, net, wss, "webhook-inspector", "/tools/webhook-inspector/", [MARKER], async () => {
+    await pg.locator("textarea").first().fill("RtnCode=1&MerchantTradeNo=" + MARKER + "&TradeAmt=100");
+    if (await pg.locator("[data-run]").count()) await pg.click("[data-run]");
+  }, [MARKER]);
 
-  // --- BFCache / wipe clear smoke ---
+  // --- BFCache / 離開頁面後清除 ---
   await pg.goto(BASE + "/tools/json-formatter/", { waitUntil: "networkidle" });
   await pg.fill("#jf-in", '{"keep":false}');
   await pg.evaluate(() => { if (window.ToolUI && window.ToolUI.wipe) window.ToolUI.wipe(); });
   const wiped = await pg.locator("#jf-in").inputValue();
-  R("BFCache/wipe clears inputs", wiped === "", "value=" + JSON.stringify(wiped));
+  R("wipe() clears inputs", wiped === "", "value=" + JSON.stringify(wiped));
 
-  // pageshow persisted path
+  // pageshow 監聽：只派發事件（不先呼叫 wipe），才能證明是監聽器在清除；persisted:false 不得清除
+  await pg.fill("#jf-in", "persisted-false-keeps");
+  await pg.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false })));
+  R("pageshow(persisted=false) does not wipe", (await pg.locator("#jf-in").inputValue()) === "persisted-false-keeps");
   await pg.fill("#jf-in", "persisted-test");
-  await pg.evaluate(() => {
-    if (window.ToolUI && window.ToolUI.wipe) window.ToolUI.wipe();
-    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-  });
+  await pg.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
   const wiped2 = await pg.locator("#jf-in").inputValue().catch(() => "x");
-  R("BFCache pageshow wipe smoke", wiped2 === "", "value=" + JSON.stringify(wiped2));
+  R("pageshow(persisted=true) listener wipes inputs (synthetic event)", wiped2 === "", "value=" + JSON.stringify(wiped2));
+  await pg.fill("#jf-in", "pagehide-test");
+  await pg.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+  R("pagehide listener wipes inputs (synthetic event)", (await pg.locator("#jf-in").inputValue()) === "");
+
+  // 真實導覽：離開再 history.back()
+  for (const [tag, urlPath, inSel, outSel, text] of [
+    ["json-formatter", "/tools/json-formatter/", "#jf-in", "#jf-out", '{"secret":"' + MARKER + '"}'],
+    ["url-codec", "/tools/url-encode-decode/", "#uc-in", "#uc-out", MARKER + " a b"],
+    ["checkmacvalue", "/tools/ecpay-checkmacvalue/", null, null, null],
+  ]) {
+    await pg.goto(BASE + urlPath, { waitUntil: "networkidle" });
+    let secretNote = "";
+    if (inSel) {
+      await pg.fill(inSel, text);
+      await pg.click("[data-run]");
+      await pg.waitForTimeout(250);
+    } else {
+      await pg.click("[data-example]");
+      await pg.click("[data-run]");
+      await pg.waitForTimeout(400);
+      secretNote = "example keys";
+    }
+    const pre = await presentInFields(pg, inSel ? [MARKER] : ["pwFHCqoQZGmho4w6"]);
+    R("bfcache " + tag + " precondition: sensitive value in field before leaving", pre.length === 1, secretNote);
+    net.length = 0;
+    await pg.goto(BASE + "/tools/", { waitUntil: "networkidle" });
+    // bfcache 還原不會觸發 load 事件，等 "load" 會逾時；改等 commit 後再輪詢
+    await pg.goBack({ waitUntil: "commit" });
+    await pg.waitForFunction(() => (window.__p5cPageshow || []).length >= 1 && document.readyState !== "loading", null, { timeout: 15000 });
+    await pg.waitForTimeout(700);
+    const back = await pg.evaluate((sels) => ({
+      pageshow: window.__p5cPageshow || [],
+      values: Array.from(document.querySelectorAll("input, textarea")).map((e) => e.value || ""),
+      outText: sels.out ? ((document.querySelector(sels.out) || {}).textContent || "") : "",
+    }), { out: outSel });
+    const restored = back.pageshow.length >= 2 && back.pageshow[back.pageshow.length - 1] === true;
+    const leftover = back.values.filter((v) => v.includes(MARKER) || v.includes("pwFHCqoQZGmho4w6"));
+    R("bfcache " + tag + " back navigation: no sensitive input value restored", leftover.length === 0, "restoredFromBfcache=" + restored + " pageshow=" + JSON.stringify(back.pageshow));
+    R("bfcache " + tag + " back navigation: output cleared", !back.outText.includes(MARKER) && !back.outText.includes("pwFHCqoQZGmho4w6") && (back.outText.trim() === "" || !inSel), "outLen=" + back.outText.length);
+    if (restored) R("bfcache " + tag + " restored with pageshow.persisted=true and wipe cleared it", leftover.length === 0 && back.pageshow[back.pageshow.length - 1] === true);
+    else R("bfcache " + tag + " real bfcache restore (pageshow.persisted)", "NOT_TESTED", "this browser/launch did not restore from bfcache; pageshow=" + JSON.stringify(back.pageshow));
+    const repBack = await leakReport(pg, net, wss, [MARKER, "pwFHCqoQZGmho4w6"]);
+    R("bfcache " + tag + " back navigation: no marker in network/storage/etc.", repBack.leaks.length === 0, JSON.stringify(repBack.leaks.slice(0, 2)));
+  }
 
   // --- Overflow after operate: tradesha + invreq @ 390/320 ---
   for (const w of [390, 320]) {
