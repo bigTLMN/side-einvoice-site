@@ -330,7 +330,7 @@ def footer_html():
 SEARCH_DIALOG = """<div class="sd" id="search" hidden>
 <div class="sd-backdrop" data-search-close></div>
 <div class="sd-panel" role="dialog" aria-modal="true" aria-label="搜尋教學文章">
-<div class="sd-input">{isearch}<input id="sd-q" type="search" placeholder="搜尋文章、欄位或錯誤訊息，例如 CheckMacValue" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="sd-list" aria-autocomplete="list"><button type="button" class="sd-clear" data-search-clear aria-label="清除搜尋文字" hidden>{iclose}</button><button type="button" class="sd-esc" data-search-close aria-label="關閉搜尋"><span class="sd-esc-k">Esc</span><span class="sd-esc-m">{iclose}關閉</span></button></div>
+<div class="sd-input">{isearch}<input id="sd-q" type="search" placeholder="搜尋文章、欄位或錯誤訊息，例如 CheckMacValue" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="sd-list" aria-autocomplete="list"><button type="button" class="sd-clear" data-search-clear aria-label="清除搜尋文字" hidden>{iclose}</button><button type="button" class="sd-esc" data-search-close aria-label="關閉搜尋"><span class="sd-esc-k">Esc</span><span class="sd-esc-m">關閉</span></button></div>
 <ul class="sd-list" id="sd-list" role="listbox" aria-label="搜尋結果"></ul>
 <div class="sd-ft"><span><kbd>↑</kbd><kbd>↓</kbd> 選擇</span><span><kbd>Enter</kbd> 開啟</span><span><kbd>Esc</kbd> 關閉</span></div>
 </div></div>""".format(isearch=icon("search"), iclose=icon("close"))

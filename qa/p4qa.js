@@ -4,6 +4,12 @@ const fs = require('fs');
 const BASE = process.env.BASE || 'http://127.0.0.1:8801';
 const OUT = process.env.OUT || '/workspace/einvoice-redesign/shots/p4/after/p4qa.json';
 const SHOTS = process.env.SHOTS || '/workspace/einvoice-redesign/shots/p4/after/features';
+// 等待搜尋索引載入並完成渲染（避免固定毫秒等待在正式站網路較慢時誤判）
+const sdWait = async (p) => {
+  await p.waitForFunction(() => performance.getEntriesByType('resource').some(e => e.name.includes('/assets/search.json') && e.responseEnd > 0), null, { timeout: 10000 });
+  await p.waitForFunction(() => { const q = document.getElementById('sd-q'), l = document.getElementById('sd-list'); return !q.value || (l && l.children.length > 0); }, null, { timeout: 5000 });
+  await p.waitForTimeout(80);
+};
 fs.mkdirSync(SHOTS, { recursive: true });
 const results = [];
 const R = (name, ok, detail) => { const st = ok === 'PARTIAL' ? 'PARTIAL' : ok ? 'PASS' : 'FAIL'; results.push({ name, status: st, detail: detail || '' }); console.log(st, name, detail || ''); };
@@ -21,7 +27,7 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
     const btn = pg.locator('.hdr [data-search-open]'); await btn.focus(); await pg.keyboard.press('Enter');
     await pg.waitForSelector('#search:not([hidden])');
     const focusIn = await pg.evaluate(() => document.activeElement.id);
-    await pg.fill('#sd-q', 'CheckMacValue'); await pg.waitForTimeout(250);
+    await pg.fill('#sd-q', 'CheckMacValue'); await sdWait(pg);
     const info = await pg.evaluate(() => ({ groups: [...document.querySelectorAll('.sd-group')].map(g => g.firstChild.textContent), arts: document.querySelectorAll('.sd-art').length, secs: document.querySelectorAll('.sd-sec').length, marks: document.querySelectorAll('.sd-list mark').length, first: (document.querySelector('.sd-art a') || {}).getAttribute && document.querySelector('.sd-art a').getAttribute('href'), clearVisible: !document.querySelector('[data-search-clear]').hidden }));
     await pg.screenshot({ path: SHOTS + '/search-grouped-1440.png' });
     // Tab 焦點限制
@@ -39,7 +45,7 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
   await T('search: grouped results, section expand, ranking', async () => {
     const { ctx, pg } = await mk(1440);
     await pg.goto(BASE + '/', { waitUntil: 'networkidle' }); await pg.keyboard.press('Control+K');
-    await pg.fill('#sd-q', '發票'); await pg.waitForTimeout(250);
+    await pg.fill('#sd-q', '發票'); await sdWait(pg);
     const g = await pg.evaluate(() => { const items = [...document.querySelectorAll('#sd-list > li')]; const arts = items.filter(i => i.classList.contains('sd-art')).map(i => i.querySelector('.sd-t').textContent);
       // 每篇文章的章節數（預設最多 3 個）
       const per = []; let cur = null; items.forEach(i => { if (i.classList.contains('sd-art')) { cur = { t: i.querySelector('.sd-t').textContent.slice(0, 12), secs: 0, more: false }; per.push(cur); } else if (i.classList.contains('sd-sec') && cur) cur.secs++; else if (i.classList.contains('sd-more') && cur) cur.more = true; });
@@ -49,7 +55,7 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
     await pg.screenshot({ path: SHOTS + '/search-sections-expanded-1440.png' });
     const maxSecs = Math.max(...g.per.map(p => p.secs));
     R('search: one row per article (no repeated titles), ≤3 sections by default, expandable', g.arts === g.uniq && maxSecs <= 3 && hadMore > 0 && expandedOk && g.groups.includes('文章') && g.groups.includes('分類'), JSON.stringify(g) + ' expanded=' + expandedOk);
-    const rank = async (qq) => { await pg.fill('#sd-q', qq); await pg.waitForTimeout(200); return pg.evaluate(() => [...document.querySelectorAll('.sd-art a')].map(a => a.getAttribute('href') + '|' + (a.querySelector('.sd-tier') || {}).textContent)); };
+    const rank = async (qq) => { await pg.fill('#sd-q', qq); await sdWait(pg); return pg.evaluate(() => [...document.querySelectorAll('.sd-art a')].map(a => a.getAttribute('href') + '|' + (a.querySelector('.sd-tier') || {}).textContent)); };
     const r1 = await rank('CheckMacValue'), r2 = await rank('B2CInvoice'), r3 = await rank('測試參數'), r4 = await rank('鑑賞期');
     R('search ranking: exact title > API/keyword > section > body', r1[0].startsWith(A2) && /標題/.test(r1[0]) && r2[0].startsWith(A1) && /API/.test(r2[0]) && r3.length > 0 && r4.length > 0, JSON.stringify({ r1, r2, r3, r4 }));
     // 每一個原本可搜尋的章節仍可被搜尋到
@@ -67,7 +73,7 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
   await T('search: section result lands on heading', async () => {
     const { ctx, pg } = await mk(1440);
     await pg.goto(BASE + '/', { waitUntil: 'networkidle' }); await pg.keyboard.press('Control+K');
-    await pg.fill('#sd-q', 'URL encode'); await pg.waitForTimeout(250);
+    await pg.fill('#sd-q', 'URL encode'); await sdWait(pg);
     const target = await pg.evaluate(() => { const items = [...document.querySelectorAll('#sd-list .sd-item')]; const i = items.findIndex(x => x.classList.contains('sd-sec')); return { i, href: items[i] && items[i].querySelector('a').getAttribute('href') }; });
     for (let k = 0; k < target.i; k++) await pg.keyboard.press('ArrowDown');
     await Promise.all([pg.waitForNavigation({ waitUntil: 'networkidle' }), pg.keyboard.press('Enter')]); await pg.waitForTimeout(500);
@@ -75,7 +81,7 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
     await pg.screenshot({ path: SHOTS + '/search-landing.png' });
     R('search: section result lands on heading (visible below sticky header)', pos.url === target.href && pos.top !== null && pos.top >= pos.hdr - 2 && pos.top < 260, JSON.stringify({ target, pos }));
     // 同頁章節：在文章頁搜尋同一篇的另一章節
-    await pg.keyboard.press('Control+K'); await pg.fill('#sd-q', 'ReturnURL'); await pg.waitForTimeout(250);
+    await pg.keyboard.press('Control+K'); await pg.fill('#sd-q', 'ReturnURL'); await sdWait(pg);
     const same = await pg.evaluate(p => { const a = [...document.querySelectorAll('.sd-sec a')].find(x => x.getAttribute('href').startsWith(p)); return a && a.getAttribute('href'); }, A2);
     if (same) { await pg.click('.sd-sec a[href="' + same + '"]'); await pg.waitForTimeout(600); }
     const pos2 = await pg.evaluate(() => { const el = document.getElementById(decodeURIComponent(location.hash.slice(1))); return { hash: location.hash, top: el ? Math.round(el.getBoundingClientRect().top) : null, open: !document.getElementById('search').hidden }; });
@@ -86,7 +92,7 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
     const { ctx, pg } = await mk(390);
     await pg.goto(BASE + A1, { waitUntil: 'networkidle' });
     await pg.click('.hdr [data-search-open]'); await pg.waitForSelector('#search:not([hidden])');
-    await pg.fill('#sd-q', '折讓'); await pg.waitForTimeout(250);
+    await pg.fill('#sd-q', '折讓'); await sdWait(pg);
     const btn = await pg.evaluate(() => { const b = document.querySelector('.sd-esc'); const r = b.getBoundingClientRect(); return { txt: b.innerText.trim(), w: Math.round(r.width), h: Math.round(r.height), vis: r.width > 0 }; });
     await pg.screenshot({ path: SHOTS + '/search-mobile-390.png' });
     await pg.click('.sd-esc'); const closed = await pg.evaluate(() => document.getElementById('search').hidden);

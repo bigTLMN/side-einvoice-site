@@ -1130,3 +1130,13 @@ a.pv-name:hover{text-decoration:none;color:var(--text)}
 @media (max-width:360px){.kb-quick{flex-wrap:wrap}.kb-quick .fchip{padding:4px 9px}}
 @media (max-width:640px){.kb-filters{gap:8px 6px}.kb-quick{gap:5px}.kb-quick .fchip{padding:5px 9px;gap:6px}}
 @media (max-width:640px){.kb-fhd{gap:10px}.kb-fhd .link-btn{position:static;margin:0;font-size:13.5px;min-height:36px}}
+
+/* ---- Phase 4 Final：搜尋控制項去重、服務頁首屏 CTA ---- */
+#sd-q::-webkit-search-cancel-button,#sd-q::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+#sd-q::-ms-clear{display:none}
+@media (max-width:640px){
+  .sd-clear{width:40px;height:40px}
+  .sd-clear .ic{width:18px;height:18px}
+  .svc-hero-act .btn-primary{flex:1 1 100%;justify-content:center}
+  .svc-hero-act .btn-ghost{flex:1 1 0;justify-content:center}
+}

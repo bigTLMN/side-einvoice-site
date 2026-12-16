@@ -6,6 +6,12 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8797';
 const OUT = process.env.OUT || '/workspace/einvoice-redesign/shots/after';
 const PAGES = { home: '/', articles: '/articles/', article: '/articles/ecpay-einvoice-api-tutorial/', article2: '/articles/ecpay-checkmacvalue-guide/', services: '/services/', about: '/about/' };
 const WIDTHS = [1920, 1440, 1280, 1024, 768, 390, 320];
+// 等待搜尋索引載入並完成渲染（避免固定毫秒等待在正式站網路較慢時誤判）
+const sdWait = async (p) => {
+  await p.waitForFunction(() => performance.getEntriesByType('resource').some(e => e.name.includes('/assets/search.json') && e.responseEnd > 0), null, { timeout: 10000 });
+  await p.waitForFunction(() => { const q = document.getElementById('sd-q'), l = document.getElementById('sd-list'); return !q.value || (l && l.children.length > 0); }, null, { timeout: 5000 });
+  await p.waitForTimeout(80);
+};
 const results = []; const R = (name, status, detail) => { results.push({ name, status, detail: detail || '' }); };
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -71,17 +77,16 @@ const results = []; const R = (name, status, detail) => { results.push({ name, s
   try {
     await pg.goto(BASE + '/', { waitUntil: 'networkidle' });
     await pg.keyboard.press('Control+K'); await pg.waitForSelector('#search:not([hidden])', { timeout: 2000 });
-    await pg.fill('#sd-q', 'CheckMacValue'); await pg.waitForTimeout(300);
+    await pg.fill('#sd-q', 'CheckMacValue'); await sdWait(pg);
     const n = await pg.$$eval('.sd-item', x => x.length); const marks = await pg.$$eval('.sd-item mark', x => x.length);
     fs.mkdirSync(OUT + '/features', { recursive: true }); await pg.screenshot({ path: OUT + '/features/cmdk-search.png' });
-    await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('Enter'); await pg.waitForLoadState('domcontentloaded'); await pg.waitForTimeout(300);
+    await pg.keyboard.press('ArrowDown'); await Promise.all([pg.waitForURL(u => /^\/articles\/[^/]+\/$/.test(new URL(u).pathname), { timeout: 10000 }), pg.keyboard.press('Enter')]); await pg.waitForLoadState('load'); await pg.waitForTimeout(150);
     const url = pg.url();
     R('Ctrl+K search: opens, results highlight, arrow+Enter navigates', n > 0 && marks > 0 && url.includes('/articles/') ? 'PASS' : 'FAIL', n + ' results, ' + marks + ' marks, went to ' + url.replace(BASE, ''));
-    await pg.keyboard.press('Meta+K'); await pg.waitForTimeout(200);
-    const metaOpen = await pg.$eval('#search', e => !e.hidden); await pg.keyboard.press('Escape'); await pg.waitForTimeout(150);
-    const closed = await pg.$eval('#search', e => e.hidden);
+    await pg.keyboard.press('Meta+K'); const metaOpen = await pg.waitForSelector('#search:not([hidden])', { timeout: 3000 }).then(() => true, () => false);
+    await pg.keyboard.press('Escape'); const closed = await pg.waitForSelector('#search[hidden]', { state: 'attached', timeout: 3000 }).then(() => true, () => false);
     R('Cmd+K opens / Esc closes', metaOpen && closed ? 'PASS' : 'FAIL');
-    await pg.keyboard.press('Control+K'); await pg.fill('#sd-q', 'zzzz不存在'); await pg.waitForTimeout(200);
+    await pg.keyboard.press('Control+K'); await pg.fill('#sd-q', 'zzzz不存在'); await sdWait(pg);
     R('search empty state', (await pg.$('.sd-empty')) ? 'PASS' : 'FAIL'); await pg.keyboard.press('Escape');
   } catch (e) { R('Ctrl+K search', 'FAIL', e.message.slice(0, 120)); }
   try {
@@ -159,7 +164,7 @@ const results = []; const R = (name, status, detail) => { results.push({ name, s
     await mp.keyboard.press('Escape');
     R('mobile article drawers (nav + TOC) open/close', tocOpen && closedAfter && navOpen ? 'PASS' : 'FAIL');
     await mp.click('.search-btn'); const so = await mp.$eval('#search', e => !e.hidden);
-    await mp.fill('#sd-q', '發票'); await mp.waitForTimeout(300);
+    await mp.fill('#sd-q', '發票'); await sdWait(mp);
     await mp.screenshot({ path: OUT + '/features/mobile-search.png' });
     R('mobile search button opens search', so ? 'PASS' : 'FAIL');
     await mp.goto(BASE + '/articles/', { waitUntil: 'networkidle' });
