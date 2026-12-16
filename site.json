@@ -2,23 +2,27 @@
   "name": "台灣發票金流串接筆記",
   "base_url": "https://einvoice.tmfdesk.com",
   "description": "自架網站的電子發票、金流、物流串接教學與代串接服務：綠界、藍新、ezPay、Amego 等台灣服務商的 API 實作筆記，以及從測試環境到上線維護的完整協助。",
-  "asset_version": "1",
+  "asset_version": "2",
   "nav": [
     [
-      "/",
-      "首頁"
+      "/articles/",
+      "技術教學"
+    ],
+    [
+      "/articles/?topic=einvoice",
+      "電子發票"
+    ],
+    [
+      "/articles/?topic=payment",
+      "金流"
+    ],
+    [
+      "/articles/?topic=logistics",
+      "物流"
     ],
     [
       "/services/",
-      "服務"
-    ],
-    [
-      "/articles/",
-      "教學文章"
-    ],
-    [
-      "/about/",
-      "關於與聯絡"
+      "串接服務"
     ]
   ],
   "pages": {
@@ -37,5 +41,200 @@
       "title": "教學文章",
       "description": "台灣電子發票、金流、物流 API 串接教學：依官方文件整理的欄位說明、加密方式與常見錯誤。"
     }
-  }
+  },
+  "contact": {
+    "email": "yixin0279@gmail.com",
+    "line_id": "@583fspad",
+    "line_url": "https://line.me/R/ti/p/@583fspad"
+  },
+  "topics": [
+    {
+      "id": "einvoice",
+      "name": "電子發票",
+      "icon": "invoice",
+      "keywords": [
+        "發票"
+      ],
+      "desc": "B2C 電子發票的開立、作廢、折讓與查詢，以及載具、捐贈、統編等情境。"
+    },
+    {
+      "id": "payment",
+      "name": "金流支付",
+      "icon": "card",
+      "keywords": [
+        "金流",
+        "付款",
+        "信用卡",
+        "CheckMacValue"
+      ],
+      "desc": "付款頁導轉、檢查碼驗證、付款結果通知與訂單狀態同步。"
+    },
+    {
+      "id": "logistics",
+      "name": "物流配送",
+      "icon": "truck",
+      "keywords": [
+        "物流",
+        "超商取貨",
+        "宅配"
+      ],
+      "desc": "超商取貨、宅配物流訂單建立與狀態回傳。"
+    },
+    {
+      "id": "security",
+      "name": "API 安全與加密",
+      "icon": "shield",
+      "keywords": [
+        "CheckMacValue",
+        "AES",
+        "加密",
+        "檢查碼",
+        "SHA256"
+      ],
+      "desc": "AES 加密封包、SHA256 檢查碼，以及正式環境金鑰的保管方式。"
+    },
+    {
+      "id": "webhook",
+      "name": "Webhook 與回傳處理",
+      "icon": "webhook",
+      "keywords": [
+        "ReturnURL",
+        "回傳",
+        "付款結果通知",
+        "Webhook"
+      ],
+      "desc": "付款結果通知（ReturnURL）的驗證與回應，訂單狀態沒更新時從哪裡查。"
+    },
+    {
+      "id": "debug",
+      "name": "常見錯誤與除錯",
+      "icon": "bug",
+      "keywords": [
+        "常見問題",
+        "錯誤",
+        "出錯",
+        "除錯",
+        "實測",
+        "403"
+      ],
+      "desc": "實測結果與常見問題：編碼規則出錯、HTTP 403、已折讓發票無法作廢。"
+    }
+  ],
+  "providers": [
+    {
+      "id": "ecpay",
+      "name": "綠界",
+      "en": "ECPay",
+      "keywords": [
+        "綠界",
+        "ECPay"
+      ]
+    },
+    {
+      "id": "newebpay",
+      "name": "藍新",
+      "en": "NewebPay",
+      "keywords": [
+        "藍新",
+        "NewebPay"
+      ]
+    },
+    {
+      "id": "ezpay",
+      "name": "ezPay",
+      "en": "ezPay",
+      "keywords": [
+        "ezPay"
+      ]
+    },
+    {
+      "id": "amego",
+      "name": "光貿",
+      "en": "Amego",
+      "keywords": [
+        "光貿",
+        "Amego"
+      ]
+    }
+  ],
+  "languages": {
+    "python": "Python",
+    "py": "Python",
+    "js": "Node.js",
+    "javascript": "Node.js",
+    "node": "Node.js",
+    "php": "PHP"
+  },
+  "featured": [
+    "ecpay-einvoice-api-tutorial"
+  ],
+  "cover_overrides": {
+    "self-hosted-site-einvoice-guide": "guide"
+  },
+  "learning_path": [
+    {
+      "title": "認識電子發票",
+      "desc": "網路銷售什麼時候要開發票、電子發票的上傳期限，以及網站上從下單到退貨的發票流程。",
+      "links": [
+        {
+          "slug": "self-hosted-site-einvoice-guide"
+        }
+      ]
+    },
+    {
+      "title": "申請服務與測試環境",
+      "desc": "取得測試環境的特店編號、HashKey、HashIV 與 API 網址，所有串接先在測試環境完成。",
+      "links": [
+        {
+          "slug": "ecpay-einvoice-api-tutorial",
+          "heading": "先準備測試環境資訊"
+        },
+        {
+          "slug": "woocommerce-ecpay-faq",
+          "heading": "測試參數"
+        }
+      ]
+    },
+    {
+      "title": "API 串接",
+      "desc": "電子發票的 AES 加密封包與開立、作廢、折讓，以及金流 CheckMacValue 檢查碼的計算。",
+      "links": [
+        {
+          "slug": "ecpay-einvoice-api-tutorial"
+        },
+        {
+          "slug": "ecpay-checkmacvalue-guide"
+        }
+      ]
+    },
+    {
+      "title": "錯誤處理",
+      "desc": "付款結果沒回傳、HTTP 403、已折讓的發票不能直接作廢等實際會遇到的狀況。",
+      "links": [
+        {
+          "slug": "woocommerce-ecpay-faq",
+          "heading": "常見問題"
+        },
+        {
+          "slug": "ecpay-einvoice-api-tutorial",
+          "heading": "已折讓的發票不能直接作廢"
+        }
+      ]
+    },
+    {
+      "title": "正式環境上線",
+      "desc": "切換正式環境的金鑰與網址之前，逐項確認的上線檢查清單。",
+      "links": [
+        {
+          "slug": "ecpay-einvoice-api-tutorial",
+          "heading": "上線前檢查清單"
+        },
+        {
+          "slug": "woocommerce-ecpay-faq",
+          "heading": "上線前檢查"
+        }
+      ]
+    }
+  ],
+  "tools": []
 }

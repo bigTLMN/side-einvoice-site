@@ -1,33 +1,84 @@
 <section class="hero">
-<h1>自架網站的電子發票、金流、物流串接，交給熟悉台灣規格的人</h1>
-<p class="lead">你的網站不是用開店平台，而是 WordPress／WooCommerce、Laravel、Node.js、Next.js 或自己寫的系統？要接綠界、藍新、ezPay、Amego 這類服務時，簽章、加密、作廢、折讓、對帳，每一步都可能卡住。我們專門處理這一段。</p>
-<div class="actions"><a class="btn" href="/services/">看服務內容</a><a class="btn ghost" href="/articles/">先看免費教學</a></div>
+<div class="hero-bg" aria-hidden="true"></div>
+<div class="wrap hero-grid">
+<div class="hero-copy">
+<p class="eyebrow">台灣電子發票 · 金流 · 物流 串接技術筆記</p>
+<h1><span class="nw">讓電子發票與金流串接，</span><br class="br-lg"><span class="nw">不再複雜。</span></h1>
+<p class="hero-sub">從 API 實作、測試到正式上線，為台灣自架網站打造可靠的交易系統。</p>
+<div class="actions"><a class="btn btn-primary btn-lg" href="/articles/">探索技術教學<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn btn-ghost btn-lg" href="/services/">了解串接服務</a></div>
+<dl class="hero-facts">
+<div><dt>{{article_count}} 篇</dt><dd>實作教學，附參考資料</dd></div>
+<div><dt>範例語言</dt><dd>{{languages}}</dd></div>
+<div><dt>先測試再上線</dt><dd>所有串接先在測試環境驗證</dd></div>
+</dl>
+</div>
+<div class="hero-visual">{{hero_flow}}</div>
+</div>
 </section>
 
-<h2>我們做什麼</h2>
-<div class="grid">
-<div class="box"><h3>電子發票串接</h3><p>開立、作廢、折讓、查詢、載具與捐贈，依加值中心官方 API 實作並在測試環境驗證。</p></div>
-<div class="box"><h3>金流串接</h3><p>信用卡、ATM、超商代碼等付款流程，包含檢查碼驗證、付款結果通知（ReturnURL）與訂單狀態同步。</p></div>
-<div class="box"><h3>物流串接</h3><p>超商取貨、宅配等物流訂單建立與狀態回傳，讓出貨流程和訂單系統接在一起。</p></div>
-<div class="box"><h3>上線後維護</h3><p>服務商 API 改版、金鑰更換、發票開立失敗、月底對帳異常時，有人可以處理。</p></div>
+<section class="providers" aria-labelledby="pv-h">
+<div class="wrap pv-in">
+<h2 id="pv-h" class="pv-h">涵蓋的台灣服務商</h2>
+<ul class="pv-list">{{providers}}</ul>
+<p class="pv-note">服務商名稱與商標屬各公司所有，本站為獨立技術整理，與上述公司沒有合作、代理或授權關係。</p>
 </div>
+</section>
 
-<h2>適合誰</h2>
+<section class="sec" aria-labelledby="topics-h">
+<div class="wrap">
+<div class="sec-head"><p class="eyebrow">技術知識庫</p><h2 id="topics-h" class="sec-h">依主題找答案</h2><p class="sec-sub">每個主題整理官方文件中容易卡住的地方：欄位、加密方式、回傳處理與實測結果。</p></div>
+{{bento}}
+</div>
+</section>
+
+<section class="sec sec-alt" aria-labelledby="feat-h">
+<div class="wrap">
+<div class="sec-head sec-head-row"><div><p class="eyebrow">精選技術教學</p><h2 id="feat-h" class="sec-h">最新教學文章</h2></div><a class="link-arrow" href="/articles/">看全部文章<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
+{{featured}}
+</div>
+</section>
+
+<section class="sec" aria-labelledby="lp-h">
+<div class="wrap">
+<div class="sec-head"><p class="eyebrow">學習路徑</p><h2 id="lp-h" class="sec-h">從認識到上線，照順序讀</h2><p class="sec-sub">初學者可以從第一步開始；已經在串接的工程師，直接跳到需要的段落。</p></div>
+{{learning_path}}
+</div>
+</section>
+
+<section class="svc-band" aria-labelledby="svc-h">
+<div class="wrap">
+<div class="svc-top">
+<div class="svc-pitch">
+<p class="eyebrow eyebrow-inv">專業串接服務</p>
+<h2 id="svc-h">自架網站的電子發票、金流、物流串接，交給熟悉台灣規格的人</h2>
+<p>你的網站不是用開店平台，而是 WordPress／WooCommerce、Laravel、Node.js、Next.js 或自己寫的系統？要接綠界、藍新、ezPay、Amego 這類服務時，簽章、加密、作廢、折讓、對帳，每一步都可能卡住。我們專門處理這一段。</p>
+<div class="actions"><a class="btn btn-accent" href="/services/">看服務內容</a><a class="btn btn-inv" href="/services/#contact">聯絡諮詢</a></div>
+</div>
+<div class="svc-what">
+<h3 class="svc-h3">我們做什麼</h3>
+<ul class="svc-list">
+<li><b>電子發票串接</b><span>開立、作廢、折讓、查詢、載具與捐贈，依加值中心官方 API 實作並在測試環境驗證。</span></li>
+<li><b>金流串接</b><span>信用卡、ATM、超商代碼等付款流程，包含檢查碼驗證、付款結果通知（ReturnURL）與訂單狀態同步。</span></li>
+<li><b>物流串接</b><span>超商取貨、宅配等物流訂單建立與狀態回傳，讓出貨流程和訂單系統接在一起。</span></li>
+<li><b>上線後維護</b><span>服務商 API 改版、金鑰更換、發票開立失敗、月底對帳異常時，有人可以處理。</span></li>
+</ul>
+</div>
+</div>
+<div class="svc-who">
+<h3 class="svc-h3">適合誰</h3>
 <ul>
 <li><strong>自架網站的店家或小公司</strong>：網站已經在跑，但金流或電子發票還沒接，或接了常出錯。</li>
 <li><strong>接案的網頁設計師、工程師</strong>：網站你會做，金流和發票這段想轉包給專門的人。</li>
 <li><strong>訂閱制、線上課程、報名系統</strong>：需要定期扣款、自動開發票、退款折讓的服務。</li>
 </ul>
-<p class="muted">如果你使用的開店平台已經內建金流與電子發票，通常直接使用平台功能即可，不一定需要另外串接。</p>
-
-<h2>合作流程</h2>
-<ol class="steps">
-<li><strong>需求確認</strong>：了解你的網站架構、使用的服務商、付款方式與發票情境（個人、公司統編、載具、捐贈）。</li>
-<li><strong>測試環境串接</strong>：先在服務商提供的測試環境完成串接，跑過付款、開立、作廢、折讓等流程，再交給你驗收。</li>
-<li><strong>上線</strong>：切換正式環境的金鑰與網址，陪你完成上線初期的實際交易檢查。</li>
-<li><strong>維護</strong>：上線後的 API 異動、錯誤排查與對帳問題，可選擇持續維護。</li>
+<p class="svc-muted">如果你使用的開店平台已經內建金流與電子發票，通常直接使用平台功能即可，不一定需要另外串接。</p>
+</div>
+<h3 class="svc-h3">合作流程</h3>
+<ol class="process process-inv">
+<li><span class="pr-n">01</span><b>需求確認</b><span>了解你的網站架構、使用的服務商、付款方式與發票情境（個人、公司統編、載具、捐贈）。</span></li>
+<li><span class="pr-n">02</span><b>測試環境串接</b><span>先在服務商提供的測試環境完成串接，跑過付款、開立、作廢、折讓等流程，再交給你驗收。</span></li>
+<li><span class="pr-n">03</span><b>上線</b><span>切換正式環境的金鑰與網址，陪你完成上線初期的實際交易檢查。</span></li>
+<li><span class="pr-n">04</span><b>維護</b><span>上線後的 API 異動、錯誤排查與對帳問題，可選擇持續維護。</span></li>
 </ol>
-
-<h2>最新教學文章</h2>
-{{latest_articles}}
-<p><a href="/articles/">看全部文章 →</a></p>
+</div>
+</section>

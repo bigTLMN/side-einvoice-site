@@ -16,7 +16,9 @@
 | content/pages/*.html | 首頁、服務、關於頁的內容片段 |
 | static/ | CSS、favicon（輸出到 /assets/） |
 | site.json | 網站名稱、網址、選單、各頁 meta |
-| build.py | 產生 public/（含 sitemap.xml、robots.txt、feed.xml、404） |
+| build.py | 產生 public/（含 sitemap.xml、robots.txt、feed.xml、404、assets/search.json 搜尋索引） |
+| sitekit/ | 建置期模組：語法高亮（highlight.py）、線條圖示（icons.py）、程式化 SVG 封面（covers.py） |
+| static/app.js | 前端互動（無套件）：Ctrl/⌘+K 搜尋、深淺色、程式碼複製／行號、目錄 Scroll Spy、列表篩選 |
 | serve.py | 極簡靜態伺服器（不列目錄、乾淨網址） |
 | ops/ | 排程與通道的啟動腳本、通道設定 |
 | public/ | 產出（可隨時重建，不進 git） |
@@ -46,6 +48,14 @@ tags: 藍新, 金流
 draft: false
 ---
 ```
+
+   選填欄位（不填會自動判斷，通常不用寫）：
+   - `topics: einvoice, payment`：主題 id（見 site.json 的 topics）。不填時依標題、摘要、標籤、小標的關鍵字自動分類，文章列表的篩選、首頁分類、左側導覽都由這裡產生。
+   - `short: 短標題`：側欄與上一篇／下一篇用。不填時取標題「：」或「？」之前的部分。
+   - 服務商（綠界、藍新、ezPay、Amego）與範例語言（程式碼區塊標註的 python / js / php）會自動偵測。
+   - 封面圖由主題自動產生（CheckMacValue → 簽章、AES → 加密、Webhook／ReturnURL → 事件傳輸、常見問題 → 除錯、金流 → 信用卡、發票 → 發票文件）；要指定可在 site.json 的 cover_overrides 設定。
+
+   內文可用的提示框（GitHub 語法）：`> [!NOTE]`、`> [!TIP]`、`> [!WARNING]`、`> [!ERROR]`、`> [!SUCCESS]`。一般的 `>` 引言會自動變成「說明」提示框（含「只能／不可／不要／務必／注意」時變成「注意」）。
 
 2. 內文規則：
    - 全部繁體中文（台灣用語），不可出現簡體字（build.py 會擋常見簡體字，失敗就不會發布）；不提中國大陸。
@@ -81,3 +91,10 @@ cloudflared tunnel info side-site
 ```
 
 注意：不要動 tmf-site 通道、~/.cloudflared/config.yml（agent 通道在用）或 8790 埠。本站只用 side-site 通道與 8796 埠。
+
+## 設計系統（2026-12 改版）
+
+- 色彩、字級、間距、圓角、陰影都在 `static/style.css` 開頭的 CSS 變數（:root 與 [data-theme=dark]）。
+- 只用系統字型（Inter／Noto Sans TC 若已安裝會優先使用），沒有外部字型或第三方資源。
+- 首頁的學習路徑、精選文章（site.json 的 `learning_path`、`featured`）：學習路徑若指向不存在的文章或小標，`build.py --check` 會失敗，避免出現壞連結。
+- 開發者工具：site.json 的 `tools` 目前是空的。之後新增工具時放 `content/tools/<slug>.html`，並在 tools 加上 `{"slug": ..., "title": ..., "description": ..., "status": "live"}`；只有 status 為 live 的工具才會輸出頁面、進 sitemap 與出現在選單。涉及 HashKey／HashIV／API Key 的工具一律在瀏覽器本機運算，不得把輸入送到伺服器、第三方或分析工具。
