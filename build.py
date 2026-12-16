@@ -143,6 +143,7 @@ def layout(title, description, path, body, og_type="website", extra_head=""):
 </main>
 <footer class="site-footer"><div class="wrap">
 <p>{site}：專注台灣電子發票、金流、物流的串接與維護。</p>
+<p>聯絡我們｜Email：<a href="mailto:yixin0279@gmail.com">yixin0279@gmail.com</a>｜LINE 官方帳號：<a href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">@583fspad</a>（<a href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">點此加好友</a>）</p>
 <p class="muted">本站文章僅供技術參考，不構成法律或稅務意見。API 規格以各服務商官方文件為準。</p>
 <p class="muted">© {year} {site}</p>
 </div></footer>
@@ -243,7 +244,8 @@ def main():
 {toc}
 <div class="content">{c}</div>
 <aside class="disclaimer"><strong>免責聲明：</strong>本文為一般技術整理，不構成法律、稅務或會計意見。API 欄位與規則可能隨服務商更新而改變，正式上線前請以官方最新文件及實際測試結果為準；稅務問題請洽所轄國稅局或會計師。</aside>
-<aside class="cta"><h2>卡在串接？</h2><p>如果你的網站需要代為串接電子發票、金流或物流，或是既有串接需要維護，歡迎參考<a href="/services/">服務說明</a>。</p></aside>
+<aside class="cta"><h2>卡在串接？</h2><p>如果你的網站需要代為串接電子發票、金流或物流，或是既有串接需要維護，歡迎參考<a href="/services/">服務說明</a>，或直接聯絡我們：</p>
+<p>Email：<a href="mailto:yixin0279@gmail.com">yixin0279@gmail.com</a><br>LINE 官方帳號：<a href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">@583fspad</a>（<a href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">點此加好友</a>）</p></aside>
 </article>""".format(t=esc(a["title"]), d=a["date"], u=a["updated"], tags=tags,
                      toc=('<nav class="toc"><p>目錄</p>%s</nav>' % toc) if "<li>" in toc else "", c=content)
         write(path, layout(a["title"], a["description"], path, body, og_type="article", extra_head=extra))
