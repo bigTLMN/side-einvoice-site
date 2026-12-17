@@ -114,9 +114,14 @@ NEW_FILES = {
 
 def final_failures(out: str) -> list[str]:
     """Read only the wrapper verdict, not the preceding raw SEO FAIL."""
-    section = out.split("== PHASE5C_REAL_FAIL\n", 1)[1]
-    block = section.split("EXPECTED_NEW_PATHS", 1)[0]
-    return [line.strip() for line in block.splitlines() if line.strip() and line.strip() != "無"]
+    lines = out.splitlines()
+    start = lines.index("== PHASE5C_REAL_FAIL") + 1
+    # The actual footer is unindented; failure messages may contain its name.
+    end = next((i for i in range(start, len(lines))
+                if lines[i].startswith("EXPECTED_NEW_PATHS ")), None)
+    if end is None:
+        raise AssertionError("Missing EXPECTED_NEW_PATHS footer")
+    return [line.strip() for line in lines[start:end] if line.strip() and line.strip() != "無"]
 
 
 class FixtureTests(unittest.TestCase):
