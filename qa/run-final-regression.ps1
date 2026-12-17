@@ -34,7 +34,18 @@ function Run-Step {
 }
 
 $env:BASE = $Base
-$env:CHROME = if ($env:CHROME) { $env:CHROME } else { "C:\Program Files\Google\Chrome\Application\chrome.exe" }
+if (-not $env:CHROME -or -not (Test-Path $env:CHROME)) {
+  $chromeCands = @(
+    "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    "C:\Program Files\Google\Chrome\Application\chrome.exe",
+    "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe",
+    "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    "C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+  )
+  $env:CHROME = ($chromeCands | Where-Object { Test-Path $_ } | Select-Object -First 1)
+}
+Write-Host "CHROME=$($env:CHROME)"
+if (-not $env:CHROME) { Write-Error "Chrome/Edge not found"; exit 1 }
 $env:P5CQA_OUT = Join-Path $QaJsonDir "p5cqa-$short.json"
 $env:P5AQA_OUT = Join-Path $QaJsonDir "p5aqa-$short.json"
 $env:P5BQA_OUT = Join-Path $QaJsonDir "p5bqa-$short.json"
@@ -87,8 +98,20 @@ $results += Run-Step "p5aqa" { $env:OUT = $env:P5AQA_OUT; node qa/p5aqa.js }
 $results += Run-Step "p5bqa" { $env:OUT = $env:P5BQA_OUT; node qa/p5bqa.js }
 $results += Run-Step "p5cqa" { node qa/p5cqa.js }
 $results += Run-Step "seo-diff" {
-  if (Test-Path qa/seo-diff.js) { node qa/seo-diff.js }
-  elseif (Test-Path qa/seo_diff.py) { python qa/seo_diff.py }
+  $oldPub = if ($env:SEO_OLD_PUBLIC) { $env:SEO_OLD_PUBLIC } else { "D:\side-einvoice-phase5c-artifacts\final-20261217\wt-5b703a8\public" }
+  $newPub = (Resolve-Path ".\public").Path
+  if (-not (Test-Path $oldPub)) {
+    Write-Host "SEO_OLD_PUBLIC_MISSING $oldPub"
+    $global:LASTEXITCODE = 1
+    return
+  }
+  # 部署前確認 public 無 QA 產物
+  Get-ChildItem $newPub -Filter "*qa*.json" -ErrorAction SilentlyContinue | ForEach-Object {
+    Write-Host "REMOVE_QA_ARTIFACT $($_.FullName)"
+    Remove-Item $_.FullName -Force
+  }
+  if (Test-Path qa/seo_diff.py) { python qa/seo_diff.py $oldPub $newPub }
+  elseif (Test-Path qa/seo-diff.js) { node qa/seo-diff.js $oldPub $newPub }
   else { Write-Host "SEO_DIFF_SCRIPT_NOT_FOUND"; $global:LASTEXITCODE = 0 }
 }
 
