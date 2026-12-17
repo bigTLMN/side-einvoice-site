@@ -1,7 +1,8 @@
 /**
  * Phase 5C Lighthouse batch (mobile). Writes JSON/HTML + summary (+ optional home trace).
  * Usage: node qa/lighthouse-batch.js <label> <baseUrl> [paths...]
- * Env: LH_RUNS=3|5|9  LH_TRACE=1  LH_SHA=<sha>  LH_MERGE=1（若 OUT 已有 summary.json 則合併，不覆寫）
+ * Env: LH_RUNS=3|5|9  LH_TRACE=1  LH_SHA=<tool sha>  LH_SITE_SHA=<被測站 commit>
+ *      LH_MERGE=1（若 OUT 已有 summary.json 則合併，不覆寫）
  */
 const fs = require("fs");
 const path = require("path");
@@ -31,6 +32,10 @@ let sha = process.env.LH_SHA || "";
 if (!sha) {
   try { sha = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim(); } catch (_) { sha = "unknown"; }
 }
+/** 測試工具所在工作樹 commit（勿與被測站混淆） */
+const toolCommitSha = sha;
+/** 被測站 commit（正式站基準請設 LH_SITE_SHA=5b703a8…） */
+const siteCommitSha = process.env.LH_SITE_SHA || process.env.PROD_COMMIT || "";
 const short = sha.slice(0, 12);
 const OUT = path.join(__dirname, "..", "..", "side-einvoice-phase5c-artifacts", "lighthouse", `${short}-${label}`);
 fs.mkdirSync(OUT, { recursive: true });
@@ -55,6 +60,8 @@ function emptySummary() {
   return {
     label,
     commit_sha: sha,
+    tool_commit_sha: toolCommitSha,
+    site_commit_sha: siteCommitSha || null,
     base,
     chrome,
     runs_per_page: RUNS,
@@ -72,6 +79,8 @@ if (merge && fs.existsSync(summaryPath)) {
       summary = prev;
       summary.label = label;
       summary.commit_sha = sha;
+      summary.tool_commit_sha = toolCommitSha;
+      summary.site_commit_sha = siteCommitSha || summary.site_commit_sha || null;
       summary.base = base;
       summary.chrome = chrome;
       summary.runs_per_page = RUNS;
@@ -268,6 +277,8 @@ console.log("WROTE", summaryPath);
 console.log(JSON.stringify({
   label,
   commit_sha: sha,
+  tool_commit_sha: toolCommitSha,
+  site_commit_sha: siteCommitSha || null,
   cpu_warnings: summary.cpu_warnings,
   medians: Object.fromEntries(Object.entries(summary).filter(([k]) => k.startsWith("median_"))),
 }, null, 2));

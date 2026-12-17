@@ -337,13 +337,24 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
     };
     const uploadish = reqs.filter((r) => !isAllowedFaviconGet(r));
     R('generator: no network request while filling / copying / pressing Enter (nothing uploaded)', uploadish.length === 0, uploadish.join(' ') || reqs.join(' '));
-    // 規則自測：合法同源允許；外部網域／帶 query／非 GET 不得忽略
-    const faviconRuleOk = isAllowedFaviconGet('GET ' + new URL('/assets/favicon.svg', BASE).href)
-      && !isAllowedFaviconGet('GET https://evil.example/assets/favicon.svg')
-      && !isAllowedFaviconGet('GET ' + new URL('/assets/favicon.svg?x=1', BASE).href)
-      && !isAllowedFaviconGet('POST ' + new URL('/assets/favicon.svg', BASE).href)
-      && !isAllowedFaviconGet('GET ' + new URL('/assets/other.svg', BASE).href);
-    R('generator: favicon allowlist is same-origin GET /assets/favicon.svg only (no query/foreign host)', faviconRuleOk, '');
+    // 規則自測：逐案輸出 PASS/FAIL 與輸入（同源／外部／query／POST／其他 path／其他 port／其他協定）
+    const faviconCases = [
+      { id: 'same-origin-allow', input: 'GET ' + new URL('/assets/favicon.svg', BASE).href, expect: true },
+      { id: 'foreign-host-deny', input: 'GET https://evil.example/assets/favicon.svg', expect: false },
+      { id: 'query-deny', input: 'GET ' + new URL('/assets/favicon.svg?x=1', BASE).href, expect: false },
+      { id: 'post-deny', input: 'POST ' + new URL('/assets/favicon.svg', BASE).href, expect: false },
+      { id: 'other-path-deny', input: 'GET ' + new URL('/assets/other.svg', BASE).href, expect: false },
+      { id: 'other-port-deny', input: 'GET ' + new URL(BASE).protocol + '//' + new URL(BASE).hostname + ':9999/assets/favicon.svg', expect: false },
+      { id: 'other-scheme-deny', input: 'GET ' + (new URL(BASE).protocol === 'https:' ? 'http' : 'https') + '://' + new URL(BASE).host + '/assets/favicon.svg', expect: false },
+    ];
+    let faviconRuleOk = true;
+    for (const c of faviconCases) {
+      const got = isAllowedFaviconGet(c.input);
+      const ok = got === c.expect;
+      if (!ok) faviconRuleOk = false;
+      R('favicon-rule:' + c.id, ok, 'input=' + c.input + ' expect=' + c.expect + ' got=' + got);
+    }
+    R('generator: favicon allowlist is same-origin GET /assets/favicon.svg only (no query/foreign host)', faviconRuleOk, faviconCases.map(c => c.id).join(','));
     R('generator: no field asks for API Key / HashKey / HashIV / credentials', !/API Key|HashKey|HashIV|金鑰|密碼/.test(formFields), formFields);
     await ctx.close();
   });

@@ -45,8 +45,26 @@ const NDNF_DEC_HEX = (
   "f7c37537a6dcb5e6ef01b4eca9705e4b097cf6913ee96e81d0389e5f775"
 ).replace(/\s+/g, "");
 
-const NDNF_DEC_PLAIN_PREFIX = "Status=SUCCESS&Message=";
-const NDNF_DEC_PLAIN_HAS = "MerchantID=MS127874575&Amt=30&TradeNo=23092714215835071";
+// mpg.txt §4.1.4 解密結果（完整明文，逐字比對）
+const NDNF_DEC_PLAIN =
+  "Status=SUCCESS&Message=%E6%8E%88%E6%AC%8A%E6%88%90%E5%8A%9F&MerchantID=" +
+  "MS127874575&Amt=30&TradeNo=23092714215835071&MerchantOrderNo=Vanespl_ec" +
+  "_1695795668&RespondType=String&IP=123.51.237.115&EscrowBank=HNCB&Paymen" +
+  "tType=CREDIT&RespondCode=00&Auth=115468&Card6No=400022&Card4No=1111&Exp" +
+  "=2609&AuthBank=KGI&TokenUseStatus=0&InstFirst=0&InstEach=0&Inst=0&ECI=&" +
+  "PayTime=2023-09-27+14%3A21%3A59&PaymentMethod=CREDIT";
+
+/** 官方加密範例對應的參數（NotifyURL 傳未編碼值，由工具 buildPhpQuery 編碼）。 */
+const NDNF_ENCRYPT_PARAMS = [
+  { key: "MerchantID", value: "MS127874575" },
+  { key: "RespondType", value: "String" },
+  { key: "TimeStamp", value: "1695795410" },
+  { key: "Version", value: "2.0" },
+  { key: "MerchantOrderNo", value: "Vanespl_ec_1695795410" },
+  { key: "Amt", value: "30" },
+  { key: "ItemDesc", value: "test" },
+  { key: "NotifyURL", value: "https://webhook.site/d4db5ad1-2278-466a-9d66-78585c0dbadb" },
+];
 
 let failed = 0;
 async function t(name, fn) {
@@ -70,14 +88,6 @@ function padLen(n, block) {
   return block - (n % block);
 }
 
-async function tool32EncryptHex(plain, key, iv) {
-  const enc = new TextEncoder();
-  const padded32 = C.padPkcs7Custom(enc.encode(plain), 32);
-  const cryptoKey = await crypto.subtle.importKey("raw", enc.encode(key), { name: "AES-CBC" }, false, ["encrypt"]);
-  const full = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CBC", iv: enc.encode(iv) }, cryptoKey, padded32));
-  return Buffer.from(full.subarray(0, full.length - 16)).toString("hex");
-}
-
 (async () => {
   assert.ok(C.hasWebCrypto(), "Web Crypto required");
 
@@ -92,35 +102,61 @@ async function tool32EncryptHex(plain, key, iv) {
     assert.strictEqual(opensslHex, NDNF_ENC_HEX, "official encrypt vector must match openssl 16-byte PKCS7");
   });
 
-  await t("NDNF encrypt: tool 32-byte pad compared to official (may match when lengths coincide)", async () => {
-    const toolHex = await tool32EncryptHex(NDNF_PLAIN, NP_KEY, NP_IV);
+  await t("NDNF encrypt via C.tradeInfoEncrypt: query matches official plaintext", async () => {
+    const r = await C.tradeInfoEncrypt(NDNF_ENCRYPT_PARAMS, NP_KEY, NP_IV);
+    assert.strictEqual(r.ok, true, (r.errors || []).join("; "));
+    assert.strictEqual(r.query, NDNF_PLAIN, "tool query must equal official NDNF plaintext byte-for-byte");
+    console.log("INFO tradeInfoEncrypt queryBytes", r.queryBytes, "paddedBytes", r.paddedBytes, "cipherBytes", r.cipherBytes);
+  });
+
+  await t("NDNF encrypt via C.tradeInfoEncrypt vs official 16-byte ciphertext (honest)", async () => {
+    const r = await C.tradeInfoEncrypt(NDNF_ENCRYPT_PARAMS, NP_KEY, NP_IV);
+    assert.strictEqual(r.ok, true, (r.errors || []).join("; "));
+    const toolHex = String(r.tradeInfo || "").toLowerCase();
     const n = Buffer.byteLength(NDNF_PLAIN, "utf8");
-    const samePadBoundary = (n + padLen(n, 32)) === (n + padLen(n, 16)) && padLen(n, 32) === padLen(n, 16);
+    const samePadBoundary = padLen(n, 32) === padLen(n, 16);
     console.log("INFO same_pad_boundary", samePadBoundary, "tool_eq_official", toolHex === NDNF_ENC_HEX);
+    console.log("INFO LIMIT tool uses 32-byte PKCS7 via C.tradeInfoEncrypt; official NDNF vector is 16-byte PKCS7");
     if (samePadBoundary) {
-      assert.strictEqual(toolHex, NDNF_ENC_HEX, "when pad boundaries coincide, tool should match official encrypt");
+      assert.strictEqual(toolHex, NDNF_ENC_HEX, "when pad boundaries coincide, C.tradeInfoEncrypt should match official encrypt");
     } else {
-      assert.notStrictEqual(toolHex, NDNF_ENC_HEX, "when pad boundaries differ, tool must not be claimed identical to NDNF encrypt");
+      assert.notStrictEqual(
+        toolHex,
+        NDNF_ENC_HEX,
+        "when pad boundaries differ, must not claim C.tradeInfoEncrypt identical to NDNF 16-byte encrypt vector"
+      );
     }
   });
 
-  await t("NDNF decrypt example ee11d150… via tradeInfoDecrypt", async () => {
+  await t("NDNF decrypt example ee11d150… via C.tradeInfoDecrypt full plaintext", async () => {
     const r = await C.tradeInfoDecrypt(NDNF_DEC_HEX, NP_KEY, NP_IV);
     assert.strictEqual(r.ok, true, (r.errors || []).join("; "));
     const text = String(r.text || (r.steps && r.steps.raw) || "");
-    assert.ok(text.startsWith(NDNF_DEC_PLAIN_PREFIX), "prefix got=" + text.slice(0, 40));
-    assert.ok(text.includes(NDNF_DEC_PLAIN_HAS), "has merchant fields");
+    assert.strictEqual(
+      text,
+      NDNF_DEC_PLAIN,
+      "decrypt plaintext must match official example byte-for-byte; got_len=" +
+        Buffer.byteLength(text, "utf8") +
+        " expect_len=" +
+        Buffer.byteLength(NDNF_DEC_PLAIN, "utf8")
+    );
     console.log("INFO decrypt_ok bytes", Buffer.byteLength(text, "utf8"));
   });
 
-  await t("padding lengths that distinguish 16-byte vs 32-byte blocks", async () => {
+  await t("padding lengths that distinguish 16-byte vs 32-byte blocks via C.tradeInfoEncrypt", async () => {
     const lengths = [10, 20, 42, 48];
     const diffs = [];
     const sames = [];
     for (const n of lengths) {
-      const plain = "x".repeat(n);
-      const toolHex = await tool32EncryptHex(plain, NP_KEY, NP_IV);
-      const opensslHex = opensslPkcs7EncryptHex(plain, NP_KEY, NP_IV);
+      // 用單一參數值湊出指定 UTF-8 位元組長度的 query：k= + value
+      // query = "k=" + value → 2 + value.length = n  ⇒ value.length = n - 2
+      assert.ok(n >= 2, "n too small");
+      const value = "x".repeat(n - 2);
+      const r = await C.tradeInfoEncrypt([{ key: "k", value }], NP_KEY, NP_IV);
+      assert.strictEqual(r.ok, true, (r.errors || []).join("; "));
+      assert.strictEqual(r.queryBytes, n, "queryBytes");
+      const toolHex = String(r.tradeInfo || "").toLowerCase();
+      const opensslHex = opensslPkcs7EncryptHex(r.query, NP_KEY, NP_IV);
       const row = { n, pad16: padLen(n, 16), pad32: padLen(n, 32), same: toolHex === opensslHex };
       if (row.same) sames.push(row); else diffs.push(row);
       console.log("INFO pad-compare", JSON.stringify(row));
