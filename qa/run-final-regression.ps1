@@ -62,7 +62,8 @@ $results += Run-Step "js-syntax" {
     node --check $f
     if ($LASTEXITCODE -ne 0) { $fail = 1; Write-Host "SYNTAX_FAIL $f" }
   }
-  if ($fail -ne 0) { exit 1 } else { exit 0 }
+  # 不可用 exit（會結束整個回歸腳本）；以 LASTEXITCODE 回傳
+  $global:LASTEXITCODE = $fail
 }
 $results += Run-Step "py-syntax" {
   $fail = 0
@@ -72,7 +73,7 @@ $results += Run-Step "py-syntax" {
     python -m py_compile $f
     if ($LASTEXITCODE -ne 0) { $fail = 1; Write-Host "SYNTAX_FAIL $f" }
   }
-  if ($fail -ne 0) { exit 1 } else { exit 0 }
+  $global:LASTEXITCODE = $fail
 }
 $results += Run-Step "p3qa" { $env:OUT = Join-Path $QaJsonDir "p3qa-$short.json"; node qa/p3qa.js }
 $results += Run-Step "p4qa" { $env:OUT = Join-Path $QaJsonDir "p4qa-$short.json"; node qa/p4qa.js }
