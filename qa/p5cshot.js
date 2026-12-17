@@ -299,9 +299,10 @@ async function safeClick(page, sel, { required = false } = {}) {
       await soft("aes-wait-dec", () => page.waitForSelector(".tk-verdict.is-ok, .tk-verdict.is-warn, [data-result]:not([hidden])", { timeout: 12000 }), { required: true });
       await shot(page, name("aes", "after-decrypt"));
 
-      // Webhook + 長 payload
+      // Webhook + 長 payload（此工具無 data-example，改填示範 payload）
       await page.goto(BASE + "/tools/webhook-inspector/", { waitUntil: "networkidle" });
-      await safeClick(page, "[data-example]", { required: true });
+      const sampleWh = "RtnCode=1&MerchantTradeNo=P5CSHOT001&MerchantID=2000132&TradeAmt=100&CheckMacValue=DEADBEEF";
+      await soft("webhook-sample-fill", () => page.locator("textarea").first().fill(sampleWh), { required: true });
       await safeClick(page, "[data-run]", { required: true });
       await page.waitForTimeout(400);
       await shot(page, name("webhook", "after-parse"));
