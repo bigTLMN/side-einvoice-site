@@ -13,15 +13,17 @@ from __future__ import annotations
 
 import ast
 import os
-import re
+import xml.etree.ElementTree as ET
+from urllib.parse import urlsplit
 import subprocess
 import sys
 from pathlib import Path
 
+SITE_ORIGIN = "https://einvoice.tmfdesk.com"
 EXPECTED_NEW_TOOL_URLS = frozenset({
-    "/tools/api-error-codes/",
-    "/tools/json-formatter/",
-    "/tools/url-encode-decode/",
+    SITE_ORIGIN + "/tools/api-error-codes/",
+    SITE_ORIGIN + "/tools/json-formatter/",
+    SITE_ORIGIN + "/tools/url-encode-decode/",
 })
 
 EXPECTED_NEW_PATHS = frozenset({
@@ -46,48 +48,53 @@ SITEMAP_FAIL_PREFIX = "sitemap.xml URL 清單："
 
 
 def parse_sitemap_urls(public_root: str) -> set[str]:
+    """Parse XML, retaining the entire absolute URL (including scheme/host)."""
     path = Path(public_root) / "sitemap.xml"
-    text = path.read_text(encoding="utf-8")
-    return set(re.findall(r"<loc>(.*?)</loc>", text))
-
-
-def url_path(loc: str) -> str:
-    """https://einvoice.tmfdesk.com/tools/x/ → /tools/x/"""
-    m = re.match(r"^https?://[^/]+(/.*)$", loc.strip())
-    if m:
-        return m.group(1)
-    if loc.startswith("/"):
-        return loc
-    return loc
-
-
-def sitemap_paths(public_root: str) -> set[str]:
-    return {url_path(u) for u in parse_sitemap_urls(public_root)}
+    root = ET.parse(path).getroot()
+    if root.tag == "{http://www.sitemaps.org/schemas/sitemap/0.9}urlset":
+        prefix = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+    elif root.tag == "urlset":
+        prefix = ""
+    else:
+        raise ValueError("unexpected sitemap XML root")
+    urls = set()
+    for entry in root:
+        if entry.tag != prefix + "url":
+            raise ValueError("unexpected sitemap URL entry")
+        locs = entry.findall(prefix + "loc")
+        if len(locs) != 1 or not locs[0].text or len(locs[0]):
+            raise ValueError("sitemap URL entry must contain one loc")
+        url = locs[0].text.strip()
+        parts = urlsplit(url)
+        if parts.scheme not in {"http", "https"} or not parts.netloc or any(c.isspace() for c in url):
+            raise ValueError("invalid absolute sitemap URL: " + url)
+        urls.add(url)
+    if not urls:
+        raise ValueError("empty sitemap URL set")
+    return urls
 
 
 def classify_sitemap(old_public: str, new_public: str) -> tuple[str, list[str]]:
-    """回傳 (status, messages)。status ∈ {ok, warn, fail}。"""
-    old_paths = sitemap_paths(old_public)
-    new_paths = sitemap_paths(new_public)
-    missing = sorted(old_paths - new_paths)
-    added = sorted(new_paths - old_paths)
+    """Require exact full URL union, even if none of the new URLs were added."""
+    try:
+        old_urls = parse_sitemap_urls(old_public)
+        new_urls = parse_sitemap_urls(new_public)
+    except (OSError, ET.ParseError, ValueError) as exc:
+        return "fail", ["sitemap XML 無法解析：" + str(exc)]
+    required = old_urls | EXPECTED_NEW_TOOL_URLS
+    missing_old = sorted(old_urls - new_urls)
+    missing_tools = sorted(EXPECTED_NEW_TOOL_URLS - new_urls)
+    unexpected = sorted(new_urls - required)
     msgs = []
-    if missing:
-        msgs.append("sitemap 缺少舊站 URL：%s" % missing)
-    unexpected = [p for p in added if p not in EXPECTED_NEW_TOOL_URLS]
+    if missing_old:
+        msgs.append("sitemap 缺少舊站 URL：%s" % missing_old)
+    if missing_tools:
+        msgs.append("sitemap 新增工具 URL 不完整：%s" % missing_tools)
     if unexpected:
         msgs.append("sitemap 出現非預期新增 URL：%s" % unexpected)
-    expected_added = [p for p in added if p in EXPECTED_NEW_TOOL_URLS]
-    if missing or unexpected:
+    if new_urls != required:
         return "fail", msgs
-    if expected_added:
-        msgs.append("sitemap 預期新增三工具 URL：%s" % expected_added)
-        # 必須恰好是三個（集合相等）
-        if set(expected_added) != EXPECTED_NEW_TOOL_URLS:
-            msgs.append("sitemap 新增工具 URL 不完整：期望 %s" % sorted(EXPECTED_NEW_TOOL_URLS))
-            return "fail", msgs
-        return "warn", msgs
-    return "ok", ["sitemap URL 集合與舊站相同"]
+    return "warn", ["sitemap 預期新增三工具 URL：%s" % sorted(EXPECTED_NEW_TOOL_URLS)]
 
 
 def parse_meta_diff_keys(fail_line: str) -> set[str] | None:
@@ -100,7 +107,7 @@ def parse_meta_diff_keys(fail_line: str) -> set[str] | None:
         diff = ast.literal_eval(payload)
     except (SyntaxError, ValueError):
         return None
-    if not isinstance(diff, dict):
+    if not isinstance(diff, dict) or not diff or not all(isinstance(k, str) for k in diff):
         return None
     return set(diff.keys())
 
@@ -128,28 +135,36 @@ def list_added_files(old_public: str, new_public: str) -> set[str]:
         for dp, _, fs in os.walk(root):
             for f in fs:
                 p = os.path.relpath(os.path.join(dp, f), root).replace("\\", "/")
-                if p.startswith("assets/"):
-                    continue
                 out.add(p)
         return out
     return walk(new_public) - walk(old_public)
 
 
-def extract_fail_lines(out: str) -> list[str]:
-    fails = []
-    in_fail = False
-    for line in out.splitlines():
-        if line.startswith("== FAIL"):
-            in_fail = True
-            continue
-        if line.startswith("== "):
-            in_fail = False
-            continue
-        if in_fail:
-            t = line.strip()
-            if not t or t == "無":
-                continue
-            fails.append(t)
+def extract_fail_lines(out: str, returncode: int, stderr: str = "") -> list[str]:
+    """Only deliberate, complete seo_diff.py exit 0/1 results may be classified.
+
+    A traceback, missing/truncated result block, or inconsistent exit is a
+    wrapper failure, not an expected SEO difference.
+    """
+    if returncode not in (0, 1) or stderr.strip():
+        raise ValueError("原始 SEO 檢查異常 (exit=%s)" % returncode)
+    lines = out.splitlines()
+    headers = [i for i, line in enumerate(lines) if line.startswith("== ")]
+    expected_headers = ["== PASS", "== WARN（非破壞性，需人工確認）", "== FAIL"]
+    if [lines[i] for i in headers] != expected_headers or headers[0] != 0:
+        raise ValueError("原始 SEO 結果區塊缺少或格式錯誤")
+    if not any(line.strip() for line in lines[headers[0]+1:headers[1]]):
+        raise ValueError("原始 SEO PASS 區塊缺少")
+    raw = [line for line in lines[headers[2]+1:] if line.strip()]
+    if not raw or any(not line.startswith("  ") for line in raw):
+        raise ValueError("原始 SEO FAIL 區塊缺少或不完整")
+    fails = [line.strip() for line in raw]
+    if fails == ["無"]:
+        fails = []
+    elif "無" in fails:
+        raise ValueError("原始 SEO FAIL 區塊矛盾")
+    if bool(fails) != (returncode == 1):
+        raise ValueError("原始 SEO EXIT 與 FAIL 區塊不一致")
     return fails
 
 
@@ -163,19 +178,23 @@ def main(argv: list[str] | None = None) -> int:
         print("OLD_PUBLIC 或 NEW_PUBLIC 不存在")
         return 2
 
-    r = subprocess.run(
-        [sys.executable, "qa/seo_diff.py", old, new],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    out = (r.stdout or "") + (r.stderr or "")
-    sys.stdout.write(out)
-
-    fails = extract_fail_lines(out)
     kept: list[str] = []
     expected: list[str] = []
+    fails: list[str] = []
+    try:
+        r = subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("seo_diff.py")), old, new],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="strict",
+        )
+        print(r.stdout or "", end="")
+        if r.stderr:
+            print(r.stderr, end="", file=sys.stderr)
+        fails = extract_fail_lines(r.stdout or "", r.returncode, r.stderr or "")
+    except (OSError, UnicodeError, ValueError) as exc:
+        kept.append("原始 SEO 檢查未產生有效結果：" + str(exc))
 
     # 1) sitemap：直接讀檔，不依賴訊息字串格式
     sm_status, sm_msgs = classify_sitemap(old, new)
@@ -211,8 +230,7 @@ def main(argv: list[str] | None = None) -> int:
         expected.append("預期新增檔案：%s" % expected_files)
     # 新站必須具備三個新工具頁（不論是否相對舊站為「新增」）
     for tool_url in EXPECTED_NEW_TOOL_URLS:
-        parts = tool_url.strip("/").split("/")
-        rel_html = "/".join(parts) + "/index.html"
+        rel_html = urlsplit(tool_url).path.strip("/") + "/index.html"
         if not (Path(new) / rel_html).is_file():
             kept.append("新站缺少預期工具頁：%s" % rel_html)
 
@@ -230,6 +248,7 @@ def main(argv: list[str] | None = None) -> int:
         print("  無")
     print("EXPECTED_NEW_PATHS", sorted(EXPECTED_NEW_PATHS))
     print("PHASE5C_SITEMAP_STATUS", sm_status)
+    print("PHASE5C_RESULT", "FAIL" if kept else "PASS")
     return 1 if kept else 0
 
 
