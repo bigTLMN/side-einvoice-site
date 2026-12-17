@@ -131,10 +131,12 @@ const results = []; const R = (name, status, detail) => { results.push({ name, s
     await pg.fill('#kb-q', 'qqqqq'); await pg.waitForTimeout(150); const empty = await pg.$eval('.kb-empty', e => !e.hidden);
     await pg.fill('#kb-q', '');
     await pg.goto(BASE + '/articles/?topic=payment', { waitUntil: 'networkidle' }); const nPay = await vis();
+    const paymentUrls = await pg.$$eval('.kb-grid .acard', x => x.filter(e => !e.hidden).map(e => e.querySelector('a').getAttribute('href')).sort());
+    const expectedPaymentUrls = ['/articles/ecpay-checkmacvalue-guide/', '/articles/newebpay-mpg-tutorial/', '/articles/woocommerce-ecpay-faq/'];
     const pressed = await pg.$eval('.fchip[data-value=payment]', e => e.getAttribute('aria-pressed'));
     await pg.screenshot({ path: OUT + '/features/list-filter-payment.png' });
-    R('article list filters (topic/lang), search, empty state, URL param preset', nLog === 1 && u1.includes('topic=logistics') && nPhp === 1 && nQ >= 1 && empty && nPay === 2 && pressed === 'true' ? 'PASS' : 'FAIL',
-      'all(no filter, excl featured)=' + all + ' logistics=' + nLog + ' php=' + nPhp + ' q折讓=' + nQ + ' payment=' + nPay);
+    R('article list filters (topic/lang), search, empty state, URL param preset', nLog === 1 && u1.includes('topic=logistics') && nPhp === 1 && nQ >= 1 && empty && nPay === 3 && JSON.stringify(paymentUrls) === JSON.stringify(expectedPaymentUrls) && pressed === 'true' ? 'PASS' : 'FAIL',
+      'all(no filter, excl featured)=' + all + ' logistics=' + nLog + ' php=' + nPhp + ' q折讓=' + nQ + ' payment=' + nPay + ' urls=' + paymentUrls.join(','));
     await pg.selectOption('#kb-sort', 'date'); R('sort select works', pg.url().includes('sort=date') ? 'PASS' : 'FAIL');
     R('load-more hidden when <= 8 results (real pagination, not fake button)', await pg.$eval('#kb-more', e => e.hidden) ? 'PASS' : 'FAIL');
   } catch (e) { R('list features', 'FAIL', e.message.slice(0, 160)); }

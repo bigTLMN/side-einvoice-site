@@ -9,6 +9,7 @@ import re
 import subprocess
 import unittest
 from pathlib import Path
+from urllib.parse import parse_qsl
 
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = "newebpay-mpg-tutorial"
@@ -39,7 +40,15 @@ def fixture(name):
 KEY, IV, PLAIN, EXPECTED_HEX = map(fixture, ["NP_KEY", "NP_IV", "NDNF_PLAIN", "NDNF_ENC_HEX"])
 # The JS hex initializer includes a whitespace replace pattern and an empty string.
 assert re.fullmatch(r"[0-9a-f]+", EXPECTED_HEX)
-EXPECTED_SHA = hashlib.sha256(f"HashKey={KEY}&{EXPECTED_HEX}&HashIV={IV}".encode()).hexdigest().upper()
+# NDNF-1.2.6 §4.1.2 p22 and §4.1.3 p24, independently checked against supplied PDF.
+EXPECTED_SHA = "84E4D9F96537E029F8450BE1E759080F9AF6995921B7F6F9AAFDDD2C36E7B287"
+RESPONSE_HEX = fixture("NDNF_DEC_HEX")
+RESPONSE_PLAIN = fixture("NDNF_DEC_PLAIN")
+RESPONSE_SHA = "C80876AEBAC0036268C0E240E5BFF69C0470DE9606EEE083C5C8DD64FDB3347A"
+PAIRS = parse_qsl(PLAIN, keep_blank_values=True)
+ESCAPE_PAIRS = [("a", "中文 ~*+&!'()"), ("b", ""), ("c", "a/b")]
+ESCAPE_EXPECTED = "a=%E4%B8%AD%E6%96%87+%7E%2A%2B%26%21%27%28%29&b=&c=a%2Fb"
+assert hashlib.sha256(f"HashKey={KEY}&{EXPECTED_HEX}&HashIV={IV}".encode()).hexdigest().upper() == EXPECTED_SHA
 SYNTHETIC = "MerchantID=TEST&ItemDesc=%E6%B8%AC%E8%A9%A6&Note=a%2Bb"
 BAD_SHA = ("0" if EXPECTED_SHA[0] != "0" else "1") + EXPECTED_SHA[1:]
 
@@ -74,9 +83,15 @@ class ContentTests(unittest.TestCase):
         ns = {}
         exec(compile(snippet("python"), str(ARTICLE), "exec"), ns)
         enc, sha, verify = (ns[n] for n in ("encrypt_trade_info", "trade_sha", "verify_and_decrypt"))
+        build = ns["build_trade_query"]
+        self.assertEqual(build(PAIRS), PLAIN)
+        self.assertEqual(build(ESCAPE_PAIRS), ESCAPE_EXPECTED)
+        with self.assertRaises(ValueError):
+            build([("a", "1"), ("a", "2")])
         self.assertEqual(enc(PLAIN, KEY, IV), EXPECTED_HEX)
         self.assertEqual(sha(EXPECTED_HEX, KEY, IV), EXPECTED_SHA)
         self.assertEqual(verify(EXPECTED_HEX, EXPECTED_SHA, KEY, IV), PLAIN)
+        self.assertEqual(verify(RESPONSE_HEX, RESPONSE_SHA, KEY, IV), RESPONSE_PLAIN)
         encrypted = enc(SYNTHETIC, KEY, IV)
         self.assertEqual(verify(encrypted, sha(encrypted, KEY, IV), KEY, IV), SYNTHETIC)
         for size in (0, 1, 15, 16, 17, 31, 32, 33):
@@ -93,13 +108,19 @@ class ContentTests(unittest.TestCase):
 
     def test_node_documented_example(self):
         data = json.dumps(dict(key=KEY, iv=IV, plain=PLAIN, hex=EXPECTED_HEX,
-                               sha=EXPECTED_SHA, synthetic=SYNTHETIC, badSha=BAD_SHA))
+                               sha=EXPECTED_SHA, synthetic=SYNTHETIC, badSha=BAD_SHA,
+                               pairs=PAIRS, escapePairs=ESCAPE_PAIRS, escapeExpected=ESCAPE_EXPECTED,
+                               responseHex=RESPONSE_HEX, responseSha=RESPONSE_SHA, responsePlain=RESPONSE_PLAIN))
         script = snippet("js") + """
 const assert = require("node:assert/strict");
 const d = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+assert.equal(buildTradeQuery(d.pairs), d.plain);
+assert.equal(buildTradeQuery(d.escapePairs), d.escapeExpected);
+assert.throws(() => buildTradeQuery([["a", "1"], ["a", "2"]]));
 assert.equal(encryptTradeInfo(d.plain, d.key, d.iv), d.hex);
 assert.equal(tradeSha(d.hex, d.key, d.iv), d.sha);
 assert.equal(verifyAndDecrypt(d.hex, d.sha, d.key, d.iv), d.plain);
+assert.equal(verifyAndDecrypt(d.responseHex, d.responseSha, d.key, d.iv), d.responsePlain);
 const ct = encryptTradeInfo(d.synthetic, d.key, d.iv);
 assert.equal(verifyAndDecrypt(ct, tradeSha(ct, d.key, d.iv), d.key, d.iv), d.synthetic);
 for (const n of [0, 1, 15, 16, 17, 31, 32, 33]) {

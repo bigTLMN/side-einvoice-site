@@ -361,10 +361,10 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
   // ---------- 文章頁新增區塊不改動原內容
   await T('article learn block / lang jump', async () => {
     const { ctx, pg } = await mk(1440); const out = [];
-    for (const a of articles) { await pg.goto(BASE + a.u, { waitUntil: 'networkidle' }); out.push(await pg.evaluate(() => ({ n: document.querySelectorAll('.learn li').length, h: Math.round((document.querySelector('.learn') || { getBoundingClientRect: () => ({ height: 0 }) }).getBoundingClientRect().height), inContent: !!document.querySelector('.content .learn'), h1: document.querySelectorAll('h1').length, lang: [...document.querySelectorAll('.lang-jump a')].map(x => x.getAttribute('href')) }))); }
-    const lj = out.find(o => o.lang.length);
+    for (const a of articles) { await pg.goto(BASE + a.u, { waitUntil: 'networkidle' }); out.push(await pg.evaluate(() => ({ url: location.pathname, n: document.querySelectorAll('.learn li').length, h: Math.round((document.querySelector('.learn') || { getBoundingClientRect: () => ({ height: 0 }) }).getBoundingClientRect().height), inContent: !!document.querySelector('.content .learn'), h1: document.querySelectorAll('h1').length, lang: [...document.querySelectorAll('.lang-jump a')].map(x => x.getAttribute('href')) }))); }
+    const lj = out.find(o => o.url === A2);
     let jumpOk = false; if (lj) { await pg.goto(BASE + A2, { waitUntil: 'networkidle' }); await pg.click('.lang-jump a >> nth=1'); await pg.waitForTimeout(500); jumpOk = await pg.evaluate(() => { const e = document.getElementById(decodeURIComponent(location.hash.slice(1))); const t = e.getBoundingClientRect().top; return t > 50 && t < 220; }); }
-    R('「本篇你將學會」on all 4 articles (3–4 points, outside article body, single H1)', out.every(o => o.n >= 3 && o.n <= 4 && !o.inContent && o.h1 === 1), JSON.stringify(out));
+    R('「本篇你將學會」on all 5 articles (3–4 points, outside article body, single H1)', out.length === 5 && out.every(o => o.n >= 3 && o.n <= 4 && !o.inContent && o.h1 === 1), JSON.stringify(out));
     R('CheckMacValue language jump links (Python / Node.js / PHP) reach the original sections', !!lj && lj.lang.length === 3 && jumpOk, JSON.stringify(lj));
     await ctx.close();
   });
