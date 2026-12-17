@@ -49,7 +49,11 @@ $pyFiles = @(Get-ChildItem -Path . -Recurse -Filter *.py -File | Where-Object { 
 $results = @()
 $results += Run-Step "build-check" { python build.py --check }
 $results += Run-Step "build" { python build.py; if (Test-Path public\p5aqa.json) { Remove-Item public\p5aqa.json -Force }; if (Test-Path public\p5bqa.json) { Remove-Item public\p5bqa.json -Force }; Get-ChildItem public -Filter '*qa*.json' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "WARN leftover $($_.Name)" } }
-$results += Run-Step "validate-api-error-codes" { python qa/validate_api_error_codes.py; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m unittest qa.test_validate_api_error_codes }
+$results += Run-Step "validate-api-error-codes" {
+  python qa/validate_api_error_codes.py
+  if ($LASTEXITCODE -ne 0) { $global:LASTEXITCODE = $LASTEXITCODE; return }
+  python -m unittest qa.test_validate_api_error_codes
+}
 $results += Run-Step "tool-core-test" { node qa/tool-core-test.js }
 $results += Run-Step "padding-boundary" { node qa/padding-boundary-test.js }
 $results += Run-Step "ndnf-padding-compat" { node qa/ndnf-padding-compat-test.js }
@@ -85,7 +89,7 @@ $results += Run-Step "p5cqa" { node qa/p5cqa.js }
 $results += Run-Step "seo-diff" {
   if (Test-Path qa/seo-diff.js) { node qa/seo-diff.js }
   elseif (Test-Path qa/seo_diff.py) { python qa/seo_diff.py }
-  else { Write-Host "SEO_DIFF_SCRIPT_NOT_FOUND"; exit 0 }
+  else { Write-Host "SEO_DIFF_SCRIPT_NOT_FOUND"; $global:LASTEXITCODE = 0 }
 }
 
 $summary = Join-Path $LogDir "final-regression-summary-$short-$stamp.json"
