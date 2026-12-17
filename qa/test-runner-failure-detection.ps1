@@ -35,8 +35,8 @@ function Invoke-ProbeCase {
   # 更精確：必須等於期望
   $ok = ($code -eq $ExpectRunnerExit)
   $status = if ($ok) { "PASS" } else { "FAIL" }
-  Write-Host "$status case=$Id behavior=$Behavior runner_exit=$code expect=$ExpectRunnerExit"
-  foreach ($line in $output) { Write-Host "  | $line" }
+  Write-Output "$status case=$Id behavior=$Behavior runner_exit=$code expect=$ExpectRunnerExit"
+  foreach ($line in $output) { Write-Output "  | $line" }
   return [pscustomobject]@{
     id = $Id
     behavior = $Behavior
@@ -66,7 +66,7 @@ $allPassCode = $LASTEXITCODE
 $allPassOut | Set-Content -Path $allPassLog -Encoding utf8
 $dOk = ($allPassCode -eq 0)
 $dStatus = if ($dOk) { "PASS" } else { "FAIL" }
-Write-Host "$dStatus case=d-all-pass behavior=all-pass runner_exit=$allPassCode expect=0"
+Write-Output "$dStatus case=d-all-pass behavior=all-pass runner_exit=$allPassCode expect=0"
 $cases += [pscustomobject]@{
   id = "d-all-pass"
   behavior = "all-pass"
@@ -77,8 +77,8 @@ $cases += [pscustomobject]@{
 }
 
 $failed = @($cases | Where-Object { $_.status -ne "PASS" }).Count
-Write-Host "TOTAL $($cases.Count) PASS $($cases.Count - $failed) FAIL $failed"
+Write-Output "TOTAL $($cases.Count) PASS $($cases.Count - $failed) FAIL $failed"
 foreach ($c in $cases) {
-  Write-Host "RESULT $($c.status) $($c.id) runner_exit=$($c.runner_exit) expect=$($c.expect)"
+  Write-Output "RESULT $($c.status) $($c.id) runner_exit=$($c.runner_exit) expect=$($c.expect)"
 }
 exit $(if ($failed -gt 0) { 1 } else { 0 })

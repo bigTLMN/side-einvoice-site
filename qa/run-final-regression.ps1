@@ -49,7 +49,16 @@ function Parse-SuiteStats {
       $notTested = 0
       $parsed = $true
     }
-    # Wrote ... FAIL=N  (p5bqa) — weak; treat FAIL count only
+    # Wrote ... PASS=A FAIL=B [PARTIAL=C] [NOT_TESTED=D]  (p5cqa)
+    elseif ($line -match 'Wrote\s+.+\sPASS=(\d+)\s+FAIL=(\d+)(?:\s+PARTIAL=(\d+))?(?:\s+NOT_TESTED=(\d+))?') {
+      $pass = [int]$Matches[1]
+      $fail = [int]$Matches[2]
+      if ($Matches[3]) { $partial = [int]$Matches[3] } else { $partial = 0 }
+      if ($Matches[4]) { $notTested = [int]$Matches[4] } else { $notTested = 0 }
+      $total = $pass + $fail + $partial + $notTested
+      $parsed = $true
+    }
+    # Wrote ... FAIL=N  (p5bqa)
     elseif ($line -match 'Wrote\s+\S+\s+FAIL=(\d+)') {
       $fail = [int]$Matches[1]
       if ($null -eq $pass) { $pass = 0 }
@@ -88,7 +97,11 @@ function Get-LogVerdict {
   if ($logText -notmatch '(?m)^HEAD=') { $reasons += "log missing HEAD" }
   if ($ExitCode -ne 0) { $reasons += "exit_code=$ExitCode" }
 
+  # 若管線未捕捉到 stats（例如子腳本 Write-Host），回退解析 log 全文
   $stats = Parse-SuiteStats -Lines $OutputLines
+  if (-not $stats.parsed -and $logText) {
+    $stats = Parse-SuiteStats -Lines ($logText -split "`r?`n")
+  }
   if ($RequireStats) {
     if (-not $stats.parsed) {
       $reasons += "missing or unparsable RESULT stats"
