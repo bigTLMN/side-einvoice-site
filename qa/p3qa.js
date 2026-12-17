@@ -84,7 +84,14 @@ const results = []; const R = (name, ok, detail) => { results.push({ name, statu
     R('P5 emerald primary CTA kept (light #0F766E)', cta.length > 0 && cta.every(c => c === 'rgb(15, 118, 110)'), cta.join(','));
     await ctx.close();
   }
+  if (process.env.FORCE_FAIL_PROBE === '1') {
+    R('FORCE_FAIL_PROBE', false, 'intentional probe — must force non-zero exit');
+  }
   fs.writeFileSync(OUT, JSON.stringify({ results, M }, null, 1));
-  const f = results.filter(r => r.status !== 'PASS'); console.log('TOTAL', results.length, 'PASS', results.length - f.length, 'FAIL', f.length);
+  const fails = results.filter(r => r.status === 'FAIL');
+  const pass = results.filter(r => r.status === 'PASS');
+  console.log('SUITE p3qa.js');
+  console.log('TOTAL', results.length, 'PASS', pass.length, 'FAIL', fails.length);
   await b.close();
-})();
+  process.exit(fails.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

@@ -172,11 +172,19 @@ for (const p of list) {
       "--quiet",
       "--chrome-flags=--headless --no-sandbox",
     ];
-    if (p === "/" && i === 1 && process.env.LH_TRACE === "1") {
-      // Gathering full traces via CLI extra flags is brittle; prefer separate LH_TRACE_PAGES runs.
-      args.push("--quiet");
+    // LH_TRACE=1：首頁第 1 次 run 儲存 assets／trace；或 LH_TRACE_PAGES=/path1,/path2 指定頁面
+    const tracePages = (process.env.LH_TRACE_PAGES || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const wantTrace = i === 1 && (
+      process.env.LH_TRACE === "1" && (p === "/" || tracePages.includes(p))
+      || (tracePages.length > 0 && tracePages.includes(p))
+    );
+    if (wantTrace) {
+      args.push("--save-assets");
     }
-    console.log("LH", label, sha.slice(0, 7), url, "run", i);
+    console.log("LH", label, sha.slice(0, 7), url, "run", i, wantTrace ? "TRACE" : "");
     const r = spawnSync(process.execPath, args, { encoding: "utf8", maxBuffer: 40 * 1024 * 1024 });
     if (r.status !== 0) {
       console.error(r.stderr || r.stdout || "lighthouse failed");
@@ -193,6 +201,31 @@ for (const p of list) {
       console.error("missing report for", slug, i);
       scores.push(null);
       continue;
+    }
+    if (wantTrace) {
+      // Lighthouse 13：--save-assets 會在 report 旁產生 .trace.json 或 assets 目錄
+      const traceCandidates = [
+        `${outBase}.trace.json`,
+        `${outBase}-0.trace.json`,
+        path.join(OUT, `${slug}-run${i}.trace.json`),
+        path.join(`${outBase}.report.html`, "..", `${path.basename(outBase)}-0.trace.json`),
+      ];
+      let saved = false;
+      for (const t of traceCandidates) {
+        if (fs.existsSync(t)) {
+          const dest = path.join(OUT, `${slug}-run${i}.trace.json`);
+          if (path.resolve(t) !== path.resolve(dest)) fs.copyFileSync(t, dest);
+          console.log("TRACE_SAVED", dest);
+          saved = true;
+          break;
+        }
+      }
+      // 掃描 OUT 內剛產生的 trace
+      if (!saved) {
+        const hits = fs.readdirSync(OUT).filter((f) => f.endsWith(".trace.json") && f.includes(slug));
+        if (hits.length) console.log("TRACE_FOUND", hits.join(","));
+        else console.warn("TRACE_MISSING for", slug, "(LH_TRACE requested but no .trace.json produced)");
+      }
     }
     const data = JSON.parse(fs.readFileSync(found, "utf8"));
     const cats = data.categories || {};

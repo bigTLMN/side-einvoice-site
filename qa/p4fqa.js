@@ -120,7 +120,12 @@ const sdWait = async (p) => {
     await ctx.close();
   }
   await b.close();
+  if (process.env.FORCE_FAIL_PROBE === '1') {
+    R('FORCE_FAIL_PROBE', false, 'intentional probe — must force non-zero exit');
+  }
   fs.mkdirSync(require('path').dirname(OUT), { recursive: true }); fs.writeFileSync(OUT, JSON.stringify(results, null, 1));
   const c = s => results.filter(r => r.status === s).length;
+  console.log('SUITE p4fqa.js');
   console.log('TOTAL', results.length, 'PASS', c('PASS'), 'FAIL', c('FAIL'), 'PARTIAL', c('PARTIAL'), 'NOT_TESTED', c('NOT_TESTED'));
-})();
+  process.exit(c('FAIL') ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

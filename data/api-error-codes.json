@@ -1759,7 +1759,7 @@
         "MerchantOrderNo 重複"
       ],
       "troubleshooting_steps": [
-        "更換未使用過的商店訂單編號後重試（官方定義）"
+        "更換未使用過的商店訂單編號後重試（建議）"
       ],
       "source_url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
       "source_document": "藍新金流《線上交易─幕前支付技術串接手冊》NDNF-1.2.6 第 5 章 錯誤代碼表（PDF 內頁碼 91–93）",

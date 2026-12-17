@@ -592,14 +592,20 @@ async function main() {
   R("error-codes site-authored steps marked （建議） (MPG01009)", card.steps.some((t) => t.startsWith("（建議）")), JSON.stringify(card.steps));
   R("error-codes MPG01009 source link is newebpay.com", card.srcHosts.length >= 1 && card.srcHosts.every((h) => /^(www\.)?newebpay\.com$/.test(h)), JSON.stringify(card.srcHosts));
 
-  // exact search
+  // exact search — 必須確認已真正跑完搜尋並出現預期卡片，而非只確認函式被呼叫
   net.length = 0;
   await pg.fill("#err-q", "10100058");
   await pg.click("[data-run]");
-  await pg.waitForSelector("[data-err-list] .tk-err-card.is-exact, [data-err-list]", { timeout: 10000 });
+  await pg.waitForSelector("[data-err-list] .tk-err-card.is-exact, [data-err-list] .tk-err-card", { timeout: 10000 });
   const exactBody = await pg.locator("[data-err-list]").innerText().catch(() => "");
   const exactMeta = await pg.locator("[data-err-meta]").innerText().catch(() => "");
-  R("error-codes exact code search", /10100058/.test(exactBody) && /精確/.test(exactMeta), exactMeta + " | " + exactBody.slice(0, 100));
+  const exactStatus = await pg.locator("[data-err-status]").innerText().catch(() => "");
+  const exactCards = await pg.locator("[data-err-list] .tk-err-card").count();
+  R(
+    "error-codes exact code search completed with expected card",
+    exactCards >= 1 && /10100058/.test(exactBody) && (/精確/.test(exactMeta) || /精確/.test(exactStatus) || /1\s*筆/.test(exactStatus + exactMeta)),
+    JSON.stringify({ exactMeta: exactMeta.slice(0, 80), exactStatus: exactStatus.slice(0, 80), exactCards, body: exactBody.slice(0, 120) })
+  );
   const searchNet = net.filter((r) => /\/data\/api-error-codes\.json/.test(r.url) || (!r.url.startsWith(BASE) && r.type !== "document"));
   R("error-codes search is local (no re-fetch)", searchNet.length === 0, JSON.stringify(searchNet.slice(0, 3)));
 
@@ -838,11 +844,18 @@ async function main() {
     await waitKbReady(pg);
     await pg.fill("#err-q", MARKER);
     await pg.click("[data-run]");
-    await waitToolSettled(pg, "[data-err-status], .tk-err-empty, .tk-err-card");
+    await waitToolSettled(pg, "[data-err-status], .tk-err-empty, .tk-err-card, [data-err-empty]");
   }, [MARKER]);
   const errStatus = await pg.locator("[data-err-status]").innerText().catch(() => "");
-  const errEmpty = await pg.locator(".tk-err-empty").count();
-  R("api-error-codes marker search ran (empty or status updated)", errEmpty >= 1 || /0|無|沒有|筆/.test(errStatus), "status=" + errStatus.slice(0, 80));
+  const errEmptyVisible = await pg.locator("[data-err-empty], .tk-err-empty").first().isVisible().catch(() => false);
+  const errEmptyText = await pg.locator("[data-err-empty], .tk-err-empty").first().innerText().catch(() => "");
+  const errListHasMarker = await pg.locator("[data-err-list]").innerText().catch(() => "");
+  // 虛構標記字串不應命中知識庫；必須看到「查無」類空狀態，且狀態／空區已更新
+  R(
+    "api-error-codes marker search completed (empty result for unknown marker)",
+    errEmptyVisible && /查無符合|沒有|0\s*筆|無符合/.test(errEmptyText + errStatus) && !new RegExp(MARKER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(errListHasMarker),
+    JSON.stringify({ errStatus: errStatus.slice(0, 100), errEmptyVisible, errEmptyText: errEmptyText.slice(0, 80) })
+  );
 
   // --- Webhook XSS textContent ---
   await pg.goto(BASE + "/tools/webhook-inspector/", { waitUntil: "networkidle" });

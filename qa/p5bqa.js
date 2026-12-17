@@ -8,7 +8,7 @@ const fs = require("fs");
 const path = require("path");
 
 const BASE = process.env.BASE || "http://127.0.0.1:8796";
-const OUT = process.env.OUT || path.join(__dirname, "..", "public", "p5bqa.json");
+const OUT = process.env.OUT || process.env.P5BQA_OUT || path.join(__dirname, "..", "..", "side-einvoice-phase5c-artifacts", "qa-json", "p5bqa.json");
 const CHROME = process.env.CHROME || process.env.EDGE ||
   (process.platform === "win32"
     ? "C:\\\\Program Files (x86)\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe"

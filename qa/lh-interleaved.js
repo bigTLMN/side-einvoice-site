@@ -22,7 +22,10 @@ const beforeSha = arg("before-sha", "5b703a8cf843fdad1c8be3bbbedf3ebbb895f6b6");
 const afterSha = arg("after-sha", "") || execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();
 const RUNS = Math.max(3, parseInt(arg("runs", process.env.LH_RUNS || "9"), 10) || 9);
 const short = afterSha.slice(0, 12);
-const OUT = path.join(__dirname, "..", "..", "side-einvoice-phase5c-artifacts", "lighthouse", `${short}-interleaved-r${RUNS}`);
+const artifactsRoot = process.env.LH_ARTIFACTS_ROOT
+  || path.join(__dirname, "..", "..", "side-einvoice-phase5c-artifacts");
+const outLabel = process.env.LH_OUT_LABEL || `${short}-interleaved-r${RUNS}`;
+const OUT = path.join(artifactsRoot, "lighthouse", outLabel);
 fs.mkdirSync(OUT, { recursive: true });
 
 const chrome = [
@@ -33,6 +36,7 @@ const chrome = [
 if (!chrome) { console.error("no chrome"); process.exit(1); }
 const lh = path.join(__dirname, "..", "node_modules", "lighthouse", "cli", "index.js");
 
+// 電子發票 API 封包產生器在 Phase 5B（5b703a8）已存在，必須納入 before／after。
 const sharedPages = [
   "/",
   "/articles/",
@@ -40,12 +44,13 @@ const sharedPages = [
   "/tools/",
   "/tools/ecpay-checkmacvalue/",
   "/tools/ecpay-invoice-aes/",
+  "/tools/ecpay-invoice-request/",
   "/tools/newebpay-tradeinfo/",
   "/tools/newebpay-tradesha/",
   "/tools/webhook-inspector/",
 ];
+// Phase 5C 真正新增的工具（5b703a8 無 before）
 const newOnlyPages = [
-  "/tools/ecpay-invoice-request/",
   "/tools/api-error-codes/",
   "/tools/json-formatter/",
   "/tools/url-encode-decode/",

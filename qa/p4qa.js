@@ -318,9 +318,32 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
     const norm = (s) => String(s || '').replace(/\r\n/g, '\n');
     R('generator: 複製諮詢內容 copies exact text; Email link prefilled via mailto (opens own mail app)', norm(clip) === norm(t2) && mail.startsWith('mailto:yixin0279@gmail.com?subject=') && decodeURIComponent(mail).includes('網站平台：Python'), mail.slice(0, 80));
     R('generator: secret-looking input warns and is left out of the text; normal API names not flagged', warn && !t3.includes('ejCk326UnaZWKisg') && warn2 && !t4.includes('pwFHCqoQZGmho4w6') && !warn3, JSON.stringify({ warn, warn2, warn3 }));
-    // 僅略過同源靜態 favicon GET（瀏覽器偶發重抓），其餘請求仍算失敗——不得上傳諮詢內容
-    const uploadish = reqs.filter((r) => !/^GET https?:\/\/[^/]+\/assets\/favicon\.svg$/i.test(r));
+    // 僅略過與 BASE 完全同源、無 query／hash 的靜態 favicon GET（瀏覽器偶發重抓）
+    // 不得接受其他主機、Port、協定或帶參數的路徑——其餘請求仍算失敗，不得上傳諮詢內容
+    const isAllowedFaviconGet = (line) => {
+      const m = String(line || '').match(/^(GET)\s+(\S+)$/i);
+      if (!m) return false;
+      try {
+        const u = new URL(m[2]);
+        const base = new URL(BASE);
+        return m[1].toUpperCase() === 'GET'
+          && u.origin === base.origin
+          && u.pathname === '/assets/favicon.svg'
+          && u.search === ''
+          && u.hash === '';
+      } catch (_) {
+        return false;
+      }
+    };
+    const uploadish = reqs.filter((r) => !isAllowedFaviconGet(r));
     R('generator: no network request while filling / copying / pressing Enter (nothing uploaded)', uploadish.length === 0, uploadish.join(' ') || reqs.join(' '));
+    // 規則自測：合法同源允許；外部網域／帶 query／非 GET 不得忽略
+    const faviconRuleOk = isAllowedFaviconGet('GET ' + new URL('/assets/favicon.svg', BASE).href)
+      && !isAllowedFaviconGet('GET https://evil.example/assets/favicon.svg')
+      && !isAllowedFaviconGet('GET ' + new URL('/assets/favicon.svg?x=1', BASE).href)
+      && !isAllowedFaviconGet('POST ' + new URL('/assets/favicon.svg', BASE).href)
+      && !isAllowedFaviconGet('GET ' + new URL('/assets/other.svg', BASE).href);
+    R('generator: favicon allowlist is same-origin GET /assets/favicon.svg only (no query/foreign host)', faviconRuleOk, '');
     R('generator: no field asks for API Key / HashKey / HashIV / credentials', !/API Key|HashKey|HashIV|金鑰|密碼/.test(formFields), formFields);
     await ctx.close();
   });
@@ -335,7 +358,12 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
     await ctx.close();
   });
   await b.close();
+  if (process.env.FORCE_FAIL_PROBE === '1') {
+    R('FORCE_FAIL_PROBE', false, 'intentional probe — must force non-zero exit');
+  }
   fs.writeFileSync(OUT, JSON.stringify(results, null, 1));
   const c = s => results.filter(r => r.status === s).length;
+  console.log('SUITE p4qa.js');
   console.log('TOTAL', results.length, 'PASS', c('PASS'), 'FAIL', c('FAIL'), 'PARTIAL', c('PARTIAL'), 'NOT_TESTED', c('NOT_TESTED'));
-})();
+  process.exit(c('FAIL') ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

@@ -291,9 +291,18 @@ const results = []; const R = (name, status, detail) => { results.push({ name, s
     } catch (e) { R('contrast ' + theme, 'FAIL', e.message.slice(0, 160)); }
   }
   await b.close();
+  if (process.env.FORCE_FAIL_PROBE === '1') {
+    R('FORCE_FAIL_PROBE', 'FAIL', 'intentional probe — must force non-zero exit');
+  }
   fs.writeFileSync(OUT + '/qa-results.json', JSON.stringify(results, null, 1));
-  const fails = results.filter(r => r.status !== 'PASS');
-  console.log('TOTAL', results.length, 'PASS', results.length - fails.length, 'FAIL', fails.length);
+  const fails = results.filter(r => r.status === 'FAIL');
+  const partial = results.filter(r => r.status === 'PARTIAL');
+  const notTested = results.filter(r => r.status === 'NOT_TESTED');
+  const pass = results.filter(r => r.status === 'PASS');
+  console.log('SUITE qa.js');
+  console.log('TOTAL', results.length, 'PASS', pass.length, 'FAIL', fails.length, 'PARTIAL', partial.length, 'NOT_TESTED', notTested.length);
   fails.forEach(f => console.log(f.status, f.name, f.detail));
   results.filter(r => !/^overflow|^console/.test(r.name)).forEach(r => console.log(r.status, r.name, r.detail));
-})();
+  // FAIL 必須非零；PARTIAL／NOT_TESTED 不視為整體通過失敗（由報告揭露）
+  process.exit(fails.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

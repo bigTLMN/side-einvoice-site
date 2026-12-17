@@ -99,6 +99,7 @@ def tradeinfo_docs():
 <li>模式：加密、解密；加密可同時計算 TradeSha</li>
 </ul>
 <p>不支援：呼叫藍新 API、產生可付款表單、或涵蓋非 MPG 幕前支付的其他藍新產品線。</p>
+<p><strong>適用版本與限制：</strong>本工具維持對照 <strong>MPG_1.1.1</strong>（程式 1.6）的 32-byte 自訂填充實作。NDNF-1.2.6 §4.1.1 範例使用 OpenSSL 標準 16-byte PKCS7；在部分明文長度下兩者密文可能相同，在其他長度（尤其明文長度 mod 32 &lt; 16）下可能不同。官方向量通過不代表完整支援 NDNF-1.2.6；本工具<strong>未</strong>新增 NDNF 模式。</p>
 </section>
 <section id="vectors" aria-labelledby="vectors-h">
 <h2 id="vectors-h">官方測試向量（MPG_1.1.1）</h2>
@@ -108,7 +109,7 @@ def tradeinfo_docs():
 <h2 id="faq-h">常見錯誤</h2>
 <dl class="tk-faq">
 <dt>密文對不上官方範例</dt>
-<dd>確認參數順序、HashKey／HashIV 長度，以及是否誤用綠界的 AES-128／URL Encode 規則。</dd>
+<dd>確認參數順序、HashKey／HashIV 長度，以及是否誤用綠界的 AES-128／URL Encode 規則。若對照的是 NDNF-1.2.6 範例，請注意填充區塊大小可能與本工具（MPG_1.1.1／32-byte）不同。</dd>
 <dt>解密成功就代表交易可信嗎？</dt>
 <dd>不是。AES 成功只表示密文可解密；完整性請另驗 TradeSha，業務結果請依通知狀態與查詢 API。</dd>
 <dt>和其他藍新 API 通用嗎？</dt>
