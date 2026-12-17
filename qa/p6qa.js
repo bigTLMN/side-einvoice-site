@@ -3,6 +3,7 @@
 const { chromium } = require("playwright-core");
 const fs = require("node:fs");
 const path = require("node:path");
+const {extractSnippets, compareCode, checkToc} = require("./phase6_browser_checks");
 const BASE = process.env.BASE || "http://127.0.0.1:18820";
 const OUT = process.env.P6QA_OUT;
 if (!OUT) throw new Error("P6QA_OUT must point to the evidence JSON file");
@@ -12,10 +13,9 @@ const R = (name, ok, detail = "") => {
   results.push({name, status: ok ? "PASS" : "FAIL", detail});
   console.log(ok ? "PASS" : "FAIL", name, detail);
 };
-const text = fs.readFileSync(path.join(__dirname, "../content/articles/2026-12-17-newebpay-mpg-tutorial.md"), "utf8");
-const snippets = Object.fromEntries([...text.matchAll(/^\x60\x60\x60(js|python)\n([\s\S]*?)^\x60\x60\x60/gm)]
-  .map(m => [m[1], m[2].replace(/\n$/, "")]));
 async function main() {
+  const text = fs.readFileSync(path.join(__dirname, "../content/articles/2026-12-17-newebpay-mpg-tutorial.md"), "utf8");
+  const snippets = extractSnippets(text);
   const browser = await chromium.launch({executablePath: process.env.CHROME || "chromium", args: ["--no-sandbox"]});
   try {
     for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
@@ -44,8 +44,15 @@ async function main() {
           info.doc <= info.viewport + 1 && info.actualTheme === theme && info.h1 === 1 && info.learn === 4 &&
           info.lang.length === 2 && info.lang.every(href => info.sections.includes(href.slice(1))) &&
           info.tables >= 3 && info.canonical === "https://einvoice.tmfdesk.com" + ARTICLE, JSON.stringify(info));
-        const links = await pg.locator("#doc-toc a[href^='#']").evaluateAll(as => as.map(a => decodeURIComponent(a.hash.slice(1))));
-        R(label + " TOC targets", links.length >= 8 && links.every(id => info.sections.includes(id)));
+        const links = await pg.locator("#doc-toc a[href^='#']").evaluateAll(as => as.map(a => {
+          const id = decodeURIComponent(a.hash.slice(1));
+          const targets = [...document.querySelectorAll("[id]")].filter(el => el.id === id);
+          const target = targets[0];
+          return {id, top: a.classList.contains("toc-top"), dataToc: a.getAttribute("data-toc"),
+            matches: targets.length, targetTag: target?.tagName || null, inContent: !!target?.closest(".content")};
+        }));
+        const toc = checkToc(info.sections, links);
+        R(label + " TOC targets", toc.ok, JSON.stringify(toc));
         if (width < 600) {
           await pg.locator("[data-drawer='doc-toc']").click();
           R(label + " mobile TOC opens", await pg.locator("[data-drawer='doc-toc']").getAttribute("aria-expanded") === "true");
@@ -54,12 +61,19 @@ async function main() {
         }
         for (const lang of ["js", "python"]) {
           const block = pg.locator(".code[data-lang='" + lang + "']");
-          R(label + " " + lang + " exact code block", (await block.locator("pre code").textContent()).replace(/\n$/, "") === snippets[lang]);
-          await block.locator("[data-ln]").click();
+          const displayed = compareCode(snippets[lang], await block.locator("pre code").textContent());
+          R(label + " " + lang + " exact code block", displayed.ok, JSON.stringify(displayed));
+          const lineButton = block.locator("[data-ln]");
+          await lineButton.click();
+          const lineNumbersOn = await lineButton.getAttribute("aria-pressed") === "true" &&
+            await block.evaluate(el => el.classList.contains("show-ln"));
+          // Seed the clipboard so stale content cannot accidentally pass.
+          await pg.evaluate(probe => navigator.clipboard.writeText(probe), "p6qa clipboard probe " + label + " " + lang);
           await block.locator("[data-copy]").click();
           await block.locator("[data-copy].is-done").waitFor();
-          const copied = await pg.evaluate(() => navigator.clipboard.readText());
-          R(label + " " + lang + " copy with line numbers", copied.replace(/\n$/, "") === snippets[lang]);
+          const copied = compareCode(snippets[lang], await pg.evaluate(() => navigator.clipboard.readText()));
+          R(label + " " + lang + " copy with line numbers", lineNumbersOn && copied.ok,
+            JSON.stringify({...copied, lineNumbersOn}));
         }
         const noOverflow = await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
         R(label + " no overflow after interaction", noOverflow);

@@ -45,31 +45,51 @@ async function T(name, fn) { try { await fn(); } catch (e) { R(name, false, 'err
   });
   await T('search: grouped results, section expand, ranking', async () => {
     const { ctx, pg } = await mk(1440);
-    await pg.goto(BASE + '/', { waitUntil: 'networkidle' }); await pg.keyboard.press('Control+K');
-    await pg.fill('#sd-q', '發票'); await sdWait(pg);
-    const g = await pg.evaluate(() => { const items = [...document.querySelectorAll('#sd-list > li')]; const arts = items.filter(i => i.classList.contains('sd-art')).map(i => i.querySelector('.sd-t').textContent);
-      // 每篇文章的章節數（預設最多 3 個）
-      const per = []; let cur = null; items.forEach(i => { if (i.classList.contains('sd-art')) { cur = { t: i.querySelector('.sd-t').textContent.slice(0, 12), secs: 0, more: false }; per.push(cur); } else if (i.classList.contains('sd-sec') && cur) cur.secs++; else if (i.classList.contains('sd-more') && cur) cur.more = true; });
-      return { arts: arts.length, uniq: new Set(arts).size, per, groups: [...document.querySelectorAll('.sd-group')].map(x => x.firstChild.textContent), cats: document.querySelectorAll('.sd-cat-item, .sd-cat').length }; });
-    const moreBtn = pg.locator('[data-sd-more]').first(); const hadMore = await moreBtn.count();
-    let expandedOk = true; if (hadMore) { const before = await pg.locator('.sd-sec').count(); await moreBtn.click(); await pg.waitForTimeout(150); const after = await pg.locator('.sd-sec').count(); expandedOk = after > before; }
-    await pg.screenshot({ path: SHOTS + '/search-sections-expanded-1440.png' });
-    const maxSecs = Math.max(...g.per.map(p => p.secs));
-    R('search: one row per article (no repeated titles), ≤3 sections by default, expandable', g.arts === g.uniq && maxSecs <= 3 && hadMore > 0 && expandedOk && g.groups.includes('文章') && g.groups.includes('分類'), JSON.stringify(g) + ' expanded=' + expandedOk);
-    const rank = async (qq) => { await pg.fill('#sd-q', qq); await sdWait(pg); return pg.evaluate(() => [...document.querySelectorAll('.sd-art a')].map(a => a.getAttribute('href') + '|' + (a.querySelector('.sd-tier') || {}).textContent)); };
-    const r1 = await rank('CheckMacValue'), r2 = await rank('B2CInvoice'), r3 = await rank('測試參數'), r4 = await rank('鑑賞期');
-    R('search ranking: exact title > API/keyword > section > body', r1[0].startsWith(A2) && /標題/.test(r1[0]) && r2[0].startsWith(A1) && /API/.test(r2[0]) && r3.length > 0 && r4.length > 0, JSON.stringify({ r1, r2, r3, r4 }));
-    // 每一個原本可搜尋的章節仍可被搜尋到
-    let missing = [];
-    for (const a of articles) for (const [t, id] of a.h) {
-      await pg.fill('#sd-q', t); await pg.waitForTimeout(60);
-      while (await pg.locator('[data-sd-more]').count()) { await pg.locator('[data-sd-more]').first().click(); await pg.waitForTimeout(30); }
-      const found = await pg.evaluate(h => !!document.querySelector('.sd-list a[href="' + h + '"]'), a.u + '#' + id);
-      if (!found) missing.push(a.u + '#' + id);
-    }
-    const total = articles.reduce((n, a) => n + a.h.length, 0);
-    R('search: every indexed section still findable (' + total + ' sections)', missing.length === 0, missing.slice(0, 5).join(' '));
-    await ctx.close();
+    // Keyboard opening/toggling is tested independently immediately above.
+    // Use the visible search button here so a lost OS/browser hotkey cannot
+    // prevent any of the three independent content/ranking assertions.
+    let step = 'navigate';
+    try {
+      await pg.goto(BASE + '/', { waitUntil: 'networkidle' });
+      step = 'open search via header button';
+      await pg.locator('.hdr [data-search-open]').click();
+      await pg.locator('#search:not([hidden]) #sd-q').waitFor({ state: 'visible', timeout: 10000 });
+      await sdWait(pg);
+      step = 'fill grouped query 發票';
+      await pg.fill('#sd-q', '發票'); await sdWait(pg);
+      const g = await pg.evaluate(() => { const items = [...document.querySelectorAll('#sd-list > li')]; const arts = items.filter(i => i.classList.contains('sd-art')).map(i => i.querySelector('.sd-t').textContent);
+        // 每篇文章的章節數（預設最多 3 個）
+        const per = []; let cur = null; items.forEach(i => { if (i.classList.contains('sd-art')) { cur = { t: i.querySelector('.sd-t').textContent.slice(0, 12), secs: 0, more: false }; per.push(cur); } else if (i.classList.contains('sd-sec') && cur) cur.secs++; else if (i.classList.contains('sd-more') && cur) cur.more = true; });
+        return { arts: arts.length, uniq: new Set(arts).size, per, groups: [...document.querySelectorAll('.sd-group')].map(x => x.firstChild.textContent), cats: document.querySelectorAll('.sd-cat-item, .sd-cat').length }; });
+      step = 'expand grouped section results';
+      const moreBtn = pg.locator('[data-sd-more]').first(); const hadMore = await moreBtn.count();
+      let expandedOk = true; if (hadMore) { const before = await pg.locator('.sd-sec').count(); await moreBtn.click(); await pg.waitForTimeout(150); const after = await pg.locator('.sd-sec').count(); expandedOk = after > before; }
+      await pg.screenshot({ path: SHOTS + '/search-sections-expanded-1440.png' });
+      const maxSecs = Math.max(...g.per.map(p => p.secs));
+      R('search: one row per article (no repeated titles), ≤3 sections by default, expandable', g.arts === g.uniq && maxSecs <= 3 && hadMore > 0 && expandedOk && g.groups.includes('文章') && g.groups.includes('分類'), JSON.stringify(g) + ' expanded=' + expandedOk);
+      const rank = async (qq) => { step = 'ranking query ' + qq; await pg.fill('#sd-q', qq); await sdWait(pg); return pg.evaluate(() => [...document.querySelectorAll('.sd-art a')].map(a => a.getAttribute('href') + '|' + (a.querySelector('.sd-tier') || {}).textContent)); };
+      const r1 = await rank('CheckMacValue'), r2 = await rank('B2CInvoice'), r3 = await rank('測試參數'), r4 = await rank('鑑賞期');
+      R('search ranking: exact title > API/keyword > section > body', r1[0].startsWith(A2) && /標題/.test(r1[0]) && r2[0].startsWith(A1) && /API/.test(r2[0]) && r3.length > 0 && r4.length > 0, JSON.stringify({ r1, r2, r3, r4 }));
+      // 每一個原本可搜尋的章節仍可被搜尋到
+      let missing = [];
+      for (const a of articles) for (const [t, id] of a.h) {
+        step = 'section query ' + a.u + '#' + id;
+        await pg.fill('#sd-q', t); await pg.waitForTimeout(60);
+        while (await pg.locator('[data-sd-more]').count()) { await pg.locator('[data-sd-more]').first().click(); await pg.waitForTimeout(30); }
+        const found = await pg.evaluate(h => !!document.querySelector('.sd-list a[href="' + h + '"]'), a.u + '#' + id);
+        if (!found) missing.push(a.u + '#' + id);
+      }
+      const total = articles.reduce((n, a) => n + a.h.length, 0);
+      R('search: every indexed section still findable (' + total + ' sections)', missing.length === 0, missing.slice(0, 5).join(' '));
+    } catch (error) {
+      const state = await pg.evaluate(() => ({
+        searchHidden: document.querySelector('#search')?.hidden,
+        query: document.querySelector('#sd-q')?.value,
+        active: document.activeElement?.id,
+        path: location.pathname
+      })).catch(() => null);
+      throw new Error(step + ': ' + error.message.split('\n')[0] + ' state=' + JSON.stringify(state));
+    } finally { await ctx.close(); }
   });
   await T('search: section result lands on heading', async () => {
     const { ctx, pg } = await mk(1440);
