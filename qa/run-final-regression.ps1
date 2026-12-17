@@ -110,7 +110,8 @@ $results += Run-Step "seo-diff" {
     Write-Host "REMOVE_QA_ARTIFACT $($_.FullName)"
     Remove-Item $_.FullName -Force
   }
-  if (Test-Path qa/seo_diff.py) { python qa/seo_diff.py $oldPub $newPub }
+  if (Test-Path qa/seo_diff_phase5c.py) { python qa/seo_diff_phase5c.py $oldPub $newPub }
+  elseif (Test-Path qa/seo_diff.py) { python qa/seo_diff.py $oldPub $newPub }
   elseif (Test-Path qa/seo-diff.js) { node qa/seo-diff.js $oldPub $newPub }
   else { Write-Host "SEO_DIFF_SCRIPT_NOT_FOUND"; $global:LASTEXITCODE = 0 }
 }
