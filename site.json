@@ -212,6 +212,9 @@
         },
         {
           "slug": "ecpay-checkmacvalue-guide"
+        },
+        {
+          "slug": "newebpay-mpg-tutorial"
         }
       ]
     },
@@ -317,7 +320,7 @@
       "purpose": "crypto",
       "chips": ["AES-256-CBC", "Hex", "MPG 1.6"],
       "widget": "tradeinfo",
-      "articles": [],
+      "articles": ["newebpay-mpg-tutorial"],
       "related_tools": ["newebpay-tradesha", "url-encode-decode", "api-error-codes"],
       "docs": [
         ["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新官方 API 文件區"],
@@ -337,7 +340,7 @@
       "purpose": "checksum",
       "chips": ["SHA-256", "TradeSha", "本機運算"],
       "widget": "tradesha",
-      "articles": [],
+      "articles": ["newebpay-mpg-tutorial"],
       "related_tools": ["newebpay-tradeinfo", "webhook-inspector", "api-error-codes"],
       "docs": [
         ["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新官方 API 文件區"]
@@ -425,6 +428,12 @@
     }
   ],
   "learn": {
+    "newebpay-mpg-tutorial": [
+      "MPG 付款流程、測試環境與商店後端的責任",
+      "TradeInfo 加密、TradeSha 計算及兩種填充規格的差異",
+      "使用 Node.js、Python 在本機驗證交易密文",
+      "NotifyURL 通知驗證、訂單核對、冪等更新與上線檢查"
+    ],
     "ecpay-checkmacvalue-guide": [
       "CheckMacValue 在送出訂單與接收付款結果（ReturnURL）時各自的用途",
       "依官方範例的 6 個計算步驟：排序、加上 HashKey／HashIV、URL encode、轉小寫、SHA256、轉大寫",
