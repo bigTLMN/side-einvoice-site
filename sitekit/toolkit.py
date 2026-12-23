@@ -94,18 +94,21 @@ def steps_block(title="逐步計算", sensitive=True):
         esc(title), reveal, confirm)
 
 
-def nocrypto():
-    return ('<div class="callout callout-error tk-nocrypto" data-nocrypto hidden role="alert"><div class="callout-bd"><p class="callout-t">無法使用此工具</p>'
-            '<p>這個瀏覽器沒有提供 Web Crypto API（SubtleCrypto），或頁面不是透過 HTTPS 開啟，因此無法在本機計算。請改用新版的 Chrome、Edge、Firefox 或 Safari，並以 https 開啟本頁。本工具不會改用伺服器計算。</p></div></div>')
+def nocrypto(title=None, body=None, error=True):
+    title = title or "無法使用此工具"
+    body = body or "這個瀏覽器沒有提供 Web Crypto API（SubtleCrypto），或頁面不是透過 HTTPS 開啟，因此無法在本機計算。請改用新版的 Chrome、Edge、Firefox 或 Safari，並以 https 開啟本頁。本工具不會改用伺服器計算。"
+    cls = "callout callout-error tk-nocrypto" if error else "callout callout-warning tk-nocrypto"
+    return ('<div class="%s" data-nocrypto hidden role="alert"><div class="callout-bd"><p class="callout-t">%s</p>'
+            '<p>%s</p></div></div>') % (cls, title, body)
 
 
 def noscript():
     return '<noscript><p class="callout callout-warning tk-noscript">此工具需要啟用 JavaScript 才能在瀏覽器本機計算；下方的說明文字不需要 JavaScript 也能閱讀。</p></noscript>'
 
 
-def privacy_notice(extra_items=()):
+def privacy_notice(extra_items=(), compute_note=None):
     """Privacy Notice：固定聲明＋實際做法清單。"""
-    items = ["所有計算都在這個分頁內以瀏覽器內建的 Web Crypto API 執行，計算時不會發出網路請求。",
+    items = [compute_note or "所有計算都在這個分頁內以瀏覽器內建的 Web Crypto API 執行，計算時不會發出網路請求。",
              "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
              "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
              "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
