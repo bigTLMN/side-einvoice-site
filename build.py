@@ -42,6 +42,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 CONTENT = os.path.join(ROOT, "content")
 OUT = os.path.join(ROOT, "public")
 STATIC = os.path.join(ROOT, "static")
+ROOT_ICON_FILES = ("apple-touch-icon.png", "favicon-32x32.png", "favicon.ico")
 
 with open(os.path.join(ROOT, "site.json"), encoding="utf-8") as f:
     SITE = json.load(f)
@@ -431,6 +432,10 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 {csp}{theme}
 <link rel="stylesheet" href="/assets/style.css?v={ver}">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=1">
+<meta name="apple-mobile-web-app-title" content="發票筆記">
 <link rel="alternate" type="application/rss+xml" title="{site}" href="/feed.xml">
 <script src="/assets/app.js?v={ver}" defer></script>
 {tool_assets}
@@ -864,6 +869,12 @@ def main():
         shutil.rmtree(OUT)
     os.makedirs(OUT)
     shutil.copytree(STATIC, os.path.join(OUT, "assets"))
+    # iOS／瀏覽器會直接請求根目錄的這些圖示（由 tools/make_app_icons.py 產生）
+    for fn in ROOT_ICON_FILES:
+        src = os.path.join(STATIC, fn)
+        if not os.path.isfile(src):
+            raise SystemExit("缺少圖示 static/%s（請執行 tools/make_app_icons.py）" % fn)
+        shutil.copy2(src, os.path.join(OUT, fn))
     # 只發佈前端實際需要的資料檔（白名單）；研究筆記（*.md）與其他 data/ 檔案不得進入 public/
     PUBLIC_DATA_FILES = ("api-error-codes.json",)
     data_src = os.path.join(ROOT, "data")
@@ -939,18 +950,20 @@ def main():
             "invreq": toolpages.invoice_req_widget, "webhook": toolpages.webhook_widget,
             "errcodes": toolpages.errcodes_widget, "jsonfmt": toolpages.jsonfmt_widget,
             "urlcodec": toolpages.urlcodec_widget,
+            "invpayload": toolpages.invpayload_widget,
         }
         docs_fn = {
             "cmv": tooldocs.cmv_docs, "aes": tooldocs.aes_docs,
             "tradeinfo": tooldocs.tradeinfo_docs, "tradesha": tooldocs.tradesha_docs,
             "invreq": tooldocs.invreq_docs, "webhook": tooldocs.webhook_docs,
             "errcodes": tooldocs.errcodes_docs, "jsonfmt": tooldocs.jsonfmt_docs,
-            "urlcodec": tooldocs.urlcodec_docs,
+            "urlcodec": tooldocs.urlcodec_docs, "invpayload": tooldocs.invpayload_docs,
         }
         faq_by_widget = {
             "cmv": [
-                ("檢查碼對不上怎麼辦？", "確認 URL Encode 是否符合綠界 .NET 規則、是否誤把 CheckMacValue 算進去，以及參數值是否被裁切。"),
+                ("檢查碼對不上怎麼辦？", "確認 URL Encode 是否符合綠界 .NET 規則、是否誤把 CheckMacValue 算進去、參數值是否被裁切，以及 SHA256／MD5 是否選對。"),
                 ("驗證一致代表付款成功嗎？", "不代表。檢查碼一致只表示參數與金鑰相符，仍須確認 RtnCode、金額與訂單狀態。"),
+                ("全方位金流要用 MD5 嗎？", "不用。全方位金流目前使用 SHA256。MD5 檢查碼用於綠界物流等仍採 MD5 的 API。"),
             ],
             "aes": [
                 ("HashKey 長度不對可以自動補齊嗎？", "不可以。必須剛好 16 個 UTF-8 位元組，工具不會自動補齊或截斷。"),
@@ -983,6 +996,10 @@ def main():
             "urlcodec": [
                 ("CheckMacValue 模式等於完整檢查碼嗎？", "不是。只做 URL Encode 階段；完整流程另含排序、轉小寫與 SHA-256。"),
                 ("會自動開啟輸入裡的網址嗎？", "不會。請自行貼上要轉換的文字，工具不會 fetch 任何 URL。"),
+            ],
+            "invpayload": [
+                ("這個工具會加密或送出到綠界嗎？", "不會。只組出 JSON。AES 請用電子發票 AES 工具，含加密的開立封包請用電子發票 API 封包產生器。"),
+                ("出現警告還能下載 JSON 嗎？", "可以。警告用來提醒常見格式問題，不會阻擋輸出；是否被綠界接受仍以測試環境為準。"),
             ],
         }
         tools_by_slug = {x["slug"]: x for x in tools}

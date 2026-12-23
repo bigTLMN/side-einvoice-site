@@ -252,3 +252,25 @@ select.tk-input{height:42px;cursor:pointer}
   .tk-actions .btn-sm{flex:1 1 auto;justify-content:center}
   .tk-docwrap{margin-top:28px}
 }
+
+/* 工具首頁：常用工具專區與雙層方案（限定選擇器） */
+.tk-hub-featured{margin:0 0 22px;padding:16px 18px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+.tk-hub-featured .tk-sec-h{margin:0 0 12px}
+.tk-hub-featured-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tk-hub-featured-list a{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2);color:var(--text)}
+.tk-hub-featured-list a:hover{border-color:var(--brand);text-decoration:none}
+.tk-hub-featured-list strong{font-size:15px;color:var(--link)}
+.tk-hub-featured-list span{font-size:13.5px;color:var(--text-2);line-height:1.55}
+.tk-funnel{margin:36px 0 8px;padding:20px 0 0;border-top:1px solid var(--border)}
+.tk-funnel-lead{margin:0 0 16px;color:var(--text-2);font-size:15px;line-height:1.7}
+.tk-funnel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.tk-funnel-card{border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);padding:18px 20px;min-width:0}
+.tk-funnel-card h3{margin:0 0 8px;font-size:18px;line-height:1.4}
+.tk-funnel-card p,.tk-funnel-card li{font-size:14.5px;line-height:1.65;color:var(--text-2)}
+.tk-funnel-card ul{margin:8px 0 12px;padding-left:1.2em}
+.tk-funnel-price{margin:0 0 12px;font-weight:800;color:var(--text)!important}
+.tk-funnel-act{display:flex;flex-wrap:wrap;gap:8px}
+.tk-items-inv{min-width:760px}
+@media (max-width:760px){
+  .tk-hub-featured-list,.tk-funnel-grid{grid-template-columns:minmax(0,1fr)}
+}

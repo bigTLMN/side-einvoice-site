@@ -2,7 +2,7 @@
   "name": "台灣發票金流串接筆記",
   "base_url": "https://einvoice.tmfdesk.com",
   "description": "自架網站的電子發票、金流、物流串接教學與代串接服務：綠界、藍新、ezPay、Amego 等台灣服務商的 API 實作筆記，以及從測試環境到上線維護的完整協助。",
-  "asset_version": "10",
+  "asset_version": "11",
   "nav": [
     [
       "/articles/",
@@ -252,21 +252,22 @@
       "slug": "ecpay-checkmacvalue",
       "title": "綠界金流 CheckMacValue 計算器",
       "short": "CheckMacValue 計算器",
-      "description": "依綠界全方位金流 SHA-256 規格，在瀏覽器本機計算或驗證 CheckMacValue。支援 JSON、表格與表單字串輸入。",
+      "description": "依綠界 CheckMacValue 規格，在瀏覽器本機計算或驗證 SHA256 或 MD5 檢查碼。支援 JSON、表格、表單字串與逐行 key=value。全方位金流目前使用 SHA256；MD5 用於物流等仍採 MD5 的 API。",
       "status": "live",
       "provider": "ecpay",
       "category": "payment",
       "category_label": "綠界 · 金流",
       "purpose": "checksum",
-      "chips": ["SHA-256", "本機運算", "官方範例"],
+      "chips": ["SHA256／MD5", "本機運算", "官方範例"],
       "widget": "cmv",
       "articles": ["ecpay-checkmacvalue-guide"],
       "related_tools": ["url-encode-decode", "webhook-inspector", "api-error-codes"],
       "docs": [
         ["檢查碼機制說明", "https://developers.ecpay.com.tw/2902/", "全方位金流 CheckMacValue 計算步驟"],
+        ["物流檢查碼機制", "https://developers.ecpay.com.tw/7424/", "綠界物流等 MD5 檢查碼計算步驟"],
         ["檢查碼常見問題", "https://developers.ecpay.com.tw/69867/", "官方 FAQ"]
       ],
-      "updated": "2026-03-16"
+      "updated": "2026-12-24"
     },
     {
       "slug": "ecpay-invoice-aes",
@@ -307,6 +308,27 @@
         ["參數加密方式說明", "https://developers.ecpay.com.tw/7958/", "AES-128-CBC"]
       ],
       "updated": "2026-12-16"
+    },
+    {
+      "slug": "einvoice-payload",
+      "title": "電子發票開立／作廢／折讓 JSON Payload 產生器",
+      "short": "發票 JSON Payload",
+      "description": "依綠界 B2C 電子發票規格，在瀏覽器本機組出開立、作廢、折讓的 Data JSON；可切換完整 Request 結構。不做 AES 加密，也不呼叫綠界。",
+      "status": "live",
+      "provider": "ecpay",
+      "category": "einvoice",
+      "category_label": "綠界 · 電子發票",
+      "purpose": "packet",
+      "chips": ["Issue／作廢／折讓", "JSON Data", "本機運算"],
+      "widget": "invpayload",
+      "articles": ["ecpay-einvoice-api-tutorial"],
+      "related_tools": ["ecpay-invoice-aes", "ecpay-invoice-request", "json-formatter"],
+      "docs": [
+        ["一般開立發票", "https://developers.ecpay.com.tw/49890/", "B2C Issue Data 欄位"],
+        ["作廢發票", "https://developers.ecpay.com.tw/7906/", "B2C Invalid Data 欄位"],
+        ["一般開立折讓", "https://developers.ecpay.com.tw/7901/", "B2C Allowance Data 欄位"]
+      ],
+      "updated": "2026-12-24"
     },
     {
       "slug": "newebpay-tradeinfo",
