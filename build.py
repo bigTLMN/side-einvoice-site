@@ -950,18 +950,20 @@ def main():
             "invreq": toolpages.invoice_req_widget, "webhook": toolpages.webhook_widget,
             "errcodes": toolpages.errcodes_widget, "jsonfmt": toolpages.jsonfmt_widget,
             "urlcodec": toolpages.urlcodec_widget,
+            "invpayload": toolpages.invpayload_widget,
         }
         docs_fn = {
             "cmv": tooldocs.cmv_docs, "aes": tooldocs.aes_docs,
             "tradeinfo": tooldocs.tradeinfo_docs, "tradesha": tooldocs.tradesha_docs,
             "invreq": tooldocs.invreq_docs, "webhook": tooldocs.webhook_docs,
             "errcodes": tooldocs.errcodes_docs, "jsonfmt": tooldocs.jsonfmt_docs,
-            "urlcodec": tooldocs.urlcodec_docs,
+            "urlcodec": tooldocs.urlcodec_docs, "invpayload": tooldocs.invpayload_docs,
         }
         faq_by_widget = {
             "cmv": [
-                ("檢查碼對不上怎麼辦？", "確認 URL Encode 是否符合綠界 .NET 規則、是否誤把 CheckMacValue 算進去，以及參數值是否被裁切。"),
+                ("檢查碼對不上怎麼辦？", "確認 URL Encode 是否符合綠界 .NET 規則、是否誤把 CheckMacValue 算進去、參數值是否被裁切，以及 SHA256／MD5 是否選對。"),
                 ("驗證一致代表付款成功嗎？", "不代表。檢查碼一致只表示參數與金鑰相符，仍須確認 RtnCode、金額與訂單狀態。"),
+                ("全方位金流要用 MD5 嗎？", "不用。全方位金流目前使用 SHA256。MD5 檢查碼用於綠界物流等仍採 MD5 的 API。"),
             ],
             "aes": [
                 ("HashKey 長度不對可以自動補齊嗎？", "不可以。必須剛好 16 個 UTF-8 位元組，工具不會自動補齊或截斷。"),
@@ -994,6 +996,10 @@ def main():
             "urlcodec": [
                 ("CheckMacValue 模式等於完整檢查碼嗎？", "不是。只做 URL Encode 階段；完整流程另含排序、轉小寫與 SHA-256。"),
                 ("會自動開啟輸入裡的網址嗎？", "不會。請自行貼上要轉換的文字，工具不會 fetch 任何 URL。"),
+            ],
+            "invpayload": [
+                ("這個工具會加密或送出到綠界嗎？", "不會。只組出 JSON。AES 請用電子發票 AES 工具，含加密的開立封包請用電子發票 API 封包產生器。"),
+                ("出現警告還能下載 JSON 嗎？", "可以。警告用來提醒常見格式問題，不會阻擋輸出；是否被綠界接受仍以測試環境為準。"),
             ],
         }
         tools_by_slug = {x["slug"]: x for x in tools}

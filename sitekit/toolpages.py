@@ -28,29 +28,50 @@ def _fmt_panels(prefix, json_hint, json_ph, form_hint, form_ph):
 
 
 def cmv_widget():
-    fmt_tabs = _fmt_tabs("cmv")
+    fmt_tabs = (
+        '<div class="tk-tabs" role="tablist" aria-label="交易參數輸入格式">'
+        '<button type="button" role="tab" id="cmv-tab-json" aria-controls="cmv-p-json" aria-selected="true" data-fmt="json">JSON</button>'
+        '<button type="button" role="tab" id="cmv-tab-table" aria-controls="cmv-p-table" aria-selected="false" tabindex="-1" data-fmt="table">Key / Value 表格</button>'
+        '<button type="button" role="tab" id="cmv-tab-form" aria-controls="cmv-p-form" aria-selected="false" tabindex="-1" data-fmt="form">表單字串</button>'
+        '<button type="button" role="tab" id="cmv-tab-lines" aria-controls="cmv-p-lines" aria-selected="false" tabindex="-1" data-fmt="lines">逐行 key=value</button></div>'
+    )
     panels = _fmt_panels(
         "cmv",
         "最外層為物件，每個鍵是一個參數。值請用字串（例如 \"TotalAmount\": \"30000\"），數值會依原文計算並提出警告。",
         '{"MerchantID": "...", "MerchantTradeNo": "..."}',
-        "例如綠界 POST 到 ReturnURL 的原始內容：<code>MerchantID=...&amp;RtnCode=1&amp;...</code>。每個名稱與值會先 URL Decode（+ 視為空白）再計算。",
+        "例如綠界 POST 到 ReturnURL 的原始內容：<code>MerchantID=...&amp;RtnCode=1&amp;...</code>。每個名稱與值會先 URL Decode（+ 視為空白）再計算。開頭的 <code>?</code> 會略過。若改成一行一個 <code>key=value</code>，也會自動辨識。",
         "MerchantID=...&MerchantTradeNo=...&TotalAmount=...")
+    panels += (
+        '<div class="tk-tabp" role="tabpanel" id="cmv-p-lines" aria-labelledby="cmv-tab-lines" hidden>'
+        + textarea("cmv-lines", "逐行 key=value 參數",
+                   "一行一個參數，格式為 <code>名稱=值</code>，每一行只以第一個 <code>=</code> 分隔。值會原樣計算（含前後空白與 <code>&amp;</code>），不會 URL Decode。開頭的 <code>?</code> 會略過。完全空白的行會略過。",
+                   rows=8, placeholder="MerchantID=...\nMerchantTradeNo=...", hidden_label=True)
+        + "</div>"
+    )
     verify = ('<div class="tk-field" data-verify-only hidden><label class="tk-lbl" for="cmv-supplied">待驗證的 CheckMacValue</label>'
               '<input id="cmv-supplied" class="tk-input tk-mono" type="text" data-sensitive-input %s aria-describedby="cmv-supplied-hint">'
-              '<p class="tk-hint" id="cmv-supplied-hint">留空時，若交易參數裡有 CheckMacValue，會使用那個值比對。</p></div>') % NOFILL
+              '<p class="tk-hint" id="cmv-supplied-hint">留空時，若交易參數裡有 CheckMacValue，會使用那個值比對。SHA256 應為 64 碼，MD5 應為 32 碼。</p></div>') % NOFILL
+    enc = seg("cmv-encrypt", "EncryptType", [("sha256", "SHA256"), ("md5", "MD5")])
     body = ("".join([
-        key_input("cmv-key", "HashKey", "全方位金流的 HashKey。預設遮蔽，請優先使用測試環境金鑰。"),
-        key_input("cmv-iv", "HashIV", "全方位金流的 HashIV。"),
+        '<div class="tk-field"><div class="tk-lbl">EncryptType</div>', enc,
+        '<p class="tk-hint">預設 SHA256，對應全方位金流目前使用的檢查碼。MD5 用於綠界物流等仍採 MD5 的 API。</p></div>',
+        key_input("cmv-key", "HashKey", "HashKey。預設遮蔽，請優先使用測試環境金鑰。"),
+        key_input("cmv-iv", "HashIV", "HashIV。"),
         '<div class="tk-field"><div class="tk-lbl" id="cmv-fmt-l">交易參數</div>', fmt_tabs, panels, "</div>",
         verify,
         '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>計算 CheckMacValue</span></button>',
-        example_button(), reset_button(), jump_result_button(), "</div>",
-        example_note("綠界「檢查碼機制說明」文件中的全方位金流範例（特店編號 3002607，HashKey／HashIV 為官方公開的測試金鑰），不是正式商店資料。"),
+        example_button(),
+        '<button type="button" class="btn btn-ghost btn-sm" data-example-md5>載入 MD5 測試範例</button>',
+        reset_button(), jump_result_button(), "</div>",
+        example_note("綠界「檢查碼機制說明」文件中的全方位金流範例（特店編號 3002607，HashKey／HashIV 為<strong>綠界公開測試用金鑰</strong>），不是正式商店資料。"),
+        '<p class="tk-example" data-example-note-md5 hidden><span class="tk-tag">公開測試資料</span>'
+        '綠界物流整合 API 附錄檢查碼機制的 MD5 範例（特店編號 2000933，HashKey／HashIV 為<strong>綠界公開測試用金鑰</strong>），不是正式商店資料。</p>',
         messages()]))
     result = ("".join([
         '<div class="tk-verdict" data-verdict hidden role="status"></div>',
         '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="cmv-result-l">CheckMacValue（本機計算）</span>', copy_button("cmv-result"), '</div>',
         '<output id="cmv-result" class="tk-val tk-mono" aria-labelledby="cmv-result-l"></output></div>',
+        '<p class="tk-hint" data-cmv-algo hidden></p>',
         '<div class="tk-outrow" data-verify-out hidden><div class="tk-lrow"><span class="tk-lbl" id="cmv-sup-l">待驗證的值</span></div>',
         '<output id="cmv-supplied-out" class="tk-val tk-mono" aria-labelledby="cmv-sup-l"></output></div>',
         '<div class="tk-notes" data-notes hidden></div>',
@@ -60,16 +81,158 @@ def cmv_widget():
         '<li>參數名稱沒有依字母順序（不分大小寫）排序。</li>',
         '<li>URL Encode 規則不同：空白要變成 +，且 - _ . ! * ( ) 不編碼（.NET 編碼規則）。</li>',
         '<li>雜湊前沒有轉小寫，或雜湊後沒有轉大寫。</li>',
-        '<li>HashKey／HashIV 與環境不符（測試金鑰對正式環境，或用了其他特店的金鑰）。</li>',
+        '<li>選錯 SHA256／MD5，或 HashKey／HashIV 與環境不符（測試金鑰對正式環境，或用了其他特店的金鑰）。</li>',
         '<li>驗證綠界通知時只挑部分參數計算；應以收到的完整參數（CheckMacValue 除外）重新計算。</li></ul></div>',
         steps_block()]))
     footer = ('<p class="tk-disclaimer"><strong>注意：</strong>檢查碼一致，只代表這組參數與金鑰算出的檢查碼相同。它不代表付款成功，也沒有驗證訂單狀態、交易金額或資料來源；'
-              '請另外確認 RtnCode、比對訂單金額，並可用查詢訂單 API 再次確認。</p>')
+              '請另外確認 RtnCode、比對訂單金額，並可用查詢訂單 API 再次確認。全方位金流目前使用 SHA256；MD5 用於綠界物流等仍採 MD5 的 API。</p>')
     widget = '<div class="tk" data-tool="cmv">%s<div class="tk-grid">%s%s</div></div>' % (
-        nocrypto(),
+        nocrypto(
+            "SHA256 無法計算",
+            "此瀏覽器無法使用 Web Crypto，SHA256 無法計算；可改用 MD5。請改用新版的 Chrome、Edge、Firefox 或 Safari，並以 https 開啟本頁，即可使用 SHA256。本工具不會改用伺服器計算。",
+            error=False,
+        ),
         input_panel("cmv-in-h", "輸入", seg("cmv-mode", "模式", [("calc", "計算"), ("verify", "驗證")]), body),
         output_panel("cmv-out-h", "結果", "輸入金鑰與交易參數後按「計算」，CheckMacValue 與每一步的中間結果會顯示在這裡。", result, footer))
-    return privacy_notice() + widget
+    return privacy_notice(["MD5 檢查碼以本機純 JavaScript 計算；SHA-256 仍使用瀏覽器 Web Crypto。兩者都不會發出網路請求。"]) + widget
+
+
+def _inv_field(fid, label, hint="", inputmode=""):
+    extra = (' inputmode="%s"' % inputmode) if inputmode else ""
+    hint_html = ('<p class="tk-hint" id="%s-hint">%s</p>' % (fid, hint)) if hint else ""
+    described = (' aria-describedby="%s-hint"' % fid) if hint else ""
+    return ('<div class="tk-field"><label class="tk-lbl" for="%s">%s</label>'
+            '<input id="%s" class="tk-input tk-mono" type="text" data-sensitive-input %s%s%s>%s</div>'
+            % (fid, label, fid, NOFILL, extra, described, hint_html))
+
+
+def invpayload_widget():
+    tabs = (
+        '<div class="tk-tabs" role="tablist" aria-label="發票作業">'
+        '<button type="button" role="tab" id="ip-tab-issue" aria-controls="ip-p-issue" aria-selected="true" data-ip-kind="issue">開立 Issue</button>'
+        '<button type="button" role="tab" id="ip-tab-invalid" aria-controls="ip-p-invalid" aria-selected="false" tabindex="-1" data-ip-kind="invalid">作廢 Invalid</button>'
+        '<button type="button" role="tab" id="ip-tab-allowance" aria-controls="ip-p-allowance" aria-selected="false" tabindex="-1" data-ip-kind="allowance">折讓 Allowance</button></div>'
+    )
+    items_issue = (
+        '<div class="tk-field"><div class="tk-lrow"><span class="tk-lbl">Items 商品明細</span>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-ip-add-item="issue">新增一列</button></div>'
+        '<div class="tk-kv-wrap"><table class="tk-kv tk-items tk-items-inv"><caption class="sr-only">開立商品明細</caption>'
+        '<thead><tr><th scope="col">ItemSeq</th><th scope="col">ItemName</th><th scope="col">ItemCount</th>'
+        '<th scope="col">ItemWord</th><th scope="col">ItemPrice</th><th scope="col">ItemTaxType</th>'
+        '<th scope="col">ItemAmount</th><th scope="col"><span class="sr-only">刪除</span></th></tr></thead>'
+        '<tbody data-ip-items="issue"></tbody></table></div></div>'
+    )
+    items_allow = (
+        '<div class="tk-field"><div class="tk-lrow"><span class="tk-lbl">Items 商品明細</span>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-ip-add-item="allowance">新增一列</button></div>'
+        '<div class="tk-kv-wrap"><table class="tk-kv tk-items tk-items-inv"><caption class="sr-only">折讓商品明細</caption>'
+        '<thead><tr><th scope="col">ItemSeq</th><th scope="col">ItemName</th><th scope="col">ItemCount</th>'
+        '<th scope="col">ItemWord</th><th scope="col">ItemPrice</th><th scope="col">ItemTaxType</th>'
+        '<th scope="col">ItemAmount</th><th scope="col"><span class="sr-only">刪除</span></th></tr></thead>'
+        '<tbody data-ip-items="allowance"></tbody></table></div></div>'
+    )
+    issue = "".join([
+        '<div class="tk-tabp" role="tabpanel" id="ip-p-issue" aria-labelledby="ip-tab-issue">',
+        '<p class="tk-hint">MerchantID 會同時寫入外層 Request 與 Data。RqHeader.Timestamp 使用瀏覽器本機 Unix 秒。</p>',
+        _inv_field("ip-mid", "MerchantID（外層與 Data）", "特店編號，String(10)。"),
+        _inv_field("ip-relate", "RelateNumber", "特店自訂編號，不可重複。"),
+        '<div class="tk-grid-2">',
+        _inv_field("ip-custid", "CustomerID"),
+        _inv_field("ip-cid", "CustomerIdentifier", "統一編號須為 8 碼數字。"),
+        "</div>",
+        _inv_field("ip-cname", "CustomerName"),
+        _inv_field("ip-caddr", "CustomerAddr"),
+        '<div class="tk-grid-2">',
+        _inv_field("ip-cphone", "CustomerPhone"),
+        _inv_field("ip-cemail", "CustomerEmail"),
+        "</div>",
+        '<div class="tk-grid-2">',
+        '<div class="tk-field"><label class="tk-lbl" for="ip-print">Print</label>'
+        '<select id="ip-print" class="tk-input"><option value="1">1 列印</option><option value="0">0 不列印</option></select></div>',
+        '<div class="tk-field"><label class="tk-lbl" for="ip-donation">Donation</label>'
+        '<select id="ip-donation" class="tk-input"><option value="0">0 不捐贈</option><option value="1">1 捐贈</option></select></div>',
+        "</div>",
+        _inv_field("ip-love", "LoveCode", "Donation=1 時需 3～7 碼數字。"),
+        '<div class="tk-grid-2">',
+        '<div class="tk-field"><label class="tk-lbl" for="ip-carrier">CarrierType</label>'
+        '<select id="ip-carrier" class="tk-input"><option value="">空白：無載具</option>'
+        '<option value="1">1 綠界電子發票載具</option><option value="2">2 自然人憑證</option>'
+        '<option value="3">3 手機條碼</option></select></div>',
+        _inv_field("ip-carnum", "CarrierNum", "手機條碼為 / 開頭共 8 碼；自然人憑證為 2 大寫英文 + 14 數字。"),
+        "</div>",
+        '<div class="tk-grid-2">',
+        '<div class="tk-field"><label class="tk-lbl" for="ip-tax">TaxType</label>'
+        '<select id="ip-tax" class="tk-input"><option value="1">1 應稅</option><option value="2">2 零稅率</option>'
+        '<option value="3">3 免稅</option><option value="9">9 混稅</option></select></div>',
+        '<div class="tk-field"><label class="tk-lbl" for="ip-clearance">ClearanceMark</label>'
+        '<select id="ip-clearance" class="tk-input" aria-describedby="ip-clearance-hint">'
+        '<option value="">空白：不帶此欄位</option>'
+        '<option value="1">1 非經海關出口</option>'
+        '<option value="2">2 經海關出口</option></select>'
+        '<p class="tk-hint" id="ip-clearance-hint">課稅類別 TaxType=2（零稅率）時必填；TaxType=9 且明細含 ItemTaxType=2 時亦應填寫。未選則輸出不含此欄位。</p></div>',
+        "</div>",
+        _inv_field("ip-sales", "SalesAmount", "發票總金額（含稅），應等於明細 ItemAmount 加總。", "decimal"),
+        _inv_field("ip-remark", "InvoiceRemark"),
+        '<div class="tk-grid-2">',
+        '<div class="tk-field"><label class="tk-lbl" for="ip-invtype">InvType</label>'
+        '<select id="ip-invtype" class="tk-input"><option value="07">07 一般稅額</option><option value="08">08 特種稅額</option></select></div>',
+        '<div class="tk-field"><label class="tk-lbl" for="ip-vat">vat</label>'
+        '<select id="ip-vat" class="tk-input"><option value="1">1 含稅</option><option value="0">0 未稅</option></select></div>',
+        "</div>",
+        items_issue,
+        "</div>",
+    ])
+    invalid = "".join([
+        '<div class="tk-tabp" role="tabpanel" id="ip-p-invalid" aria-labelledby="ip-tab-invalid" hidden>',
+        _inv_field("ip-inv-mid", "MerchantID（外層與 Data）"),
+        _inv_field("ip-inv-no", "InvoiceNo", "格式為 2 碼英文 + 8 碼數字。"),
+        _inv_field("ip-inv-date", "InvoiceDate", "建議 yyyy-MM-dd。"),
+        _inv_field("ip-inv-reason", "Reason", "作廢原因，官方上限 20 字。"),
+        "</div>",
+    ])
+    allowance = "".join([
+        '<div class="tk-tabp" role="tabpanel" id="ip-p-allowance" aria-labelledby="ip-tab-allowance" hidden>',
+        _inv_field("ip-alw-mid", "MerchantID（外層與 Data）"),
+        _inv_field("ip-alw-no", "InvoiceNo", "格式為 2 碼英文 + 8 碼數字。"),
+        _inv_field("ip-alw-date", "InvoiceDate", "建議 yyyy-MM-dd。"),
+        '<div class="tk-field"><label class="tk-lbl" for="ip-alw-notify">AllowanceNotify</label>'
+        '<select id="ip-alw-notify" class="tk-input"><option value="S">S 簡訊</option><option value="E">E 電子郵件</option>'
+        '<option value="A">A 皆通知</option><option value="N" selected>N 皆不通知</option></select></div>',
+        _inv_field("ip-alw-name", "CustomerName"),
+        _inv_field("ip-alw-mail", "NotifyMail"),
+        _inv_field("ip-alw-phone", "NotifyPhone"),
+        _inv_field("ip-alw-amt", "AllowanceAmount", "應等於明細 ItemAmount 加總。", "decimal"),
+        items_allow,
+        "</div>",
+    ])
+    body = "".join([
+        tabs, issue, invalid, allowance,
+        '<label class="tk-check"><input type="checkbox" id="ip-data-only"> <span>只顯示 Data JSON（不含外層 MerchantID／RqHeader）</span></label>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>產生 JSON</span></button>',
+        example_button("載入範例"), reset_button(), jump_result_button(), "</div>",
+        example_note("以下為虛構測試資料（特店編號 2000132），不是真實買受人資料。本工具只產生 JSON，不做 AES 加密。"),
+        messages(),
+    ])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="ip-json-l">JSON 預覽</span>',
+        copy_button("ip-json", "複製 JSON"),
+        '<button type="button" class="tk-btn" data-ip-download>下載 JSON</button></div>',
+        '<pre id="ip-json" class="tk-pre tk-pre-tall" tabindex="0" aria-labelledby="ip-json-l"></pre></div>',
+        '<div class="tk-notes" data-notes hidden></div>',
+    ])
+    footer = (
+        '<p class="tk-disclaimer"><strong>注意：</strong>本工具只組出綠界 B2C 電子發票 Data 的 JSON，不會做 AES 加密、也不會呼叫綠界。'
+        '加密請用 <a href="/tools/ecpay-invoice-aes/">電子發票 AES 工具</a>；含加密的開立封包請用'
+        '<a href="/tools/ecpay-invoice-request/">電子發票 API 封包產生器</a>。警告不會阻擋輸出，實際是否被接受仍以官方文件與測試環境為準。</p>'
+    )
+    widget = '<div class="tk" data-tool="invpayload"><div class="tk-grid">%s%s</div></div>' % (
+        input_panel("ip-in-h", "輸入", "", body),
+        output_panel("ip-out-h", "結果", "填寫欄位後會即時顯示格式化 JSON；警告不會阻擋輸出。", result, footer))
+    return privacy_notice([
+        "只在瀏覽器組出 JSON，不做 AES，也不呼叫綠界主機。",
+        "不會把輸入寫入 Cookie 或本機儲存。",
+    ], compute_note="本工具只在這個分頁組出 JSON，不會發出網路請求。") + widget
 
 
 def aes_widget():
