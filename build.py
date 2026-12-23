@@ -424,7 +424,12 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta property="og:url" content="{url}">
 <meta property="og:site_name" content="{site}">
 <meta property="og:locale" content="zh_TW">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="{base}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{site}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{base}/og.png">
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
@@ -445,7 +450,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 {search}
 </body>
 </html>
-""".format(ft=esc(full_title), desc=esc(description), url=esc(url), ogt=og_type, site=esc(SITE["name"]),
+""".format(base=BASE, ft=esc(full_title), desc=esc(description), url=esc(url), ogt=og_type, site=esc(SITE["name"]),
            theme=THEME_JS, ver=VER, extra=extra_head, page=page, header=header_html(path), body=body,
            footer=footer_html(), search=SEARCH_DIALOG, csp=csp, tool_assets=tool_assets)
 
@@ -864,6 +869,10 @@ def main():
         shutil.rmtree(OUT)
     os.makedirs(OUT)
     shutil.copytree(STATIC, os.path.join(OUT, "assets"))
+    # GB-118：1200x630 OG 分享圖（static/og.png）發佈到網站根目錄 /og.png
+    og_src = os.path.join(STATIC, "og.png")
+    if os.path.isfile(og_src):
+        shutil.copy2(og_src, os.path.join(OUT, "og.png"))
     # 只發佈前端實際需要的資料檔（白名單）；研究筆記（*.md）與其他 data/ 檔案不得進入 public/
     PUBLIC_DATA_FILES = ("api-error-codes.json",)
     data_src = os.path.join(ROOT, "data")
@@ -903,7 +912,16 @@ def main():
     }
     for k, v in rep.items():
         home = home.replace(k, v)
-    write("/", layout(SITE["name"], SITE["description"], "/", home, page="home"))
+    home_ld = [
+        {"@context": "https://schema.org", "@type": "WebSite", "name": SITE["name"], "url": BASE + "/",
+         "description": SITE["description"], "inLanguage": "zh-Hant-TW",
+         "publisher": {"@type": "Organization", "name": SITE["name"], "url": BASE + "/"}},
+        {"@context": "https://schema.org", "@type": "Organization", "name": SITE["name"], "url": BASE + "/",
+         "logo": BASE + "/assets/favicon.svg"},
+    ]
+    home_extra = "\n".join('<script type="application/ld+json">%s</script>' % json.dumps(x, ensure_ascii=False).replace("</", "<" + "/")
+                             for x in home_ld)
+    write("/", layout(SITE["name"], SITE["description"], "/", home, extra_head=home_extra, page="home"))
     for key in ("services", "about"):
         pm = pagemeta[key]
         pg = pages[key]
