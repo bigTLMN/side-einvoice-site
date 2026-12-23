@@ -899,6 +899,176 @@
     return result;
   }
 
+  /* ---------- 台灣統一編號／手機條碼載具／自然人憑證條碼／捐贈碼 格式驗證（純本機，不查詢任何資料庫） ----------
+     統一編號：權重 [1,2,1,2,1,2,4,1]，乘積為兩位數時十位＋個位。
+     財政部 112 年 4 月（2023-04）起：加權總和可被 5 整除即合法；第 7 碼為 7 時，7×4＝28 → 2＋8＝10，
+     舊有寫法把 10 視為 1（或 0），因此總和或（總和＋1）可被 5 整除皆合法。112 年 4 月前舊制為可被 10 整除。
+     載具／條碼格式只檢查長度與字元集合；通過不等於該號碼存在、已歸戶或仍受理捐贈。 */
+  var TW_TAXID_WEIGHTS = [1, 2, 1, 2, 1, 2, 4, 1];
+  var TW_ID_TYPES = {
+    taxid: { label: "統一編號", rule: "8 碼數字＋加權檢查碼（新制可被 5 整除）" },
+    mobile: { label: "手機條碼載具", rule: "/ 開頭＋7 碼 0-9、A-Z、.、-、+" },
+    citizen: { label: "自然人憑證條碼", rule: "2 碼大寫英文字母＋14 碼數字" },
+    donation: { label: "捐贈碼（愛心碼）", rule: "3～7 碼數字" }
+  };
+  var TW_MOBILE_RE = /^\/[0-9A-Z.+-]{7}$/;
+  var TW_CITIZEN_RE = /^[A-Z]{2}[0-9]{14}$/;
+  var TW_DONATION_RE = /^[0-9]{3,7}$/;
+
+  function twTaxIdBreakdown(value) {
+    var rows = [], sum = 0;
+    for (var i = 0; i < 8; i++) {
+      var d = Number(value.charAt(i)), w = TW_TAXID_WEIGHTS[i], p = d * w;
+      var c = Math.floor(p / 10) + (p % 10);
+      sum += c;
+      rows.push({ pos: i + 1, digit: d, weight: w, product: p, contrib: c, twoDigit: p >= 10 });
+    }
+    var seventh = value.charAt(6) === "7";
+    var mod5 = sum % 5 === 0, mod5plus = (sum + 1) % 5 === 0;
+    var mod10 = sum % 10 === 0, mod10plus = (sum + 1) % 10 === 0;
+    var valid2023 = mod5 || (seventh && mod5plus);
+    var validLegacy = mod10 || (seventh && mod10plus);
+    return {
+      rows: rows, sum: sum, seventhIs7: seventh,
+      mod5: mod5, mod5plus: mod5plus, mod10: mod10, mod10plus: mod10plus,
+      valid2023: valid2023, validLegacy: validLegacy,
+      usedSeventhException: seventh && !mod5 && mod5plus,
+      newOnly: valid2023 && !validLegacy
+    };
+  }
+
+  function twIdGuessType(v) {
+    if (v.charAt(0) === "/") return "mobile";
+    if (/^[0-9]+$/.test(v)) return v.length === 8 ? "taxid" : (v.length >= 3 && v.length <= 7 ? "donation" : "");
+    if (/^[A-Za-z]{2}/.test(v) || v.length >= 12) return "citizen";
+    return "";
+  }
+
+  function twIdValidate(input, type) {
+    var raw = input == null ? "" : String(input);
+    var v = raw;
+    var req = type && type !== "auto" ? type : "auto";
+    if (!TW_ID_TYPES[req] && req !== "auto") req = "auto";
+    var res = { input: raw, requestedType: req, type: "", typeLabel: "", valid: false, reason: "", breakdown: null, notes: [] };
+    if (v === "") { res.reason = "沒有輸入內容。"; return res; }
+    var t = req === "auto" ? twIdGuessType(v) : req;
+    res.type = t;
+    res.typeLabel = t ? TW_ID_TYPES[t].label : "無法判定";
+    if (/\s/.test(v)) {
+      res.reason = "含有空白（含前後空白、全形空白或換行）。本工具不會自動去除空白，請先刪除。";
+      return res;
+    }
+    if (/[０-９Ａ-Ｚａ-ｚ／]/.test(v)) res.notes.push("含有全形字元；格式規則只接受半形字元。");
+    if (!t) {
+      res.reason = /^[0-9]+$/.test(v)
+        ? "無法判定類型：純數字 " + Array.from(v).length + " 碼，不符合統一編號（8 碼）或捐贈碼（3～7 碼）。若是統一編號，請確認是否漏掉開頭的 0。"
+        : "無法判定類型：不符合統一編號、手機條碼載具、自然人憑證條碼或捐贈碼的任何一種格式。";
+      return res;
+    }
+    if (t === "taxid") {
+      if (!/^[0-9]{8}$/.test(v)) {
+        var n = Array.from(v).length;
+        if (/^[0-9]+$/.test(v)) res.reason = "統一編號必須剛好 8 碼數字；目前是 " + n + " 碼。" + (n === 7 ? "若從 Excel 複製，可能是開頭的 0 被去掉。" : "");
+        else res.reason = "統一編號只能是 8 碼半形數字，不可含英文字母、符號或其他字元（目前 " + n + " 個字元）。";
+        return res;
+      }
+      var b = twTaxIdBreakdown(v);
+      res.breakdown = b;
+      if (b.valid2023) {
+        res.valid = true;
+        res.reason = b.usedSeventhException
+          ? "加權總和 " + b.sum + " 不可被 5 整除，但第 7 碼為 7 且（" + b.sum + "＋1）＝" + (b.sum + 1) + " 可被 5 整除，依特例判定合法。"
+          : "加權總和 " + b.sum + " 可被 5 整除，符合 112 年 4 月起的新制。";
+        if (b.newOnly) res.notes.push("總和不可被 10 整除：112 年 4 月以前的舊制（可被 10 整除）會判定不合法；新制合法。");
+      } else {
+        res.reason = b.seventhIs7
+          ? "加權總和 " + b.sum + " 不可被 5 整除，且第 7 碼為 7 時（" + b.sum + "＋1）＝" + (b.sum + 1) + " 也不可被 5 整除，檢查碼不符。"
+          : "加權總和 " + b.sum + " 不可被 5 整除（第 7 碼不是 7，不適用特例），檢查碼不符。";
+      }
+      res.notes.push("檢查碼合法只代表格式正確，不代表該統編存在、仍在營業或可開立發票。");
+      return res;
+    }
+    if (t === "mobile") {
+      if (TW_MOBILE_RE.test(v)) { res.valid = true; res.reason = "符合手機條碼載具格式：/ 開頭，後接 7 碼。"; }
+      else if (v.charAt(0) !== "/") res.reason = "手機條碼載具第 1 碼必須是半形 /（目前 " + Array.from(v).length + " 個字元）。";
+      else if (Array.from(v).length !== 8) res.reason = "手機條碼載具必須是 / 加 7 碼，共 8 碼；目前是 " + Array.from(v).length + " 碼。";
+      else if (/[a-z]/.test(v)) res.reason = "手機條碼載具不接受小寫英文字母，請改為大寫。";
+      else res.reason = "手機條碼載具後 7 碼只能是 0-9、A-Z、.、-、+。";
+      if (res.valid) res.notes.push("格式通過不代表此載具存在或已歸戶。");
+      return res;
+    }
+    if (t === "citizen") {
+      if (TW_CITIZEN_RE.test(v)) { res.valid = true; res.reason = "符合自然人憑證條碼格式：2 碼大寫英文字母＋14 碼數字。"; }
+      else if (/^[a-zA-Z]{2}/.test(v) && /[a-z]/.test(v.slice(0, 2))) res.reason = "自然人憑證條碼前 2 碼必須是大寫英文字母。";
+      else if (Array.from(v).length !== 16) res.reason = "自然人憑證條碼必須是 16 碼（2 碼大寫英文字母＋14 碼數字）；目前是 " + Array.from(v).length + " 碼。";
+      else res.reason = "自然人憑證條碼格式為前 2 碼大寫英文字母、後 14 碼數字。";
+      return res;
+    }
+    if (TW_DONATION_RE.test(v)) { res.valid = true; res.reason = "符合捐贈碼格式：3～7 碼數字。"; res.notes.push("格式通過不代表該捐贈碼目前仍受理捐贈。"); }
+    else if (!/^[0-9]+$/.test(v)) res.reason = "捐贈碼只能是半形數字。";
+    else res.reason = "捐贈碼必須是 3～7 碼數字；目前是 " + Array.from(v).length + " 碼。";
+    return res;
+  }
+
+  function twIdBatch(text, type) {
+    var lines = String(text == null ? "" : text).split(/\r\n|\r|\n/);
+    var rows = [], blank = 0, pass = 0, fail = 0, byType = {};
+    lines.forEach(function (line, i) {
+      if (line.replace(/[\s\u3000]/g, "") === "") { blank++; return; }
+      var r = twIdValidate(line, type);
+      r.line = i + 1;
+      rows.push(r);
+      if (r.valid) pass++; else fail++;
+      var k = r.typeLabel || "無法判定";
+      byType[k] = byType[k] || { pass: 0, fail: 0 };
+      byType[k][r.valid ? "pass" : "fail"]++;
+    });
+    return { rows: rows, total: rows.length, pass: pass, fail: fail, blank: blank, byType: byType };
+  }
+
+  function csvCell(s) {
+    s = s == null ? "" : String(s);
+    // 避免試算表把以 = + - @ 開頭的內容當成公式
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function twIdBatchCsv(batch) {
+    var out = ["行號,輸入內容,判定類型,結果,說明"];
+    (batch && batch.rows ? batch.rows : []).forEach(function (r) {
+      out.push([r.line, r.input, r.typeLabel || "無法判定", r.valid ? "通過" : "不通過", r.reason + (r.notes && r.notes.length ? " " + r.notes.join(" ") : "")].map(csvCell).join(","));
+    });
+    return "\uFEFF" + out.join("\r\n") + "\r\n";
+  }
+
+  /* ---------- 藍新 MPG TradeInfo＋TradeSha 合併加解密驗簽（沿用上方 tradeInfoEncrypt／Decrypt／tradeSha） ---------- */
+  async function newebMpgEncrypt(params, hashKey, hashIV) {
+    var r = await tradeInfoEncrypt(params, hashKey, hashIV);
+    if (!r.ok) return r;
+    var s = await tradeSha(r.tradeInfo, hashKey, hashIV);
+    if (!s.ok) return { ok: false, errors: s.errors, warnings: r.warnings.concat(s.warnings || []) };
+    r.tradeSha = s.tradeSha;
+    r.shaCombinedMasked = s.combinedMasked;
+    r.warnings = r.warnings.concat((s.warnings || []).filter(function (w) { return r.warnings.indexOf(w) < 0; }));
+    return r;
+  }
+  async function newebMpgDecryptVerify(tradeInfoHex, hashKey, hashIV, expectedSha) {
+    var keyErrs = newebKeyErrors(hashKey, hashIV);
+    var sha = null, cmp = { status: "none", notes: [] };
+    var hexNorm = null;
+    try { hexNorm = hexDecodeStrict(tradeInfoHex).normalized; } catch (e) { hexNorm = null; }
+    if (!keyErrs.length && hexNorm) {
+      sha = await tradeSha(hexNorm, hashKey, hashIV);
+      if (sha.ok && String(expectedSha == null ? "" : expectedSha).trim() !== "") cmp = compareTradeSha(sha.tradeSha, expectedSha);
+    }
+    var d = await tradeInfoDecrypt(tradeInfoHex, hashKey, hashIV);
+    return {
+      ok: d.ok, decrypt: d, computedSha: sha && sha.ok ? sha.tradeSha : "",
+      shaCombinedMasked: sha && sha.ok ? sha.combinedMasked : "",
+      shaStatus: cmp.status, shaNotes: cmp.notes || [], suppliedSha: cmp.supplied || "",
+      errors: d.ok ? [] : d.errors, warnings: d.warnings || []
+    };
+  }
+
   return {
     hasWebCrypto: hasWebCrypto, ecpayUrlEncode: ecpayUrlEncode, invoiceUrlEncode: invoiceUrlEncode, urlDecode: urlDecode,
     percentCase: percentCase, parseJson: parseJson, paramsFromJson: paramsFromJson, paramsFromForm: paramsFromForm,
@@ -910,6 +1080,8 @@
     JSON_MAX_CHARS: JSON_MAX_CHARS, URL_MAX_CHARS: URL_MAX_CHARS, MASK: MASK, wellFormed: wellFormed,
     newebKeyErrors: newebKeyErrors, tradeInfoEncrypt: tradeInfoEncrypt, tradeInfoDecrypt: tradeInfoDecrypt,
     tradeSha: tradeSha, compareTradeSha: compareTradeSha, buildPhpQuery: buildPhpQuery, hexDecodeStrict: hexDecodeStrict,
+    twTaxIdBreakdown: twTaxIdBreakdown, twIdValidate: twIdValidate, twIdBatch: twIdBatch, twIdBatchCsv: twIdBatchCsv, csvCell: csvCell, TW_ID_TYPES: TW_ID_TYPES,
+    newebMpgEncrypt: newebMpgEncrypt, newebMpgDecryptVerify: newebMpgDecryptVerify,
     padPkcs7Custom: padPkcs7Custom, stripPkcs7Custom: stripPkcs7Custom, unixTimestampNow: unixTimestampNow,
     validateInvoiceData: validateInvoiceData, buildInvoiceIssueRequest: buildInvoiceIssueRequest, INV_ENDPOINTS: INV_ENDPOINTS,
     detectPayloadFormat: detectPayloadFormat, parseWebhookPayload: parseWebhookPayload, hex: hex

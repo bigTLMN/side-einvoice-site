@@ -425,6 +425,40 @@
         ["參數加密方式說明", "https://developers.ecpay.com.tw/7958/", "電子發票 URL Encode"]
       ],
       "updated": "2026-12-16"
+    },
+    {
+      "slug": "taiwan-taxid-carrier",
+      "title": "台灣統一編號／手機條碼／自然人憑證／愛心碼驗證器",
+      "short": "統編與載具驗證器",
+      "description": "在瀏覽器本機即時驗證台灣統一編號（含 112 年新制可被 5 整除與第 7 碼為 7 特例）、手機條碼載具、自然人憑證條碼與捐贈碼，支援單筆逐位拆解與批次貼上驗證、CSV 匯出。",
+      "status": "live",
+      "provider": "",
+      "category": "debug",
+      "category_label": "通用 · 電子發票格式",
+      "purpose": "lookup",
+      "chips": ["統一編號", "載具條碼", "批次驗證"],
+      "widget": "taxid",
+      "articles": ["ecpay-einvoice-api-tutorial"],
+      "related_tools": ["ecpay-invoice-request", "json-formatter", "api-error-codes"],
+      "docs": [["電子發票整合服務平台", "https://www.einvoice.nat.gov.tw/", "財政部電子發票相關規範與載具說明"]],
+      "updated": "2026-12-24"
+    },
+    {
+      "slug": "newebpay-mpg-crypto",
+      "title": "藍新金流 MPG TradeInfo 加解密與 TradeSha 驗簽工具",
+      "short": "藍新 MPG 加解密驗簽",
+      "description": "依藍新金流 MPG 規格，在瀏覽器本機以 AES-256-CBC 加密或解密 TradeInfo，並計算與驗證 SHA-256 的 TradeSha，附官方手冊公開測試範例。",
+      "status": "live",
+      "provider": "newebpay",
+      "category": "payment",
+      "category_label": "藍新 · 金流",
+      "purpose": "crypto",
+      "chips": ["AES-256-CBC", "SHA-256", "MPG"],
+      "widget": "newebmpg",
+      "articles": ["newebpay-mpg-tutorial"],
+      "related_tools": ["newebpay-tradeinfo", "newebpay-tradesha", "url-encode-decode"],
+      "docs": [["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新官方 API 文件區"]],
+      "updated": "2026-12-24"
     }
   ],
   "learn": {

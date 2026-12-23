@@ -312,6 +312,86 @@ def urlcodec_docs():
 """.strip()
 
 
+def taxid_docs():
+    return """
+<section id="about" aria-labelledby="about-h">
+<h2 id="about-h">這個工具做什麼</h2>
+<p>在瀏覽器本機即時檢查四種台灣電子發票常用字串：買受人<strong>統一編號</strong>、<strong>手機條碼載具</strong>、<strong>自然人憑證條碼</strong>與<strong>捐贈碼（愛心碼）</strong>。支援單筆驗證（含統一編號逐位加權拆解）與多筆批次貼上驗證，並可把批次結果匯出成 CSV。</p>
+</section>
+<section id="scope" aria-labelledby="scope-h">
+<h2 id="scope-h">四種格式規則</h2>
+<div class="tk-kv-wrap"><table>
+<thead><tr><th scope="col">類型</th><th scope="col">規則</th><th scope="col">範例</th></tr></thead>
+<tbody>
+<tr><td>統一編號</td><td>8 碼半形數字，加權檢查碼須符合 112 年 4 月起的新制</td><td><code>04595257</code></td></tr>
+<tr><td>手機條碼載具</td><td>共 8 碼，第 1 碼為 <code>/</code>，後 7 碼為 <code>0-9</code>、<code>A-Z</code>、<code>.</code>、<code>-</code>、<code>+</code></td><td><code>/AB12+-.</code></td></tr>
+<tr><td>自然人憑證條碼</td><td>共 16 碼，前 2 碼大寫英文字母，後 14 碼數字</td><td><code>AB12345678901234</code></td></tr>
+<tr><td>捐贈碼（愛心碼）</td><td>3～7 碼半形數字</td><td><code>168</code></td></tr>
+</tbody></table></div>
+<p>本工具不接受小寫字母，也不會自動去除前後空白；含空白的輸入會判定為不通過。</p>
+</section>
+<section id="steps" aria-labelledby="steps-h">
+<h2 id="steps-h">統一編號檢查碼計算</h2>
+<ol>
+<li>8 碼數字依序乘上權重 <code>[1, 2, 1, 2, 1, 2, 4, 1]</code>。</li>
+<li>乘積為兩位數時，把十位數與個位數相加；例如 <code>7 × 4 = 28</code>，計為 <code>2 + 8 = 10</code>。</li>
+<li>財政部自 <strong>112 年 4 月（2023 年 4 月）</strong>起，加權總和可被 <strong>5</strong> 整除即合法。</li>
+<li>特例：第 7 碼為 7 時，若總和不可被 5 整除，只要（總和＋1）可被 5 整除，也算合法。</li>
+</ol>
+<p>112 年 4 月以前的舊制是「總和可被 10 整除」。舊制合法的號碼在新制也合法，但像 <code>04595252</code>（總和 35）只有新制會通過。結果區會同時列出新制與舊制的判定，方便比對。</p>
+</section>
+<section id="faq" aria-labelledby="faq-h">
+<h2 id="faq-h">常見問題</h2>
+<dl class="tk-faq">
+<dt>檢查碼通過代表這個統編存在嗎？</dt>
+<dd>不代表。本工具只做格式與檢查碼運算，不查詢任何登記資料。</dd>
+<dt>為什麼我的舊程式判定不合法？</dt>
+<dd>舊程式可能仍使用「可被 10 整除」的規則，請改為可被 5 整除，並保留第 7 碼為 7 的特例。</dd>
+<dt>批次驗證會上傳清單嗎？</dt>
+<dd>不會。所有驗證與 CSV 產生都在瀏覽器內完成。</dd>
+</dl>
+</section>
+""".strip()
+
+
+def newebmpg_docs():
+    return """
+<section id="about" aria-labelledby="about-h">
+<h2 id="about-h">這個工具做什麼</h2>
+<p>依藍新金流 MPG 幕前支付規格，在瀏覽器本機一次完成 <code>TradeInfo</code>（AES-256-CBC）加解密與 <code>TradeSha</code>（SHA-256）計算、驗證。加密模式由參數產生 TradeInfo 與 TradeSha；解密模式還原明文並比對你提供的 TradeSha。</p>
+</section>
+<section id="scope" aria-labelledby="scope-h">
+<h2 id="scope-h">規格摘要</h2>
+<ul>
+<li>HashKey 必須剛好 32 個位元組，HashIV 必須剛好 16 個位元組；長度不符時直接顯示錯誤，不會自動補齊或截斷。</li>
+<li>明文是 URL 編碼的查詢字串，以 PHP <code>http_build_query</code> 風格組成，保留參數順序。</li>
+<li>AES-256-CBC 使用 PKCS#7 風格填充，填充區塊為 32 位元組（與本站<a href="/tools/newebpay-tradeinfo/">TradeInfo 加解密工具</a>相同），密文轉小寫十六進位即為 TradeInfo。</li>
+<li>TradeSha ＝ <code>SHA256("HashKey=" + HashKey + "&amp;" + TradeInfo + "&amp;HashIV=" + HashIV)</code>，轉大寫十六進位。</li>
+</ul>
+<p>只需要其中一步時，也可使用<a href="/tools/newebpay-tradeinfo/">TradeInfo 加解密工具</a>或<a href="/tools/newebpay-tradesha/">TradeSha 計算器</a>。</p>
+</section>
+<section id="steps" aria-labelledby="steps-h">
+<h2 id="steps-h">官方手冊公開範例</h2>
+<p>按「載入官方手冊範例」可帶入藍新 MPG 技術手冊的公開測試資料。<strong>公開範例用測試金鑰，請勿貼入正式環境密鑰。</strong></p>
+<ul>
+<li>加密前查詢字串：<code>MerchantID=MS127874575&amp;RespondType=String&amp;TimeStamp=1695795410&amp;Version=2.0&amp;MerchantOrderNo=Vanespl_ec_1695795410&amp;Amt=30&amp;ItemDesc=test&amp;NotifyURL=https%3A%2F%2Fwebhook.site%2Fd4db5ad1-2278-466a-9d66-78585c0dbadb</code></li>
+<li>預期 TradeSha：<code>84E4D9F96537E029F8450BE1E759080F9AF6995921B7F6F9AAFDDD2C36E7B287</code></li>
+</ul>
+</section>
+<section id="faq" aria-labelledby="faq-h">
+<h2 id="faq-h">常見錯誤</h2>
+<dl class="tk-faq">
+<dt>TradeSha 不一致</dt>
+<dd>確認 TradeInfo 大小寫與實際送出的字串完全一致，且 HashKey、HashIV 沒有多餘空白。</dd>
+<dt>解密失敗或填充檢查失敗</dt>
+<dd>通常是 HashKey／HashIV 不正確、密文複製不完整，或密文不是藍新 MPG 的 AES-256-CBC 格式。</dd>
+<dt>解密成功代表付款成功嗎？</dt>
+<dd>不代表。仍須驗證 TradeSha，並確認 Status、金額與訂單狀態。</dd>
+</dl>
+</section>
+""".strip()
+
+
 DOCS_BY_WIDGET = {
     "cmv": cmv_docs,
     "aes": aes_docs,
@@ -322,6 +402,8 @@ DOCS_BY_WIDGET = {
     "errcodes": errcodes_docs,
     "jsonfmt": jsonfmt_docs,
     "urlcodec": urlcodec_docs,
+    "taxid": taxid_docs,
+    "newebmpg": newebmpg_docs,
 }
 
 
@@ -485,3 +567,4 @@ def tool_aside(tool, arts, aurl_fn, docs_links, tools_by_slug=None):
         official_docs(docs_links),
         cta,
     )
+

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """工具互動區塊（用 sitekit.toolkit 的共用元件組成）。"""
-from sitekit.toolkit import (NOFILL, copy_button, example_button, example_note, input_panel, jump_result_button,
+from sitekit.toolkit import (esc, NOFILL, copy_button, example_button, example_note, input_panel, jump_result_button,
                              key_input, messages, nocrypto, output_panel, privacy_notice, reset_button, seg,
                              steps_block, textarea)
 
@@ -440,3 +440,138 @@ def urlcodec_widget():
         "轉換只在瀏覽器本機執行；不會自動 fetch 輸入中的 URL。",
         "輸入與結果不會寫入本機儲存或送出伺服器。",
     ]) + widget
+
+
+
+def _mode_tabs(prefix, label, items):
+    btns = "".join(
+        '<button type="button" role="tab" id="%s-tab-%s" aria-controls="%s-p-%s" aria-selected="%s" tabindex="%s" data-mode="%s">%s</button>'
+        % (prefix, k, prefix, k, "true" if i == 0 else "false", "0" if i == 0 else "-1", k, esc(t))
+        for i, (k, t) in enumerate(items))
+    return '<div class="tk-tabs" role="tablist" aria-label="%s" data-mode-tabs>%s</div>' % (esc(label), btns)
+
+
+def taxid_widget():
+    type_opts = [("auto", "自動判定"), ("taxid", "統一編號"), ("mobile", "手機條碼載具"),
+                 ("citizen", "自然人憑證條碼"), ("donation", "捐贈碼（愛心碼）")]
+    sel = ('<div class="tk-field"><label class="tk-lbl" for="twid-type">驗證類型</label>'
+           '<select id="twid-type" class="tk-input">%s</select>'
+           '<p class="tk-hint" id="twid-type-hint">自動判定會依開頭字元、長度與字元種類推測類型；也可指定類型，只依該類型的規則檢查。</p></div>'
+           % "".join('<option value="%s">%s</option>' % (v, esc(t)) for v, t in type_opts))
+    single = (
+        '<div class="tk-tabp" role="tabpanel" id="twid-p-single" aria-labelledby="twid-tab-single" data-single-panel>'
+        '<div class="tk-field"><label class="tk-lbl" for="twid-single">要驗證的編號或條碼</label>'
+        '<input id="twid-single" class="tk-input tk-mono" type="text" data-sensitive-input %s aria-describedby="twid-single-hint" placeholder="例如 04595257 或 /ABC1234">'
+        '<p class="tk-hint" id="twid-single-hint">輸入後立即驗證。前後空白不會自動去除，會視為格式錯誤。</p></div>'
+        '<div class="tk-row tk-samples" role="group" aria-label="單筆範例">'
+        '<button type="button" class="tk-btn tk-btn-sm" data-sample="04595257">合法統編 04595257</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-sample="04595252">新制才合法 04595252</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-sample="12345670">第 7 碼為 7 特例 12345670</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-sample="12345678">不合法統編 12345678</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-sample="/AB12+-.">手機條碼 /AB12+-.</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-sample="AB12345678901234">自然人憑證</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-sample="168">愛心碼 168</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-sample="/ab12+-.">小寫手機條碼（不合法）</button>'
+        '</div></div>' % NOFILL)
+    batch = (
+        '<div class="tk-tabp" role="tabpanel" id="twid-p-batch" aria-labelledby="twid-tab-batch" data-batch-panel hidden>'
+        '%s'
+        '<div class="tk-row tk-samples" role="group" aria-label="批次範例">'
+        '<button type="button" class="tk-btn tk-btn-sm" data-batch-sample="mixed">載入混合範例</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-batch-sample="invalid">載入錯誤範例</button>'
+        '</div></div>' % textarea(
+            "twid-batch", "批次清單（每行一筆）", "空白行會略過。輸入後即時統計通過與不通過筆數，並可匯出 CSV。",
+            rows=9, placeholder="04595257\n/AB12+-.\nAB12345678901234\n168"))
+    body = "".join([
+        _mode_tabs("twid", "驗證模式", [("single", "單筆驗證"), ("batch", "批次驗證")]),
+        sel, single, batch,
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>驗證</span></button>',
+        reset_button(), jump_result_button(), "</div>",
+        example_note("範例號碼只用來示範檢查規則，不代表該號碼的登記、歸戶或捐贈受理狀態。"),
+        messages()])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<div data-single-out>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="twid-type-l">判定類型</span></div>'
+        '<output id="twid-type-out" class="tk-val" aria-labelledby="twid-type-l"></output></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="twid-reason-l">說明</span></div>'
+        '<output id="twid-reason" class="tk-val" aria-labelledby="twid-reason-l"></output></div>',
+        '<div class="tk-outrow" data-breakdown hidden><div class="tk-lrow"><span class="tk-lbl">統一編號逐位加權拆解</span></div>'
+        '<div class="tk-kv-wrap"><table class="tk-kv" data-bd-table><caption class="sr-only">統一編號逐位加權拆解</caption>'
+        '<thead><tr><th scope="col">位置</th><th scope="col">數字</th><th scope="col">權重</th><th scope="col">乘積</th><th scope="col">各位相加</th></tr></thead>'
+        '<tbody data-bd-rows></tbody><tfoot data-bd-foot></tfoot></table></div>'
+        '<div class="tk-notes" data-bd-notes></div></div>',
+        '</div>',
+        '<div data-batch-out hidden>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="twid-stats-l">批次統計</span>'
+        '<button type="button" class="tk-btn" data-csv>匯出 CSV</button></div>'
+        '<output id="twid-stats" class="tk-val" aria-labelledby="twid-stats-l" aria-live="polite"></output></div>',
+        '<div class="tk-kv-wrap"><table class="tk-kv" data-batch-table><caption class="sr-only">批次驗證結果</caption>'
+        '<thead><tr><th scope="col">行號</th><th scope="col">輸入內容</th><th scope="col">判定類型</th><th scope="col">結果</th><th scope="col">說明</th></tr></thead>'
+        '<tbody data-batch-rows></tbody></table></div>',
+        '<p class="tk-hint" data-csv-note hidden>CSV 為 UTF-8（含 BOM），可用 Excel 直接開啟；以 =、+、-、@ 開頭的內容會加上單引號，避免被當成公式。</p>',
+        '</div>',
+        '<div class="tk-notes" data-notes hidden></div>'])
+    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>本工具只檢查格式與統一編號檢查碼，不會查詢財政部、電子發票整合服務平台或任何資料庫。'
+              '通過不代表統編存在、載具已歸戶或捐贈碼仍受理捐贈。</p>')
+    widget = '<div class="tk" data-tool="taxid">%s<div class="tk-grid">%s%s</div></div>' % (
+        privacy_notice(["本工具的驗證完全以 JavaScript 在瀏覽器內完成，不使用 Web Crypto，也不會把輸入送到伺服器。"]),
+        input_panel("twid-in-h", "輸入", "", body),
+        output_panel("twid-out-h", "驗證結果", "輸入編號或條碼後，判定類型、結果與逐位拆解會顯示在這裡。", result, footer))
+    return widget
+
+
+def newebmpg_widget():
+    fmt_tabs = _fmt_tabs("np", "TradeInfo 參數輸入格式")
+    panels = _fmt_panels(
+        "np",
+        "最外層為物件。藍新 MPG 以 PHP http_build_query 風格組查詢字串（保留欄位順序，不做綠界式排序）。",
+        '{"MerchantID":"MS127874575","RespondType":"String","TimeStamp":"1695795410"}',
+        "以 <code>key=value&amp;...</code> 組成；每個名稱與值會先 URL Decode 再加密。",
+        "MerchantID=MS127874575&RespondType=String&TimeStamp=1695795410")
+    dec = ('<div data-dec-only hidden>%s'
+           '<div class="tk-field"><label class="tk-lbl" for="np-sha-in">預期的 TradeSha（選填）</label>'
+           '<input id="np-sha-in" class="tk-input tk-mono" type="text" data-sensitive-input %s aria-describedby="np-sha-in-hint" placeholder="64 碼大寫十六進位">'
+           '<p class="tk-hint" id="np-sha-in-hint">留空時只解密並顯示本機重算的 TradeSha，結果標示為「未提供」。</p></div></div>'
+           % (textarea("np-hex", "TradeInfo 密文（十六進位）", "藍新回傳或你產生的 TradeInfo Hex 字串。空白與換行會被忽略。",
+                       rows=6, placeholder="f79eac33c4f3245d..."), NOFILL))
+    body = "".join([
+        key_input("np-key", "HashKey", "藍新 MPG HashKey，必須剛好 32 個 UTF-8 位元組（AES-256）。", bytes_meter=True, bytes_need=32),
+        key_input("np-iv", "HashIV", "藍新 MPG HashIV，必須剛好 16 個 UTF-8 位元組。", bytes_meter=True, bytes_need=16),
+        '<div class="tk-field" data-enc-only><div class="tk-lbl">交易參數</div>', fmt_tabs, panels, "</div>",
+        dec,
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>加密並計算 TradeSha</span></button>',
+        example_button("載入官方手冊範例"), reset_button(), jump_result_button(), "</div>",
+        example_note("公開範例用測試金鑰，請勿貼入正式環境密鑰。範例取自藍新金流 MPG 技術手冊的公開測試資料"
+                     "（HashKey／HashIV 為文件中的測試字串），不是正式商店資料。"),
+        messages()])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<div class="tk-outrow" data-enc-out><div class="tk-lrow"><span class="tk-lbl" id="np-query-l">URL 編碼查詢字串（加密前明文）</span>',
+        copy_button("np-query", sensitive=True), '</div>',
+        '<output id="np-query" class="tk-val tk-mono" aria-labelledby="np-query-l"></output></div>',
+        '<div class="tk-outrow" data-enc-out><div class="tk-lrow"><span class="tk-lbl" id="np-info-l">TradeInfo（小寫 Hex）</span>',
+        copy_button("np-info", sensitive=True), '</div>',
+        '<output id="np-info" class="tk-val tk-mono" aria-labelledby="np-info-l"></output></div>',
+        '<div class="tk-outrow" data-sha-out><div class="tk-lrow"><span class="tk-lbl" id="np-sha-l">TradeSha（大寫）</span>',
+        copy_button("np-sha"), '</div>',
+        '<output id="np-sha" class="tk-val tk-mono" aria-labelledby="np-sha-l"></output></div>',
+        '<div class="tk-outrow" data-dec-out hidden><div class="tk-lrow"><span class="tk-lbl" id="np-plain-l">解密原文</span>',
+        copy_button("np-plain", sensitive=True), '</div>',
+        '<output id="np-plain" class="tk-val tk-mono" aria-labelledby="np-plain-l"></output></div>',
+        '<div class="tk-outrow" data-dec-table hidden><div class="tk-lrow"><span class="tk-lbl">解析後的參數（已 URL Decode）</span></div>'
+        '<div class="tk-kv-wrap"><table class="tk-kv"><thead><tr><th scope="col">名稱</th><th scope="col">值</th></tr></thead>'
+        '<tbody data-dec-rows></tbody></table></div></div>',
+        '<div class="tk-outrow" data-dec-sha hidden><div class="tk-lrow"><span class="tk-lbl" id="np-dsha-l">本機重算的 TradeSha</span>',
+        copy_button("np-dsha"), '</div>',
+        '<output id="np-dsha" class="tk-val tk-mono" aria-labelledby="np-dsha-l"></output>'
+        '<p class="tk-hint" data-sha-status></p></div>',
+        '<div class="tk-notes" data-notes hidden></div>',
+        steps_block()])
+    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>AES 解密成功只代表密文與金鑰可對應，不代表資料未被竄改。'
+              '請以 TradeSha 驗證完整性，並依藍新通知的 Status、金額與查詢 API 確認交易結果。</p>')
+    widget = '<div class="tk" data-tool="newebmpg">%s<div class="tk-grid">%s%s</div></div>' % (
+        nocrypto(),
+        input_panel("np-in-h", "輸入", seg("np-mode", "模式", [("enc", "加密"), ("dec", "解密與驗簽")]), body),
+        output_panel("np-out-h", "結果", "輸入 HashKey、HashIV 與參數（或 TradeInfo 密文）後執行，TradeInfo、TradeSha 與步驟會顯示在這裡。", result, footer))
+    return privacy_notice(["本工具僅實作藍新 MPG 幕前支付的 TradeInfo（AES-256-CBC）與 TradeSha（SHA-256）規格，其他藍新產品線請以官方文件為準。"]) + widget
