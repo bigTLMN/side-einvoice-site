@@ -301,6 +301,72 @@ const MD5_MAC = "692FD6E2CDB539CCDB7206C76DC239AD";
     assert.ok(!allow.warnings.some((w) => /加總 Infinity/.test(w)), allow.warnings.join(" "));
   });
 
+
+  await t("blank ItemSeq skips manually filled ItemSeq values (issue)", async () => {
+    const r = C.buildEinvoicePayload(Object.assign({}, ISSUE_CARRIER, {
+      items: [
+        { ItemSeq: 2, ItemName: "商品B", ItemCount: 1, ItemWord: "式", ItemPrice: 50, ItemTaxType: "1", ItemAmount: 50 },
+        { ItemSeq: "", ItemName: "商品C", ItemCount: 1, ItemWord: "式", ItemPrice: 50, ItemTaxType: "1", ItemAmount: 50 }
+      ],
+      SalesAmount: "100"
+    }));
+    assert.deepStrictEqual(r.data.Items.map((x) => x.ItemSeq), [2, 1]);
+    assert.ok(!r.warnings.some((w) => /ItemSeq 重複/.test(w)), r.warnings.join(" "));
+  });
+
+  await t("blank ItemSeq skips manual values and fills gaps (issue)", async () => {
+    const r = C.buildEinvoicePayload(Object.assign({}, ISSUE_CARRIER, {
+      items: [
+        { ItemSeq: "", ItemName: "A", ItemCount: 1, ItemWord: "式", ItemPrice: 10, ItemTaxType: "1", ItemAmount: 10 },
+        { ItemSeq: "1", ItemName: "B", ItemCount: 1, ItemWord: "式", ItemPrice: 10, ItemTaxType: "1", ItemAmount: 10 },
+        { ItemSeq: null, ItemName: "C", ItemCount: 1, ItemWord: "式", ItemPrice: 10, ItemTaxType: "1", ItemAmount: 10 },
+        { ItemSeq: 3, ItemName: "D", ItemCount: 1, ItemWord: "式", ItemPrice: 10, ItemTaxType: "1", ItemAmount: 10 },
+        { ItemSeq: "", ItemName: "E", ItemCount: 1, ItemWord: "式", ItemPrice: 10, ItemTaxType: "1", ItemAmount: 10 }
+      ],
+      SalesAmount: "50"
+    }));
+    const seqs = r.data.Items.map((x) => x.ItemSeq);
+    assert.deepStrictEqual(seqs, [2, 1, 4, 3, 5]);
+    assert.strictEqual(new Set(seqs).size, seqs.length);
+  });
+
+  await t("duplicate manual ItemSeq warns (issue and allowance)", async () => {
+    const r = C.buildEinvoicePayload(Object.assign({}, ISSUE_CARRIER, {
+      items: [
+        { ItemSeq: 1, ItemName: "A", ItemCount: 1, ItemWord: "式", ItemPrice: 50, ItemTaxType: "1", ItemAmount: 50 },
+        { ItemSeq: "1", ItemName: "B", ItemCount: 1, ItemWord: "式", ItemPrice: 50, ItemTaxType: "1", ItemAmount: 50 }
+      ],
+      SalesAmount: "100"
+    }));
+    assert.ok(r.warnings.some((w) => /ItemSeq 重複：1/.test(w)), r.warnings.join(" "));
+    const a = C.buildEinvoicePayload({
+      kind: "allowance", merchantId: "2000132", InvoiceNo: "AB12345678", InvoiceDate: "2026-12-24",
+      AllowanceNotify: "N", AllowanceAmount: 20,
+      items: [
+        { ItemSeq: 2, ItemName: "A", ItemCount: 1, ItemWord: "式", ItemPrice: 10, ItemTaxType: "1", ItemAmount: 10 },
+        { ItemSeq: "", ItemName: "B", ItemCount: 1, ItemWord: "式", ItemPrice: 10, ItemTaxType: "1", ItemAmount: 10 }
+      ]
+    });
+    assert.deepStrictEqual(a.data.Items.map((x) => x.ItemSeq), [2, 1]);
+    const d = C.buildEinvoicePayload({
+      kind: "allowance", merchantId: "2000132", InvoiceNo: "AB12345678", InvoiceDate: "2026-12-24",
+      AllowanceNotify: "N", AllowanceAmount: 20,
+      items: [
+        { ItemSeq: 5, ItemName: "A", ItemCount: 1, ItemWord: "式", ItemPrice: 10, ItemTaxType: "1", ItemAmount: 10 },
+        { ItemSeq: 5, ItemName: "B", ItemCount: 1, ItemWord: "式", ItemPrice: 10, ItemTaxType: "1", ItemAmount: 10 }
+      ]
+    });
+    assert.ok(d.warnings.some((w) => /ItemSeq 重複：5/.test(w)), d.warnings.join(" "));
+  });
+
+
+  await t("CMV parameter tab switch resets output and invalidates running calculation", async () => {
+    const src = require("fs").readFileSync(path.join(__dirname, "..", "static", "tool-ui.js"), "utf8");
+    const cmv = src.slice(src.indexOf("function initCmv("));
+    assert.ok(/setupFmtTabs\(root, function \(\) \{ resetOutput\(tool\); \}\)/.test(cmv), "initCmv must pass a reset callback to setupFmtTabs");
+    const reset = src.slice(src.indexOf("function resetOutput("));
+    assert.ok(/tool\.invalidateRun\(\)/.test(reset.slice(0, 800)), "resetOutput must invalidate the running calculation");
+  });
   console.log(failed ? "\n" + failed + " FAILED" : "\nALL PASS");
   process.exit(failed ? 1 : 0);
 })();

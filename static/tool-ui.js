@@ -273,10 +273,12 @@
   };
   function initCmv(root) {
     var tool = { root: root, steps: null, revealed: false };
-    var kv = setupKvRows(root), getFmt = setupFmtTabs(root);
+    var kv = setupKvRows(root);
     var runGen = 0;
     function bumpGen() { runGen++; }
     function stale(gen) { return gen !== runGen; }
+    // 切換交易參數輸入分頁時，清除舊結果並使進行中的非同步驗算失效，避免舊分頁的結果顯示在新分頁。
+    var getFmt = setupFmtTabs(root, function () { resetOutput(tool); });
     tool.invalidateRun = bumpGen;
     var noCrypto = !C.hasWebCrypto();
     var SHA256_UNAVAILABLE = "此瀏覽器無法使用 Web Crypto，SHA256 無法計算；可改用 MD5";

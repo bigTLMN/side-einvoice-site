@@ -1092,6 +1092,35 @@
       if (data.InvoiceDate && !invoiceDateOk(data.InvoiceDate)) warnings.push("InvoiceDate 格式應為 yyyy-MM-dd（官方亦接受 yyyy/MM/dd）。");
     }
   }
+  /* 明細 ItemSeq：空白時自動編號，取尚未被手動填寫序號使用的最小正整數（避免與手動序號重複）；手動填寫的序號若重複則提出警告。 */
+  function assignItemSeqs(items, warnings) {
+    var list = items || [];
+    function isBlank(v) { return v == null || v === ""; }
+    var used = {}, manual = [];
+    list.forEach(function (it) {
+      var v = it && it.ItemSeq;
+      if (isBlank(v)) return;
+      var ok = invDecimalOk(v);
+      var n = ok ? (typeof v === "number" ? v : Number(String(v).trim())) : NaN;
+      manual.push(ok ? n : null);
+      if (ok) used[n] = (used[n] || 0) + 1;
+    });
+    var next = 1;
+    var out = list.map(function (it, i) {
+      var v = it && it.ItemSeq;
+      if (!isBlank(v)) return invDecimal(v, v, "第 " + (i + 1) + " 筆 ItemSeq", warnings);
+      while (used[next]) next++;
+      used[next] = 1;
+      return next++;
+    });
+    // 只回報手動填寫之間的重複（自動編號本身不會重複）
+    var manualCount = {};
+    manual.forEach(function (n) { if (n !== null) manualCount[n] = (manualCount[n] || 0) + 1; });
+    var md = Object.keys(manualCount).filter(function (k) { return manualCount[k] > 1; });
+    if (md.length) warnings.push("明細 ItemSeq 重複：" + md.join("、") + "，請確認每筆明細序號不重複。");
+    return out;
+  }
+
   function buildEinvoicePayload(opts) {
     opts = opts || {};
     var kind = opts.kind === "invalid" || opts.kind === "allowance" ? opts.kind : "issue";
@@ -1123,9 +1152,10 @@
       data.InvoiceRemark = invStr(opts.InvoiceRemark);
       data.InvType = invStr(opts.InvType);
       data.vat = invStr(opts.vat);
+      var issueSeqs = assignItemSeqs(items, warnings);
       data.Items = items.map(function (it, i) {
         return {
-          ItemSeq: invDecimal(it.ItemSeq, i + 1, "ItemSeq", warnings),
+          ItemSeq: issueSeqs[i],
           ItemName: invStr(it.ItemName),
           ItemCount: invDecimal(it.ItemCount, it.ItemCount, "ItemCount", warnings),
           ItemWord: invStr(it.ItemWord),
@@ -1174,9 +1204,11 @@
         NotifyMail: invStr(opts.NotifyMail),
         NotifyPhone: invStr(opts.NotifyPhone),
         AllowanceAmount: invDecimal(opts.AllowanceAmount, opts.AllowanceAmount === "" || opts.AllowanceAmount == null ? "" : opts.AllowanceAmount, "AllowanceAmount", warnings),
-        Items: items.map(function (it, i) {
+        Items: (function () {
+          var seqs = assignItemSeqs(items, warnings);
+          return items.map(function (it, i) {
           return {
-            ItemSeq: invDecimal(it.ItemSeq, i + 1, "ItemSeq", warnings),
+            ItemSeq: seqs[i],
             ItemName: invStr(it.ItemName),
             ItemCount: invDecimal(it.ItemCount, it.ItemCount, "ItemCount", warnings),
             ItemWord: invStr(it.ItemWord),
@@ -1184,7 +1216,8 @@
             ItemTaxType: invStr(it.ItemTaxType),
             ItemAmount: invDecimal(it.ItemAmount, it.ItemAmount, "ItemAmount", warnings)
           };
-        })
+          });
+        })()
       };
       var am = sumItemAmount(data.Items);
       if (am.ok && data.AllowanceAmount !== "" && invDecimalOk(data.AllowanceAmount) && Math.round(am.sum) !== Number(data.AllowanceAmount)) {
