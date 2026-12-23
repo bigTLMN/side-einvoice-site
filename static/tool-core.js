@@ -1405,6 +1405,194 @@
       errors: d.ok ? [] : d.errors, warnings: d.warnings || []
     };
   }
+  /* ---------- 綠界電子發票 Data 加解密除錯器（DB-30） ----------
+     沿用既有 aesEncrypt／aesDecrypt（PHP urlencode 規則的 URL Encode；AES-128-CBC；Web Crypto 處理 PKCS#7）。
+     這裡只補上「逐步除錯」需要的中間值與結果整理，不另行實作 AES。 */
+  function ecInvAsciiInfo(s) {
+    var v = s || "", bytes = utf8(v).length;
+    return { bytes: bytes, ascii: /^[\x20-\x7e]*$/.test(v), ok: bytes === 16 && wellFormed(v) };
+  }
+  function ecInvKeyErrors(hashKey, hashIV) {
+    var out = keyErrors(hashKey, hashIV);
+    [["HashKey", hashKey], ["HashIV", hashIV]].forEach(function (x) {
+      var v = x[1];
+      if (v && wellFormed(v) && utf8(v).length === 16 && !/^[\x20-\x7e]+$/.test(v)) {
+        out.push(x[0] + " 含有非 ASCII 字元；綠界電子發票的 HashKey／HashIV 是 16 個 ASCII 字元，請確認是否輸入正確。");
+      }
+    });
+    return out;
+  }
+  async function ecInvEncrypt(plain, hashKey, hashIV, upper) {
+    var ke = ecInvKeyErrors(hashKey, hashIV);
+    if (ke.length) return { ok: false, errors: ke, warnings: [] };
+    var r = await aesEncrypt(plain || "", hashKey, hashIV, upper !== false);
+    if (!r.ok) return r;
+    r.upper = upper !== false;
+    r.plainBytes = utf8(plain || "").length;
+    r.padBytes = r.cipherBytes - r.encodedBytes;
+    return r;
+  }
+  async function ecInvDecrypt(data, hashKey, hashIV) {
+    var ke = ecInvKeyErrors(hashKey, hashIV);
+    if (ke.length) return { ok: false, stage: "input", errors: ke, warnings: [], steps: {} };
+    var r = await aesDecrypt(data || "", hashKey, hashIV);
+    if (!r.ok) return r;
+    r.pretty = "";
+    if (r.json) { var f = formatJson(r.text, "  "); if (f.ok) r.pretty = f.text; }
+    r.jsonRootType = r.json ? parseJson(r.text).root.type : "";
+    return r;
+  }
+
+  /* ---------- 台灣 5% 營業稅試算（金額一律以「分」為單位的整數運算，避免浮點誤差） ----------
+     未稅 → 稅額：Math.round(未稅 × 0.05)（四捨五入到整數元）；含稅 → 未稅：Math.round(含稅 ÷ 1.05)。
+     輸入最多兩位小數；稅額四捨五入到整數元。 */
+  var VAT_MAX_CENTS = 1e13; // 1,000 億元
+  function vatParseAmount(s, label) {
+    var t = String(s == null ? "" : s).trim().replace(/[,，]/g, "");
+    if (t === "") return { ok: false, empty: true, msg: "請輸入" + label + "。" };
+    if (!/^\d+(\.\d{1,2})?$/.test(t)) return { ok: false, msg: label + "必須是 0 以上的數字，最多兩位小數（可含千分位逗號）。" };
+    var p = t.split("."), cents = Number(p[0]) * 100 + (p[1] ? Number((p[1] + "0").slice(0, 2)) : 0);
+    if (!(cents <= VAT_MAX_CENTS)) return { ok: false, msg: label + "超過可計算的上限（1,000 億元）。" };
+    return { ok: true, cents: cents, text: t };
+  }
+  // 非負整數 a/b 的四捨五入（b > 0）
+  function vatDivRound(a, b) { return Math.floor((2 * a + b) / (2 * b)); }
+  function vatFromUntaxedCents(u) { var tax = vatDivRound(u * 5, 10000) * 100; return { untaxed: u, tax: tax, taxed: u + tax }; }
+  function vatFromTaxedCents(t) { var u = vatDivRound(t * 100, 10500) * 100; return { untaxed: u, tax: t - u, taxed: t }; }
+  function vatFmt(cents) {
+    var neg = cents < 0; cents = Math.abs(cents);
+    var y = Math.floor(cents / 100), f = cents % 100;
+    var s = String(y).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    if (f) s += "." + (f < 10 ? "0" : "") + f;
+    return (neg ? "-" : "") + s;
+  }
+  function vatSingle(amount, mode) {
+    var a = vatParseAmount(amount, mode === "taxed" ? "含稅金額" : "未稅金額");
+    if (!a.ok) return { ok: false, errors: [a.msg] };
+    var r = mode === "taxed" ? vatFromTaxedCents(a.cents) : vatFromUntaxedCents(a.cents);
+    r.ok = true; r.mode = mode === "taxed" ? "taxed" : "untaxed"; r.input = a.cents;
+    return r;
+  }
+  function vatAllowance(amount, mode) {
+    var a = vatParseAmount(amount, mode === "untaxed" ? "未稅折讓金額" : "含稅折讓金額");
+    if (!a.ok) return { ok: false, errors: [a.msg] };
+    var r = mode === "untaxed" ? vatFromUntaxedCents(a.cents) : vatFromTaxedCents(a.cents);
+    r.ok = true; r.mode = mode === "untaxed" ? "untaxed" : "taxed"; r.input = a.cents;
+    return r;
+  }
+  function vatParseQty(s) {
+    var t = String(s == null ? "" : s).trim().replace(/[,，]/g, "");
+    if (t === "") return { ok: false, msg: "數量不可空白。" };
+    if (!/^\d+(\.\d{1,3})?$/.test(t)) return { ok: false, msg: "數量必須是 0 以上的數字，最多三位小數。" };
+    var p = t.split(".");
+    return { ok: true, milli: Number(p[0]) * 1000 + (p[1] ? Number((p[1] + "00").slice(0, 3)) : 0) };
+  }
+  /* 多品項：rows = [{name, qty, price, tax}]，tax 為 "untaxed"／"taxed"（省略時用 opts.mode）。
+     opts: { mode: "untaxed"|"taxed", discount: 整單折扣金額（與品項金額同一含稅／未稅基準；混合基準時須指定 discountBasis）,
+             discountBasis: "untaxed"|"taxed", remainderTo: "last"|"largest" } */
+  function vatOrder(rows, opts) {
+    opts = opts || {};
+    var mode = opts.mode === "taxed" ? "taxed" : "untaxed";
+    var remTo = opts.remainderTo === "largest" ? "largest" : "last";
+    var errors = [], warnings = [], items = [];
+    (rows || []).forEach(function (row, i) {
+      var name = String(row.name == null ? "" : row.name);
+      var qtyS = String(row.qty == null ? "" : row.qty).trim(), priceS = String(row.price == null ? "" : row.price).trim();
+      if (!name.trim() && !qtyS && !priceS) return; // 空白列略過
+      var n = i + 1, q = vatParseQty(qtyS === "" ? "1" : qtyS), p = vatParseAmount(priceS, "第 " + n + " 列單價");
+      if (!q.ok) errors.push("第 " + n + " 列：" + q.msg);
+      if (!p.ok) errors.push("第 " + n + " 列：" + p.msg);
+      if (!q.ok || !p.ok) return;
+      var gross = vatDivRound(q.milli * p.cents, 1000);
+      if (gross > VAT_MAX_CENTS) { errors.push("第 " + n + " 列：數量 × 單價超過可計算的上限。"); return; }
+      var basis = row.tax === "taxed" || row.tax === "untaxed" ? row.tax : mode;
+      items.push({ index: n, name: name, qty: qtyS === "" ? "1" : qtyS, price: p.cents, gross: gross, basis: basis, rounded: gross !== Math.round(q.milli * p.cents / 1000) ? false : (q.milli * p.cents) % 1000 !== 0 });
+    });
+    if (!items.length && !errors.length) errors.push("請至少輸入一筆品項（品名、數量或單價）。");
+    var bases = {}; items.forEach(function (it) { bases[it.basis] = 1; });
+    var mixed = !!(bases.untaxed && bases.taxed);
+    var discStr = String(opts.discount == null ? "" : opts.discount).trim();
+    var disc = 0, discBasis = mixed ? (opts.discountBasis === "taxed" ? "taxed" : "untaxed") : (bases.taxed ? "taxed" : "untaxed");
+    if (discStr !== "") {
+      var d = vatParseAmount(discStr, "整單折扣金額");
+      if (!d.ok) errors.push(d.msg); else disc = d.cents;
+      if (disc % 100) errors.push("整單折扣金額必須是整數元，才能依比例分攤成整數元。");
+    }
+    if (errors.length) return { ok: false, errors: errors, warnings: warnings };
+    items.forEach(function (it) {
+      if (it.rounded) warnings.push("第 " + it.index + " 列的數量 × 單價不是整數分，已四捨五入到分。");
+      if (it.gross % 100) warnings.push("第 " + it.index + " 列金額含小數（非整數元）；稅額仍四捨五入到整數元。");
+    });
+    // 折扣分攤：先把各列金額換算到折扣基準
+    var weights = items.map(function (it) {
+      if (it.basis === discBasis) return it.gross;
+      return it.basis === "untaxed" ? vatFromUntaxedCents(it.gross).taxed : vatFromTaxedCents(it.gross).untaxed;
+    });
+    var wTotal = weights.reduce(function (a, b) { return a + b; }, 0);
+    if (disc > 0 && wTotal <= 0) return { ok: false, errors: ["品項金額合計為 0，無法分攤整單折扣。"], warnings: warnings };
+    if (disc > wTotal) return { ok: false, errors: ["整單折扣金額（" + vatFmt(disc) + "）大於品項金額合計（" + vatFmt(wTotal) + "）。"], warnings: warnings };
+    var shares = weights.map(function (w) { return wTotal ? Math.floor(disc * w / wTotal) : 0; });
+    // 分攤以「元」為單位：先取整數元
+    shares = shares.map(function (c) { return Math.floor(c / 100) * 100; });
+    var allocated = shares.reduce(function (a, b) { return a + b; }, 0);
+    var remainder = disc - allocated;
+    var target = -1;
+    if (remainder > 0) {
+      if (remTo === "last") target = items.length - 1;
+      else { target = 0; for (var k = 1; k < weights.length; k++) if (weights[k] > weights[target]) target = k; }
+      shares[target] += remainder;
+    }
+    items.forEach(function (it, i) {
+      var shareBasis = shares[i];
+      // 把分攤額換回該列本身的基準
+      var share = shareBasis;
+      if (it.basis !== discBasis) share = it.basis === "untaxed" ? vatFromTaxedCents(shareBasis).untaxed : vatFromUntaxedCents(shareBasis).taxed;
+      if (share > it.gross) share = it.gross;
+      it.discountShare = share;
+      it.discountShareBasis = shareBasis;
+      it.net = it.gross - share;
+      var r = it.basis === "taxed" ? vatFromTaxedCents(it.net) : vatFromUntaxedCents(it.net);
+      it.untaxed = r.untaxed; it.tax = r.tax; it.taxed = r.taxed;
+      it.remainderTarget = i === target;
+    });
+    var sum = { gross: 0, discount: 0, net: 0, untaxed: 0, tax: 0, taxed: 0 };
+    items.forEach(function (it) { sum.gross += it.gross; sum.discount += it.discountShare; sum.net += it.net; sum.untaxed += it.untaxed; sum.tax += it.tax; sum.taxed += it.taxed; });
+    // 總額回推：以折扣後含稅總額回推未稅與稅額
+    var back = vatFromTaxedCents(sum.taxed);
+    var byUntaxed = vatFromUntaxedCents(sum.untaxed);
+    var diff = {
+      untaxed: sum.untaxed - back.untaxed,
+      tax: sum.tax - back.tax,
+      taxedFromUntaxed: byUntaxed.taxed - sum.taxed
+    };
+    var hasDiff = diff.untaxed !== 0 || diff.tax !== 0 || diff.taxedFromUntaxed !== 0;
+    return {
+      ok: true, errors: [], warnings: warnings, mode: mode, mixed: mixed, items: items,
+      discount: disc, discountBasis: discBasis, remainder: remainder, remainderTo: remTo,
+      remainderIndex: target >= 0 ? items[target].index : 0,
+      sum: sum, back: back, byUntaxed: byUntaxed, diff: diff, hasDiff: hasDiff
+    };
+  }
+  function vatCsvCell(v) {
+    var s = String(v == null ? "" : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\r\n]/.test(s) || /^\s|\s$/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+  function vatCsvNum(c) { var s = (c / 100).toFixed(2); return s.replace(/\.00$/, "").replace(/(\.\d)0$/, "$1"); }
+  function vatOrderCsv(o) {
+    if (!o || !o.ok) return "";
+    var lines = [["項次", "品名", "數量", "單價", "金額基準", "金額", "分攤折扣", "折扣後金額", "未稅金額", "稅額", "含稅金額", "備註"].join(",")];
+    o.items.forEach(function (it) {
+      lines.push([it.index, vatCsvCell(it.name), vatCsvCell(it.qty), vatCsvNum(it.price), it.basis === "taxed" ? "含稅" : "未稅",
+        vatCsvNum(it.gross), vatCsvNum(it.discountShare), vatCsvNum(it.net), vatCsvNum(it.untaxed), vatCsvNum(it.tax), vatCsvNum(it.taxed),
+        it.remainderTarget ? "折扣分攤尾差 " + vatFmt(o.remainder) + " 元歸此列" : ""].map(function (x, i) { return i === 1 || i === 2 ? x : vatCsvCell(x); }).join(","));
+    });
+    var s = o.sum;
+    lines.push(["", "逐筆四捨五入加總", "", "", "", vatCsvNum(s.gross), vatCsvNum(s.discount), vatCsvNum(s.net), vatCsvNum(s.untaxed), vatCsvNum(s.tax), vatCsvNum(s.taxed), ""].join(","));
+    lines.push(["", "總額回推（由含稅總額）", "", "", "", "", "", "", vatCsvNum(o.back.untaxed), vatCsvNum(o.back.tax), vatCsvNum(s.taxed), o.hasDiff ? "與逐筆加總有尾差" : "與逐筆加總一致"].join(","));
+    return "\uFEFF" + lines.join("\r\n") + "\r\n";
+  }
 
   return {
     hasWebCrypto: hasWebCrypto, ecpayUrlEncode: ecpayUrlEncode, invoiceUrlEncode: invoiceUrlEncode, urlDecode: urlDecode,
@@ -1423,6 +1611,9 @@
     validateInvoiceData: validateInvoiceData, buildInvoiceIssueRequest: buildInvoiceIssueRequest, INV_ENDPOINTS: INV_ENDPOINTS,
     detectPayloadFormat: detectPayloadFormat, parseWebhookPayload: parseWebhookPayload, hex: hex,
     md5Hex: md5Hex, md5Bytes: md5Bytes, paramsFromLines: paramsFromLines, looksLikeLineParams: looksLikeLineParams,
-    normEncryptType: normEncryptType, buildEinvoicePayload: buildEinvoicePayload
+    normEncryptType: normEncryptType, buildEinvoicePayload: buildEinvoicePayload,
+    ecInvEncrypt: ecInvEncrypt, ecInvDecrypt: ecInvDecrypt, ecInvKeyErrors: ecInvKeyErrors, ecInvAsciiInfo: ecInvAsciiInfo,
+    vatParseAmount: vatParseAmount, vatSingle: vatSingle, vatAllowance: vatAllowance, vatOrder: vatOrder,
+    vatOrderCsv: vatOrderCsv, vatCsvCell: vatCsvCell, vatFmt: vatFmt,
   };
 });

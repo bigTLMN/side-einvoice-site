@@ -941,6 +941,7 @@ def main():
             "urlcodec": toolpages.urlcodec_widget,
             "invpayload": toolpages.invpayload_widget,
             "taxid": toolpages.taxid_widget, "newebmpg": toolpages.newebmpg_widget,
+            "ecinv": toolpages.ecinv_widget, "vat": toolpages.vat_widget,
         }
         docs_fn = {
             "cmv": tooldocs.cmv_docs, "aes": tooldocs.aes_docs,
@@ -948,8 +949,8 @@ def main():
             "invreq": tooldocs.invreq_docs, "webhook": tooldocs.webhook_docs,
             "errcodes": tooldocs.errcodes_docs, "jsonfmt": tooldocs.jsonfmt_docs,
             "urlcodec": tooldocs.urlcodec_docs, "invpayload": tooldocs.invpayload_docs,
-            "urlcodec": tooldocs.urlcodec_docs,
             "taxid": tooldocs.taxid_docs, "newebmpg": tooldocs.newebmpg_docs,
+            "ecinv": tooldocs.ecinv_docs, "vat": tooldocs.vat_docs,
         }
         faq_by_widget = {
             "cmv": [
@@ -992,6 +993,14 @@ def main():
             "newebmpg": [
                 ("TradeSha 不一致怎麼辦？", "確認 TradeInfo 大小寫與實際送出的字串完全一致，並確認 HashKey 為 32 位元組、HashIV 為 16 位元組。"),
                 ("解密成功代表付款成功嗎？", "不代表。仍須驗證 TradeSha，並確認 Status、金額與訂單狀態。"),
+            ],
+            "ecinv": [
+                ("輸入的金鑰會被上傳嗎？", "不會。加解密全部使用瀏覽器內建的 Web Crypto API 在本機完成，不會發出網路請求。"),
+                ("百分比編碼要用大寫還是小寫？", "綠界官方文件兩種都提供了測試向量，解密後得到的 JSON 相同；請與你要對照的範例保持一致。"),
+            ],
+            "vat": [
+                ("為什麼逐筆加總和總額回推會差 1 元？", "每一列各自四捨五入時，零頭會累積，和先加總再計算一次的結果可能不同；對帳時請先確認對方採用哪一種。"),
+                ("折讓稅額怎麼算？", "可選擇輸入含稅或未稅的折讓金額，再依 5% 營業稅與四捨五入到整數元的規則換算。"),
             ],
             "urlcodec": [
                 ("CheckMacValue 模式等於完整檢查碼嗎？", "不是。只做 URL Encode 階段；完整流程另含排序、轉小寫與 SHA-256。"),
