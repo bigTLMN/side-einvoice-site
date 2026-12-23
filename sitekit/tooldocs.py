@@ -485,3 +485,81 @@ def tool_aside(tool, arts, aurl_fn, docs_links, tools_by_slug=None):
         official_docs(docs_links),
         cta,
     )
+
+
+
+def ecinv_docs():
+    return """
+<section id="about" aria-labelledby="about-h">
+<h2 id="about-h">這個工具做什麼</h2>
+<p>綠界 B2C 電子發票 API 會把業務資料放在 <code>Data</code> 欄位，流程是「JSON → URL Encode → AES-128-CBC（PKCS7 填充）→ Base64」。本工具在瀏覽器本機逐步顯示這兩個主要步驟，方便比對你的程式在哪一步開始不同；解密則反向還原並排版 JSON。</p>
+</section>
+<section id="steps" aria-labelledby="steps-h">
+<h2 id="steps-h">加密與解密步驟</h2>
+<ol>
+<li><strong>加密</strong>：輸入 JSON、16 個 ASCII 字元的 HashKey 與 HashIV。工具先檢查 JSON 語法。</li>
+<li><strong>步驟 ① URL Encode</strong>：依綠界電子發票 Data 使用的 PHP <code>urlencode</code> 規則，UTF-8 逐位元組編碼；空白轉 <code>+</code>；英數字與 <code>- _ .</code> 不編碼；其餘字元（含 <code>! * ( ) ' ~</code> 與中文）轉成 <code>%XX</code>。百分比編碼可選大寫或小寫。</li>
+<li><strong>步驟 ② AES-128-CBC-PKCS7 ＋ Base64</strong>：以 HashKey 為金鑰、HashIV 為初始向量加密，再轉成標準 Base64，即為 <code>Data</code>。</li>
+<li><strong>解密</strong>：貼上 Base64 的 <code>Data</code>，依序 Base64 解碼、AES 解密、URL Decode，最後顯示格式化 JSON；若結果不是有效 JSON，仍會顯示 URL Decode 後的原始文字。</li>
+</ol>
+<p>各步驟結果都有複製按鈕。若只需要既有的簡易版本，也可使用<a href="/tools/ecpay-invoice-aes/">綠界電子發票 AES 加解密工具</a>。</p>
+</section>
+<section id="errors" aria-labelledby="errors-h">
+<h2 id="errors-h">常見錯誤提示</h2>
+<ul>
+<li>HashKey 或 HashIV 不是 16 個位元組：工具不會自動補齊或截斷。</li>
+<li>JSON 語法錯誤：會指出錯誤所在的行與位置。</li>
+<li>Data 不是合法的標準 Base64、長度不是 4 的倍數，或解碼後不是 16 的倍數。</li>
+<li>PKCS#7 填充檢查不通過：通常是 HashKey 不正確、密文損毀，或資料不是以此規格加密。</li>
+</ul>
+</section>
+<section id="faq" aria-labelledby="faq-h">
+<h2 id="faq-h">常見問題</h2>
+<dl class="tk-faq">
+<dt>輸入的金鑰會被上傳嗎？</dt>
+<dd>不會。加解密全部使用瀏覽器內建的 Web Crypto API 在本機完成，不會發出網路請求。</dd>
+<dt>百分比編碼要用大寫還是小寫？</dt>
+<dd>綠界官方文件兩種都提供了測試向量，解密後得到的 JSON 相同。請與你要對照的範例保持一致。</dd>
+<dt>可以貼正式環境的金鑰嗎？</dt>
+<dd>建議只使用測試金鑰。範例按鈕載入的是公開測試用金鑰，請勿貼入正式環境密鑰。</dd>
+</dl>
+</section>
+"""
+
+
+def vat_docs():
+    return """
+<section id="about" aria-labelledby="about-h">
+<h2 id="about-h">這個工具做什麼</h2>
+<p>在瀏覽器本機即時試算台灣 5% 營業稅：未稅與含稅雙向換算、退貨或折讓的稅額試算，以及多品項明細加上整單折扣的分攤計算。所有金額以「分」為單位的整數運算，稅額四捨五入到整數元。</p>
+</section>
+<section id="rules" aria-labelledby="rules-h">
+<h2 id="rules-h">計算規則</h2>
+<ul>
+<li><strong>未稅 → 含稅</strong>：稅額 ＝ 四捨五入（未稅 × 0.05）；含稅 ＝ 未稅 ＋ 稅額。</li>
+<li><strong>含稅 → 未稅</strong>：未稅 ＝ 四捨五入（含稅 ÷ 1.05）；稅額 ＝ 含稅 − 未稅。</li>
+<li><strong>折讓稅額</strong>：可選擇輸入的是含稅折讓金額或未稅折讓金額，再套用上面相同的規則。</li>
+<li>例如未稅 10 元，10 × 0.05 ＝ 0.5，四捨五入後稅額為 1 元。</li>
+</ul>
+</section>
+<section id="order" aria-labelledby="order-h">
+<h2 id="order-h">多品項與整單折扣</h2>
+<ol>
+<li>每列輸入品名、數量與單價；單價基準可統一設定為未稅或含稅，也可逐列指定。</li>
+<li>整單折扣依各品項金額比例分攤，每筆先取整數元；不足的尾差可選擇歸最後一筆或金額最大的一筆，結果表會標示。</li>
+<li>每一列各自四捨五入計算稅額後加總，再與「由含稅總額回推」及「由未稅總額推算」的結果比較；只要出現 1 元以上的差異，就會以醒目提示標出尾差。</li>
+<li>結果可匯出 UTF-8（含 BOM）的 CSV，可用 Excel 直接開啟。</li>
+</ol>
+</section>
+<section id="faq" aria-labelledby="faq-h">
+<h2 id="faq-h">常見問題</h2>
+<dl class="tk-faq">
+<dt>為什麼逐筆加總和總額回推會差 1 元？</dt>
+<dd>每一列各自四捨五入時，捨去或進位的零頭會累積，和先加總再計算一次的結果可能不同。兩種做法都可能出現在不同系統中，對帳時要先確認對方採用哪一種。</dd>
+<dt>發票上的稅額一定要用這個結果嗎？</dt>
+<dd>不一定。實際記載方式與進位規則請以財政部規定與你使用的加值中心規格為準。</dd>
+<dt>輸入的金額會被上傳嗎？</dt>
+<dd>不會。所有試算與 CSV 產生都在瀏覽器內完成。</dd>
+</dl>
+</section>
+"""

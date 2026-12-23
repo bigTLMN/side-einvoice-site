@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """工具互動區塊（用 sitekit.toolkit 的共用元件組成）。"""
-from sitekit.toolkit import (NOFILL, copy_button, example_button, example_note, input_panel, jump_result_button,
+from sitekit.toolkit import (esc, NOFILL, copy_button, example_button, example_note, input_panel, jump_result_button,
                              key_input, messages, nocrypto, output_panel, privacy_notice, reset_button, seg,
                              steps_block, textarea)
 
@@ -440,3 +440,140 @@ def urlcodec_widget():
         "轉換只在瀏覽器本機執行；不會自動 fetch 輸入中的 URL。",
         "輸入與結果不會寫入本機儲存或送出伺服器。",
     ]) + widget
+
+
+
+def _mode_tabs30(prefix, label, items):
+    btns = "".join(
+        '<button type="button" role="tab" id="%s-tab-%s" aria-controls="%s-p-%s" aria-selected="%s" tabindex="%s" data-vmode="%s">%s</button>'
+        % (prefix, k, prefix, k, "true" if i == 0 else "false", "0" if i == 0 else "-1", k, esc(t))
+        for i, (k, t) in enumerate(items))
+    return '<div class="tk-tabs" role="tablist" aria-label="%s" data-vmode-tabs>%s</div>' % (esc(label), btns)
+
+
+def ecinv_widget():
+    enc = ('<div data-enc-only>%s<div class="tk-row tk-row-tight"><button type="button" class="tk-btn" data-json-format>格式化 JSON</button>'
+           '<button type="button" class="tk-btn" data-json-compact>壓縮 JSON</button><span class="tk-hint tk-inline">只有按下時才會改寫輸入框；加密使用輸入框中的原文。</span></div></div>') % textarea(
+        "eci-plain", "JSON Data 明文", "要放進 Data 的 JSON 原文。工具會先檢查 JSON 語法，但不會自動排序欄位、改寫數字或調整空白。", rows=9,
+        placeholder='{"MerchantID": "2000132", "RelateNumber": "...", "Items": [...]}')
+    dec = '<div data-dec-only hidden>%s</div>' % textarea(
+        "eci-data", "Data 密文（Base64）", "綠界回應或你送出的 Data 欄位值（標準 Base64）。空白與換行會被忽略。", rows=6, placeholder="Base64 字串")
+    case = ('<fieldset class="tk-field tk-case" data-enc-only><legend class="tk-lbl">步驟 ① URL Encode 百分比編碼的英文字母</legend>'
+            '<div class="tk-seg" role="radiogroup" aria-label="百分比編碼大小寫">'
+            '<label class="tk-seg-o"><input type="radio" name="eci-case" value="upper" checked><span>大寫（%7B）</span></label>'
+            '<label class="tk-seg-o"><input type="radio" name="eci-case" value="lower"><span>小寫（%7b）</span></label></div>'
+            '<p class="tk-hint">綠界官方文件兩種大小寫都提供了測試向量，密文不同但解密後的 JSON 相同。這個選項只改變 %XX 中的十六進位字母。</p></fieldset>')
+    body = "".join([
+        key_input("eci-key", "HashKey", "綠界電子發票的 HashKey，必須剛好 16 個 ASCII 字元（AES-128 金鑰）。", bytes_meter=True, bytes_need=16),
+        key_input("eci-iv", "HashIV", "綠界電子發票的 HashIV，必須剛好 16 個 ASCII 字元（CBC 初始向量）。", bytes_meter=True, bytes_need=16),
+        enc, dec, case,
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>加密</span></button>',
+        example_button("載入公開測試範例"), reset_button(), jump_result_button(), "</div>",
+        example_note("公開測試用金鑰，請勿貼入正式環境密鑰。範例使用綠界「參數加密方式說明」文件公開的 B2C 電子發票測試 HashKey／HashIV，"
+                     "JSON 內容為示範用的開立發票資料（含中文品名與特殊符號），不是真實交易資料。"),
+        messages()])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<div class="tk-outrow" data-step1-out hidden><div class="tk-lrow"><span class="tk-lbl" id="eci-s1-l">步驟 ① URL Encode 結果</span>',
+        copy_button("eci-s1", sensitive=True), '</div>',
+        '<output id="eci-s1" class="tk-val tk-mono" aria-labelledby="eci-s1-l"></output></div>',
+        '<div class="tk-outrow" data-step2-out hidden><div class="tk-lrow"><span class="tk-lbl" id="eci-s2-l">步驟 ② Data（AES-128-CBC-PKCS7 ＋ Base64）</span>',
+        copy_button("eci-s2", sensitive=True), '</div>',
+        '<output id="eci-s2" class="tk-val tk-mono" aria-labelledby="eci-s2-l"></output></div>',
+        '<div class="tk-outrow" data-dec-pretty hidden><div class="tk-lrow"><span class="tk-lbl" id="eci-pretty-l">解密還原的 JSON（格式化）</span>',
+        copy_button("eci-pretty", sensitive=True), '</div>',
+        '<pre id="eci-pretty" class="tk-pre" tabindex="0" role="region" aria-labelledby="eci-pretty-l"></pre></div>',
+        '<div class="tk-outrow" data-dec-raw hidden><div class="tk-lrow"><span class="tk-lbl" id="eci-raw-l">URL Decode 後的原始文字</span>',
+        copy_button("eci-raw", sensitive=True), '</div>',
+        '<pre id="eci-raw" class="tk-pre" tabindex="0" role="region" aria-labelledby="eci-raw-l"></pre></div>',
+        '<div class="tk-notes" data-notes hidden></div>',
+        steps_block(sensitive=False)])
+    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>AES-CBC 只提供加密，不提供完整性驗證。能成功解密，不代表資料沒有被竄改，也不代表來自綠界；'
+              '請搭配 HTTPS、回應中的 TransCode／RtnCode 與查詢 API 確認結果。</p>')
+    widget = '<div class="tk" data-tool="ecinv">%s<div class="tk-grid">%s%s</div></div>' % (
+        nocrypto(),
+        input_panel("eci-in-h", "輸入", seg("eci-mode", "模式", [("enc", "加密"), ("dec", "解密")]), body),
+        output_panel("eci-out-h", "結果", "輸入 HashKey、HashIV 與 JSON 明文（或 Data 密文）後執行，步驟 ①、步驟 ② 與解密結果會顯示在這裡。", result, footer))
+    return privacy_notice() + widget
+
+
+def _vat_num(fid, label, hint, ph=""):
+    return ('<div class="tk-field"><label class="tk-lbl" for="%s">%s</label>'
+            '<input id="%s" class="tk-input tk-mono" type="text" inputmode="decimal" %s aria-describedby="%s-hint" placeholder="%s">'
+            '<p class="tk-hint" id="%s-hint">%s</p></div>') % (fid, esc(label), fid, NOFILL, fid, esc(ph), fid, hint)
+
+
+def vat_widget():
+    single = (
+        '<div class="tk-tabp" role="tabpanel" id="vat-p-single" aria-labelledby="vat-tab-single" data-vpanel="single">'
+        + seg("vat-single-mode", "換算方向", [("untaxed", "未稅 → 含稅"), ("taxed", "含稅 → 未稅")])
+        + _vat_num("vat-amount", "金額（新台幣元）", "輸入後即時換算。可含千分位逗號，最多兩位小數。", "例如 1000")
+        + '<div class="tk-row tk-samples" role="group" aria-label="單筆範例">'
+        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="untaxed:1000">未稅 1,000</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="untaxed:10">未稅 10（0.5 進位）</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="taxed:1050">含稅 1,050</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="taxed:100">含稅 100</button>'
+        '</div></div>')
+    allow = (
+        '<div class="tk-tabp" role="tabpanel" id="vat-p-allow" aria-labelledby="vat-tab-allow" data-vpanel="allow" hidden>'
+        + seg("vat-allow-mode", "折讓金額基準", [("taxed", "含稅折讓金額"), ("untaxed", "未稅折讓金額")])
+        + _vat_num("vat-allow", "折讓金額（退貨或折讓，新台幣元）", "輸入退貨或折讓金額後即時試算折讓的未稅金額與 5% 稅額。", "例如 525")
+        + '<div class="tk-row tk-samples" role="group" aria-label="折讓範例">'
+        '<button type="button" class="tk-btn tk-btn-sm" data-allow-sample="taxed:525">含稅折讓 525</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-allow-sample="untaxed:500">未稅折讓 500</button>'
+        '</div></div>')
+    order = (
+        '<div class="tk-tabp" role="tabpanel" id="vat-p-order" aria-labelledby="vat-tab-order" data-vpanel="order" hidden>'
+        + seg("vat-order-mode", "品項單價的預設基準", [("untaxed", "未稅"), ("taxed", "含稅")])
+        + '<div class="tk-kv-wrap"><table class="tk-kv" data-vat-table><caption class="sr-only">品項明細</caption>'
+        '<thead><tr><th scope="col">品名</th><th scope="col">數量</th><th scope="col">單價</th><th scope="col">基準</th><th scope="col"><span class="sr-only">刪除</span></th></tr></thead>'
+        '<tbody data-vat-rows></tbody></table></div>'
+        '<div class="tk-row tk-row-tight"><button type="button" class="tk-btn" data-vat-add>新增品項</button>'
+        '<span class="tk-hint tk-inline">空白列會略過；數量空白視為 1。每列可個別選擇含稅或未稅。</span></div>'
+        + _vat_num("vat-discount", "整單折扣金額（選填）", "依各品項金額比例分攤；分攤後不足整數元的尾差依下方設定歸屬。折扣基準與品項預設基準相同。", "例如 100")
+        + '<div class="tk-field"><label class="tk-lbl" for="vat-remainder">折扣分攤尾差歸屬</label>'
+        '<select id="vat-remainder" class="tk-input"><option value="last">最後一筆品項</option><option value="largest">金額最大的品項</option></select></div>'
+        '<div class="tk-row tk-samples" role="group" aria-label="多品項範例">'
+        '<button type="button" class="tk-btn tk-btn-sm" data-order-sample="diff">含 1 元尾差＋整單折扣範例</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-order-sample="basic">一般多品項範例</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-order-sample="mixed">含稅／未稅混合範例</button>'
+        '</div></div>')
+    body = "".join([
+        _mode_tabs30("vat", "試算模式", [("single", "含稅／未稅換算"), ("allow", "折讓稅額試算"), ("order", "多品項與整單折扣")]),
+        single, allow, order,
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>試算</span></button>',
+        reset_button(), jump_result_button(), "</div>",
+        messages()])
+    result = "".join([
+        '<div class="tk-verdict" data-verdict hidden role="status"></div>',
+        '<div data-vat-simple>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="vat-u-l">未稅金額</span></div>'
+        '<output id="vat-u" class="tk-val tk-mono" aria-labelledby="vat-u-l"></output></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="vat-t-l">營業稅 5%</span></div>'
+        '<output id="vat-t" class="tk-val tk-mono" aria-labelledby="vat-t-l"></output></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="vat-g-l">含稅金額</span></div>'
+        '<output id="vat-g" class="tk-val tk-mono" aria-labelledby="vat-g-l"></output></div>',
+        '</div>',
+        '<div data-vat-order-out hidden>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl">品項明細與分攤結果</span>'
+        '<button type="button" class="tk-btn" data-csv>匯出 CSV</button></div>'
+        '<div class="tk-kv-wrap"><table class="tk-kv" data-vat-result><caption class="sr-only">品項明細與分攤結果</caption>'
+        '<thead><tr><th scope="col">項次</th><th scope="col">品名</th><th scope="col">金額</th><th scope="col">分攤折扣</th><th scope="col">折扣後</th>'
+        '<th scope="col">未稅</th><th scope="col">稅額</th><th scope="col">含稅</th></tr></thead>'
+        '<tbody data-vat-out-rows></tbody><tfoot data-vat-out-foot></tfoot></table></div>'
+        '<p class="tk-hint">CSV 為 UTF-8（含 BOM），可用 Excel 直接開啟；以 =、+、-、@ 開頭的內容會加上單引號，避免被當成公式。</p></div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="vat-cmp-l">逐筆四捨五入加總 vs 總額回推</span></div>'
+        '<div class="tk-kv-wrap"><table class="tk-kv" data-vat-cmp><caption class="sr-only">尾差比較</caption>'
+        '<thead><tr><th scope="col">計算方式</th><th scope="col">未稅金額</th><th scope="col">稅額</th><th scope="col">含稅金額</th></tr></thead>'
+        '<tbody data-vat-cmp-rows></tbody></table></div>'
+        '<div class="tk-verdict" data-vat-diff role="status"></div>'
+        '<p class="tk-hint" data-vat-rem></p></div>',
+        '</div>',
+        '<div class="tk-notes" data-notes hidden></div>'])
+    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>本工具依一般 5% 營業稅與四捨五入到整數元的方式試算，僅供開發與對帳參考。'
+              '實際申報、發票記載方式與進位規則，請以財政部規定、會計師意見與你使用的加值中心規格為準。</p>')
+    widget = '<div class="tk" data-tool="vat">%s<div class="tk-grid">%s%s</div></div>' % (
+        privacy_notice(["本工具的試算完全以 JavaScript 在瀏覽器內完成，不使用 Web Crypto，也不會把輸入送到伺服器。"]),
+        input_panel("vat-in-h", "輸入", "", body),
+        output_panel("vat-out-h", "試算結果", "輸入金額或品項後，未稅金額、稅額、含稅金額與尾差比較會顯示在這裡。", result, footer))
+    return widget

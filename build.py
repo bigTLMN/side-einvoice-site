@@ -939,6 +939,7 @@ def main():
             "invreq": toolpages.invoice_req_widget, "webhook": toolpages.webhook_widget,
             "errcodes": toolpages.errcodes_widget, "jsonfmt": toolpages.jsonfmt_widget,
             "urlcodec": toolpages.urlcodec_widget,
+            "ecinv": toolpages.ecinv_widget, "vat": toolpages.vat_widget,
         }
         docs_fn = {
             "cmv": tooldocs.cmv_docs, "aes": tooldocs.aes_docs,
@@ -946,6 +947,7 @@ def main():
             "invreq": tooldocs.invreq_docs, "webhook": tooldocs.webhook_docs,
             "errcodes": tooldocs.errcodes_docs, "jsonfmt": tooldocs.jsonfmt_docs,
             "urlcodec": tooldocs.urlcodec_docs,
+            "ecinv": tooldocs.ecinv_docs, "vat": tooldocs.vat_docs,
         }
         faq_by_widget = {
             "cmv": [
@@ -979,6 +981,14 @@ def main():
             "jsonfmt": [
                 ("格式化會改寫長整數嗎？", "不會用 JSON.parse→stringify 改寫；輸出保留數字原文。若數字無法被 JavaScript Number 無損表示，會顯示警告。"),
                 ("重複鍵名怎麼處理？", "會警告並依原文保留；許多解析器只取最後一個，建議先修正來源。"),
+            ],
+            "ecinv": [
+                ("輸入的金鑰會被上傳嗎？", "不會。加解密全部使用瀏覽器內建的 Web Crypto API 在本機完成，不會發出網路請求。"),
+                ("百分比編碼要用大寫還是小寫？", "綠界官方文件兩種都提供了測試向量，解密後得到的 JSON 相同；請與你要對照的範例保持一致。"),
+            ],
+            "vat": [
+                ("為什麼逐筆加總和總額回推會差 1 元？", "每一列各自四捨五入時，零頭會累積，和先加總再計算一次的結果可能不同；對帳時請先確認對方採用哪一種。"),
+                ("折讓稅額怎麼算？", "可選擇輸入含稅或未稅的折讓金額，再依 5% 營業稅與四捨五入到整數元的規則換算。"),
             ],
             "urlcodec": [
                 ("CheckMacValue 模式等於完整檢查碼嗎？", "不是。只做 URL Encode 階段；完整流程另含排序、轉小寫與 SHA-256。"),

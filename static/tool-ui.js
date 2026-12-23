@@ -1209,14 +1209,315 @@
     apply();
   }
 
+  /* ---------- 綠界電子發票 Data 加解密除錯器（DB-30） ---------- */
+  var ECI_EX = {
+    key: "ejCk326UnaZWKisg", iv: "q9jcZX8Ib9LM8wYk",
+    plain: JSON.stringify({
+      MerchantID: "2000132", RelateNumber: "DEMO-2026-0001", CustomerName: "測試買受人",
+      SalesAmount: 735, TaxType: "1", InvType: "07",
+      Items: [
+        { ItemSeq: 1, ItemName: "台灣高山茶（禮盒）", ItemCount: 1, ItemWord: "盒", ItemPrice: 630, ItemAmount: 630 },
+        { ItemSeq: 2, ItemName: "手工餅乾 A+B! *特價* (50%) ~組合~ '經典'&限定/款", ItemCount: 1, ItemWord: "包", ItemPrice: 105, ItemAmount: 105 }
+      ]
+    }, null, 2)
+  };
+  function initEcInv(root) {
+    var tool = { root: root, steps: null, revealed: false, gen: 0, lastData: "" };
+    tool.field = function (k) { return { key: $("#eci-key"), iv: $("#eci-iv"), params: $("#eci-plain"), data: $("#eci-data") }[k] || null; };
+    tool.fields = function () { return [$("#eci-key"), $("#eci-iv"), $("#eci-plain"), $("#eci-data")]; };
+    function upper() { var r = $("input[name=eci-case]:checked", root); return !r || r.value === "upper"; }
+    function hideOut() {
+      $$("[data-step1-out],[data-step2-out],[data-dec-pretty],[data-dec-raw]", root).forEach(function (x) { x.hidden = true; });
+    }
+    function invalidate() { tool.gen++; resetOutput(tool); hideOut(); }
+    tool.resetExtra = function () { tool.gen++; tool.lastData = ""; hideOut(); };
+    function applyMode() {
+      var dec = modeOf(tool) === "dec";
+      $$("[data-enc-only]", root).forEach(function (x) { x.hidden = dec; });
+      $$("[data-dec-only]", root).forEach(function (x) { x.hidden = !dec; });
+      $("[data-run-label]", root).textContent = dec ? "解密" : "加密";
+      if (dec && tool.lastData && !$("#eci-data").value) $("#eci-data").value = tool.lastData;
+      invalidate();
+    }
+    $$("input[name=eci-mode]", root).forEach(function (r) { r.addEventListener("change", applyMode); });
+    $$("input[name=eci-case]", root).forEach(function (r) { r.addEventListener("change", invalidate); });
+    tool.fields().forEach(function (f) { if (f) f.addEventListener("input", invalidate); });
+    function fmtBtn(indent) {
+      return function () {
+        var ta = $("#eci-plain"), f = C.formatJson(ta.value, indent);
+        if (!f.ok) { setMsgs(tool, [f.error], []); return; }
+        ta.value = f.text; invalidate();
+      };
+    }
+    var jf = $("[data-json-format]", root), jc = $("[data-json-compact]", root);
+    if (jf) jf.addEventListener("click", fmtBtn("  "));
+    if (jc) jc.addEventListener("click", fmtBtn(""));
+    $("[data-example]", root).addEventListener("click", function () {
+      $("#eci-key").value = ECI_EX.key; $("#eci-iv").value = ECI_EX.iv; refreshMeters(tool);
+      $("#eci-plain").value = ECI_EX.plain;
+      $("[data-example-note]", root).hidden = false;
+      invalidate();
+      var tok = tool.gen;
+      $("#eci-data").value = "";
+      if (!C.hasWebCrypto()) return;
+      // 先用範例明文算出 Data，解密模式即可直接執行；期間若使用者改動輸入則不覆寫
+      C.ecInvEncrypt(ECI_EX.plain, ECI_EX.key, ECI_EX.iv, upper()).then(function (r) {
+        if (!r.ok) return;
+        tool.lastData = r.data;
+        if (tok === tool.gen && modeOf(tool) === "dec") $("#eci-data").value = r.data;
+      });
+    });
+    $("[data-reset]", root).addEventListener("click", function () { resetAll(tool); $("#eci-key").focus(); });
+    bindCopy(tool, "[data-copy=eci-s1]", function () { return $("#eci-s1").textContent; }, true);
+    bindCopy(tool, "[data-copy=eci-s2]", function () { return $("#eci-s2").textContent; }, true);
+    bindCopy(tool, "[data-copy=eci-pretty]", function () { return $("#eci-pretty").textContent; }, true);
+    bindCopy(tool, "[data-copy=eci-raw]", function () { return $("#eci-raw").textContent; }, true);
+    var CASE_TXT2 = { upper: "大寫（例如 %7B）", lower: "小寫（例如 %7b）", mixed: "大小寫混用", none: "沒有百分比編碼" };
+    async function run() {
+      var tok = ++tool.gen;
+      resetOutput(tool); hideOut();
+      var dec = modeOf(tool) === "dec";
+      if (!C.hasWebCrypto()) { setMsgs(tool, ["此瀏覽器不支援 Web Crypto API，無法執行加解密。"], []); return; }
+      if (!dec) {
+        var r;
+        try { r = await C.ecInvEncrypt($("#eci-plain").value, $("#eci-key").value, $("#eci-iv").value, upper()); }
+        catch (e) { if (tok !== tool.gen) return; setMsgs(tool, ["執行時發生未預期的錯誤。"], []); return; }
+        if (tok !== tool.gen) return;
+        if (!r.ok) { setMsgs(tool, r.errors, r.warnings); return; }
+        setMsgs(tool, [], r.warnings);
+        tool.lastData = r.data;
+        $("#eci-s1").textContent = r.encoded; $("#eci-s2").textContent = r.data;
+        $("[data-step1-out]", root).hidden = false; $("[data-step2-out]", root).hidden = false;
+        tool.steps = [
+          { title: "JSON 語法檢查", desc: "有效的 JSON（最外層：" + (r.jsonRootType === "object" ? "物件" : r.jsonRootType === "array" ? "陣列" : "純值") + "），共 " + r.plainBytes + " 個 UTF-8 位元組。加密使用輸入框原文。" },
+          { title: "步驟 ① URL Encode（百分比編碼為" + (upper() ? "大寫" : "小寫") + "）", desc: "綠界電子發票 Data 規格（PHP urlencode 規則）：UTF-8 逐位元組編碼；空白轉 +；英數字與 - _ . 不編碼；其餘（含 ! * ( ) ' ~ 與中文）轉成 %XX。共 " + r.encodedBytes + " 個位元組。", value: r.encoded, sensitive: true },
+          { title: "步驟 ② AES-128-CBC 加密（PKCS7 填充）", desc: "以 Web Crypto SubtleCrypto.encrypt 執行。" + r.encodedBytes + " 位元組 → 補上 " + r.padBytes + " 個填充位元組 → 密文 " + r.cipherBytes + " 位元組。" },
+          { title: "步驟 ② Base64 編碼，得到 Data", desc: "標準 Base64（使用 + 與 /）。", value: r.data, sensitive: true }
+        ];
+        verdict(tool, "ok", "加密完成。步驟 ① 為 URL Encode 結果，步驟 ② 的 Data 可直接複製。");
+        renderSteps(tool); showResult(tool, true); return;
+      }
+      var d;
+      try { d = await C.ecInvDecrypt($("#eci-data").value, $("#eci-key").value, $("#eci-iv").value); }
+      catch (e) { if (tok !== tool.gen) return; setMsgs(tool, ["執行時發生未預期的錯誤。"], []); return; }
+      if (tok !== tool.gen) return;
+      var st = d.steps || {}, steps = [];
+      if (st.cipherBytes != null) steps.push({ title: "Base64 解碼", desc: "得到 " + st.cipherBytes + " 位元組的密文。" });
+      if (st.plainBytes != null) steps.push({ title: "AES-128-CBC 解密並移除 PKCS7 填充", desc: "以 Web Crypto SubtleCrypto.decrypt 執行，得到 " + st.plainBytes + " 位元組。" });
+      if (st.urlEncoded != null) steps.push({ title: "解密結果（URL Encode 後的文字）", desc: "百分比編碼：" + CASE_TXT2[st.percentCase] + "。", value: st.urlEncoded, sensitive: true });
+      if (!d.ok) {
+        setMsgs(tool, d.errors, d.warnings);
+        if (steps.length) { tool.steps = steps; verdict(tool, "bad", "解密沒有完成，已列出完成的步驟。"); renderSteps(tool); showResult(tool, true); }
+        return;
+      }
+      setMsgs(tool, [], d.warnings);
+      $("#eci-raw").textContent = d.text; $("[data-dec-raw]", root).hidden = false;
+      steps.push({ title: "URL Decode 後的原始文字", desc: "這是解密出的原文，未經格式化。", value: d.text, sensitive: true });
+      if (d.json && d.pretty) {
+        $("#eci-pretty").textContent = d.pretty; $("[data-dec-pretty]", root).hidden = false;
+        steps.push({ title: "格式化後的 JSON（僅供閱讀）", desc: "鍵的順序與數值原文不變。", value: d.pretty, sensitive: true });
+      }
+      steps.push({ title: "JSON 檢查", desc: d.json ? "結果是有效的 JSON。" : d.jsonError + " 上方「URL Decode 後的原始文字」顯示的是實際解密出的內容。" });
+      tool.steps = steps;
+      if (d.json) verdict(tool, "ok", "解密完成，結果是有效的 JSON。成功解密不代表資料完整或來源已驗證。");
+      else verdict(tool, "warn", "解密完成，但結果不是有效的 JSON；請查看 URL Decode 後的原始文字。");
+      renderSteps(tool); showResult(tool, true);
+    }
+    tool.run = run;
+    $("[data-run]", root).addEventListener("click", run);
+    setupKeys(tool); setupReveal(tool); setupJump(tool);
+    applyMode();
+    return tool;
+  }
+
+  /* ---------- 台灣 5% 營業稅試算器（DB-30） ---------- */
+  var VAT_ORDER_EX = {
+    diff: { mode: "untaxed", discount: "5", rows: [["筆記本", "1", "30", ""], ["原子筆", "1", "30", ""], ["資料夾", "1", "30", ""]] },
+    basic: { mode: "untaxed", discount: "", rows: [["台灣高山茶禮盒", "2", "630", ""], ["手工餅乾", "3", "105", ""], ["運費", "1", "80", ""]] },
+    mixed: { mode: "untaxed", discount: "50", rows: [["未稅品項 A", "1", "300", "untaxed"], ["含稅品項 B", "2", "210", "taxed"], ["含稅品項 C", "1", "99", "taxed"]] }
+  };
+  function initVat(root) {
+    var tool = { root: root, steps: null, revealed: false, lastOrder: null, mode: "single" };
+    tool.field = function (k) { return { amount: $("#vat-amount"), allow: $("#vat-allow"), discount: $("#vat-discount") }[k] || null; };
+    tool.fields = function () { return [$("#vat-amount"), $("#vat-allow"), $("#vat-discount")]; };
+    var rowsBox = $("[data-vat-rows]", root);
+    function radio(name, fallback) { var r = $("input[name=" + name + "]:checked", root); return r ? r.value : fallback; }
+    function setRadio(name, v) { var r = $("input[name=" + name + "][value=" + v + "]", root); if (r) r.checked = true; }
+    function addRow(v) {
+      v = v || ["", "", "", ""];
+      var tr = el("tr");
+      var fields = [["name", "品名", "text"], ["qty", "數量", "decimal"], ["price", "單價", "decimal"]];
+      fields.forEach(function (f, i) {
+        var td = el("td"), inp = el("input", "tk-input" + (i ? " tk-mono" : ""));
+        inp.type = "text"; if (i) inp.setAttribute("inputmode", f[2]);
+        inp.setAttribute("data-f", f[0]); inp.setAttribute("aria-label", f[1]); inp.setAttribute("autocomplete", "off");
+        inp.value = v[i] || "";
+        inp.addEventListener("input", function () { run(true); });
+        td.appendChild(inp); tr.appendChild(td);
+      });
+      var td4 = el("td"), sel = el("select", "tk-input");
+      sel.setAttribute("data-f", "tax"); sel.setAttribute("aria-label", "此列基準");
+      [["", "依預設"], ["untaxed", "未稅"], ["taxed", "含稅"]].forEach(function (o) { var op = el("option", null, o[1]); op.value = o[0]; sel.appendChild(op); });
+      sel.value = v[3] || "";
+      sel.addEventListener("change", function () { run(true); });
+      td4.appendChild(sel); tr.appendChild(td4);
+      var td5 = el("td"), del = el("button", "tk-btn tk-btn-sm", "刪除"); del.type = "button";
+      del.setAttribute("aria-label", "刪除此列");
+      del.addEventListener("click", function () { rowsBox.removeChild(tr); if (!rowsBox.children.length) addRow(); run(true); });
+      td5.appendChild(del); tr.appendChild(td5);
+      rowsBox.appendChild(tr);
+    }
+    function setRows(list) { clear(rowsBox); (list && list.length ? list : [["", "", "", ""]]).forEach(addRow); }
+    function readRows() {
+      return $$("tr", rowsBox).map(function (tr) {
+        return { name: $("[data-f=name]", tr).value, qty: $("[data-f=qty]", tr).value, price: $("[data-f=price]", tr).value, tax: $("[data-f=tax]", tr).value };
+      });
+    }
+    function setMode(m) {
+      tool.mode = m;
+      $$("[data-vmode]", root).forEach(function (b) {
+        var on = b.getAttribute("data-vmode") === m;
+        b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1;
+      });
+      $$("[data-vpanel]", root).forEach(function (p) { p.hidden = p.getAttribute("data-vpanel") !== m; });
+      run(true);
+    }
+    $$("[data-vmode]", root).forEach(function (b, i, all) {
+      b.addEventListener("click", function () { setMode(b.getAttribute("data-vmode")); });
+      b.addEventListener("keydown", function (e) {
+        var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        var nb = all[(i + d + all.length) % all.length];
+        setMode(nb.getAttribute("data-vmode")); nb.focus();
+      });
+    });
+    function fmt(c) { return C.vatFmt(c) + " 元"; }
+    function showPanels(kind) {
+      $("[data-vat-simple]", root).hidden = kind === "order";
+      $("[data-vat-order-out]", root).hidden = kind !== "order";
+    }
+    function cell(tr, text, tag) { var td = el(tag || "td", null, text); tr.appendChild(td); return td; }
+    function renderSimple(r, labels) {
+      showPanels("simple");
+      $("#vat-u-l").textContent = labels[0]; $("#vat-t-l").textContent = labels[1]; $("#vat-g-l").textContent = labels[2];
+      $("#vat-u").textContent = fmt(r.untaxed); $("#vat-t").textContent = fmt(r.tax); $("#vat-g").textContent = fmt(r.taxed);
+    }
+    function run(silent) {
+      var m = tool.mode;
+      resetOutput(tool);
+      tool.lastOrder = null;
+      if (m === "single" || m === "allow") {
+        var isAllow = m === "allow";
+        var inp = isAllow ? $("#vat-allow") : $("#vat-amount");
+        var mode = isAllow ? radio("vat-allow-mode", "taxed") : radio("vat-single-mode", "untaxed");
+        if (!inp.value.trim()) { showResult(tool, false); return; }
+        var r = isAllow ? C.vatAllowance(inp.value, mode) : C.vatSingle(inp.value, mode);
+        if (!r.ok) { setMsgs(tool, r.errors, []); return; }
+        setMsgs(tool, [], []);
+        renderSimple(r, isAllow ? ["折讓未稅金額", "折讓稅額 5%", "折讓含稅金額"] : ["未稅金額", "營業稅 5%", "含稅金額"]);
+        var how = r.mode === "taxed"
+          ? "含稅 " + C.vatFmt(r.input) + " → 未稅 = 四捨五入(" + C.vatFmt(r.input) + " ÷ 1.05) = " + C.vatFmt(r.untaxed) + "；稅額 = 含稅 − 未稅 = " + C.vatFmt(r.tax) + "。"
+          : "未稅 " + C.vatFmt(r.input) + " → 稅額 = 四捨五入(" + C.vatFmt(r.input) + " × 0.05) = " + C.vatFmt(r.tax) + "；含稅 = 未稅 ＋ 稅額 = " + C.vatFmt(r.taxed) + "。";
+        verdict(tool, "ok", (isAllow ? "折讓試算完成。" : "換算完成。") + how);
+        showResult(tool, true); return;
+      }
+      var rows = readRows();
+      var any = rows.some(function (x) { return x.name.trim() || x.qty.trim() || x.price.trim(); });
+      if (!any) { showResult(tool, false); return; }
+      var o = C.vatOrder(rows, { mode: radio("vat-order-mode", "untaxed"), discount: $("#vat-discount").value, remainderTo: $("#vat-remainder").value });
+      if (!o.ok) { setMsgs(tool, o.errors, o.warnings); return; }
+      setMsgs(tool, [], o.warnings);
+      tool.lastOrder = o;
+      showPanels("order");
+      var tb = $("[data-vat-out-rows]", root), tf = $("[data-vat-out-foot]", root);
+      clear(tb); clear(tf);
+      o.items.forEach(function (it) {
+        var tr = el("tr", it.remainderTarget ? "is-hl" : "");
+        cell(tr, String(it.index)); cell(tr, (it.name || "（未填品名）") + (it.basis === "taxed" ? "（含稅）" : "（未稅）"));
+        cell(tr, C.vatFmt(it.gross)); cell(tr, C.vatFmt(it.discountShare) + (it.remainderTarget ? "（含尾差）" : ""));
+        cell(tr, C.vatFmt(it.net)); cell(tr, C.vatFmt(it.untaxed)); cell(tr, C.vatFmt(it.tax)); cell(tr, C.vatFmt(it.taxed));
+        tb.appendChild(tr);
+      });
+      var s = o.sum, tr2 = el("tr");
+      cell(tr2, "", "th"); cell(tr2, "逐筆四捨五入加總", "th");
+      [s.gross, s.discount, s.net, s.untaxed, s.tax, s.taxed].forEach(function (x) { cell(tr2, C.vatFmt(x)); });
+      tf.appendChild(tr2);
+      var cb = $("[data-vat-cmp-rows]", root); clear(cb);
+      var ra = el("tr"); cell(ra, "逐筆四捨五入後加總"); cell(ra, C.vatFmt(s.untaxed)); cell(ra, C.vatFmt(s.tax)); cell(ra, C.vatFmt(s.taxed)); cb.appendChild(ra);
+      var rb = el("tr"); cell(rb, "由含稅總額回推"); cell(rb, C.vatFmt(o.back.untaxed)); cell(rb, C.vatFmt(o.back.tax)); cell(rb, C.vatFmt(s.taxed)); cb.appendChild(rb);
+      var rc = el("tr"); cell(rc, "由未稅總額推算"); cell(rc, C.vatFmt(s.untaxed)); cell(rc, C.vatFmt(o.byUntaxed.tax)); cell(rc, C.vatFmt(o.byUntaxed.taxed)); cb.appendChild(rc);
+      var dv = $("[data-vat-diff]", root);
+      if (o.hasDiff) {
+        dv.className = "tk-verdict is-warn";
+        dv.textContent = "⚠ 有尾差：逐筆四捨五入加總與總額回推不一致（未稅差 " + C.vatFmt(o.diff.untaxed) + " 元、稅額差 " + C.vatFmt(o.diff.tax) +
+          " 元、由未稅總額推算的含稅差 " + C.vatFmt(o.diff.taxedFromUntaxed) + " 元）。請確認你的系統是逐筆計算還是以總額計算。";
+      } else {
+        dv.className = "tk-verdict is-ok";
+        dv.textContent = "逐筆四捨五入加總與總額回推一致，沒有尾差。";
+      }
+      var rem = $("[data-vat-rem]", root);
+      rem.textContent = o.discount
+        ? "整單折扣 " + C.vatFmt(o.discount) + " 元（" + (o.discountBasis === "taxed" ? "含稅" : "未稅") + "基準）已依各品項金額比例分攤" +
+          (o.remainder ? "；分攤尾差 " + C.vatFmt(o.remainder) + " 元歸第 " + o.remainderIndex + " 列（" + (o.remainderTo === "largest" ? "金額最大的品項" : "最後一筆品項") + "，已標示）。" : "，沒有分攤尾差。")
+        : "";
+      verdict(tool, o.hasDiff ? "warn" : "ok", "共 " + o.items.length + " 筆品項。折扣後未稅合計 " + C.vatFmt(s.untaxed) + " 元、稅額合計 " + C.vatFmt(s.tax) + " 元、含稅合計 " + C.vatFmt(s.taxed) + " 元。" + (o.hasDiff ? "注意：有尾差，詳見下方比較。" : ""));
+      showResult(tool, true);
+    }
+    ["#vat-amount", "#vat-allow", "#vat-discount"].forEach(function (s) { $(s, root).addEventListener("input", function () { run(true); }); });
+    $$("input[name=vat-single-mode], input[name=vat-allow-mode], input[name=vat-order-mode]", root).forEach(function (r) { r.addEventListener("change", function () { run(true); }); });
+    $("#vat-remainder", root).addEventListener("change", function () { run(true); });
+    $("[data-vat-add]", root).addEventListener("click", function () { addRow(); var last = rowsBox.lastChild; if (last) $("[data-f=name]", last).focus(); });
+    $$("[data-single-sample]", root).forEach(function (b) {
+      b.addEventListener("click", function () {
+        var p = b.getAttribute("data-single-sample").split(":");
+        setRadio("vat-single-mode", p[0]); $("#vat-amount").value = p[1]; tool.mode = "single"; setMode("single");
+      });
+    });
+    $$("[data-allow-sample]", root).forEach(function (b) {
+      b.addEventListener("click", function () {
+        var p = b.getAttribute("data-allow-sample").split(":");
+        setRadio("vat-allow-mode", p[0]); $("#vat-allow").value = p[1]; setMode("allow");
+      });
+    });
+    $$("[data-order-sample]", root).forEach(function (b) {
+      b.addEventListener("click", function () {
+        var ex = VAT_ORDER_EX[b.getAttribute("data-order-sample")] || VAT_ORDER_EX.basic;
+        setRadio("vat-order-mode", ex.mode); $("#vat-discount").value = ex.discount; $("#vat-remainder").value = "last";
+        setRows(ex.rows); setMode("order");
+      });
+    });
+    $("[data-csv]", root).addEventListener("click", function () {
+      if (!tool.lastOrder) return;
+      var blob = new Blob([C.vatOrderCsv(tool.lastOrder)], { type: "text/csv;charset=utf-8" });
+      var url = URL.createObjectURL(blob), a = el("a");
+      a.href = url; a.download = "taiwan-vat-calculator.csv";
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    });
+    $("[data-reset]", root).addEventListener("click", function () {
+      resetAll(tool);
+      setRadio("vat-single-mode", "untaxed"); setRadio("vat-allow-mode", "taxed"); setRadio("vat-order-mode", "untaxed");
+      $("#vat-remainder").value = "last";
+      setRows([]); setMode("single"); $("#vat-amount").focus();
+    });
+    $("[data-run]", root).addEventListener("click", function () { run(false); });
+    tool.run = function () { run(false); };
+    tool.resetExtra = function () { tool.lastOrder = null; };
+    setupJump(tool);
+    setRows([]);
+    return tool;
+  }
+
   /* ---------- 啟動與生命週期 ---------- */
   var tools = [];
   var INIT = {
     cmv: initCmv, aes: initAes, tradeinfo: initTradeInfo, tradesha: initTradeSha,
     invreq: initInvReq, webhook: initWebhook,
-    errcodes: initErrcodes, jsonfmt: initJsonfmt, urlcodec: initUrlcodec
+    errcodes: initErrcodes, jsonfmt: initJsonfmt, urlcodec: initUrlcodec,
+    ecinv: initEcInv, vat: initVat
   };
-  var NEEDS_CRYPTO = { cmv: 1, aes: 1, tradeinfo: 1, tradesha: 1, invreq: 1, webhook: 1 };
+  var NEEDS_CRYPTO = { cmv: 1, aes: 1, tradeinfo: 1, tradesha: 1, invreq: 1, webhook: 1, ecinv: 1 };
   $$("[data-tool]").forEach(function (root) {
     var kind = root.getAttribute("data-tool");
     var fn = INIT[kind];

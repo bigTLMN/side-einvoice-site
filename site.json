@@ -425,6 +425,78 @@
         ["參數加密方式說明", "https://developers.ecpay.com.tw/7958/", "電子發票 URL Encode"]
       ],
       "updated": "2026-12-16"
+    },
+    {
+      "slug": "ecpay-einvoice-crypto",
+      "title": "綠界電子發票 Data 加解密除錯器（URL Encode＋AES-128-CBC）",
+      "short": "電子發票 Data 加解密除錯器",
+      "description": "依綠界 B2C 電子發票 Data 規格，在瀏覽器本機逐步顯示 URL Encode 與 AES-128-CBC-PKCS7＋Base64 的加密結果，並可解密 Data 還原 JSON，附公開測試範例。",
+      "status": "live",
+      "provider": "ecpay",
+      "category": "einvoice",
+      "category_label": "綠界 · 電子發票",
+      "purpose": "crypto",
+      "chips": [
+        "AES-128-CBC",
+        "URL Encode",
+        "逐步除錯"
+      ],
+      "widget": "ecinv",
+      "articles": [
+        "ecpay-einvoice-api-tutorial"
+      ],
+      "related_tools": [
+        "ecpay-invoice-aes",
+        "ecpay-invoice-request",
+        "json-formatter",
+        "url-encode-decode"
+      ],
+      "docs": [
+        [
+          "參數加密方式說明",
+          "https://developers.ecpay.com.tw/7958/",
+          "AES-128-CBC 與官方測試向量"
+        ],
+        [
+          "B2C 電子發票 API",
+          "https://developers.ecpay.com.tw/7896/",
+          "API 技術文件入口"
+        ]
+      ],
+      "updated": "2026-12-24"
+    },
+    {
+      "slug": "taiwan-vat-calculator",
+      "title": "台灣 5% 營業稅含稅／未稅／折讓稅額試算器",
+      "short": "5% 營業稅試算器",
+      "description": "在瀏覽器本機即時試算台灣 5% 營業稅：未稅與含稅雙向換算、退貨折讓稅額、多品項明細與整單折扣分攤，並提示逐筆加總與總額回推的尾差，可匯出 CSV。",
+      "status": "live",
+      "provider": "",
+      "category": "einvoice",
+      "category_label": "通用 · 電子發票稅額",
+      "purpose": "calc",
+      "chips": [
+        "5% 營業稅",
+        "折讓稅額",
+        "整單折扣分攤"
+      ],
+      "widget": "vat",
+      "articles": [
+        "ecpay-einvoice-api-tutorial"
+      ],
+      "related_tools": [
+        "ecpay-invoice-request",
+        "json-formatter",
+        "api-error-codes"
+      ],
+      "docs": [
+        [
+          "電子發票整合服務平台",
+          "https://www.einvoice.nat.gov.tw/",
+          "財政部電子發票相關規範"
+        ]
+      ],
+      "updated": "2026-12-24"
     }
   ],
   "learn": {
