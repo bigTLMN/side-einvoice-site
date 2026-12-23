@@ -940,6 +940,7 @@ def main():
             "errcodes": toolpages.errcodes_widget, "jsonfmt": toolpages.jsonfmt_widget,
             "urlcodec": toolpages.urlcodec_widget,
             "invpayload": toolpages.invpayload_widget,
+            "taxid": toolpages.taxid_widget, "newebmpg": toolpages.newebmpg_widget,
         }
         docs_fn = {
             "cmv": tooldocs.cmv_docs, "aes": tooldocs.aes_docs,
@@ -947,6 +948,8 @@ def main():
             "invreq": tooldocs.invreq_docs, "webhook": tooldocs.webhook_docs,
             "errcodes": tooldocs.errcodes_docs, "jsonfmt": tooldocs.jsonfmt_docs,
             "urlcodec": tooldocs.urlcodec_docs, "invpayload": tooldocs.invpayload_docs,
+            "urlcodec": tooldocs.urlcodec_docs,
+            "taxid": tooldocs.taxid_docs, "newebmpg": tooldocs.newebmpg_docs,
         }
         faq_by_widget = {
             "cmv": [
@@ -981,6 +984,14 @@ def main():
             "jsonfmt": [
                 ("格式化會改寫長整數嗎？", "不會用 JSON.parse→stringify 改寫；輸出保留數字原文。若數字無法被 JavaScript Number 無損表示，會顯示警告。"),
                 ("重複鍵名怎麼處理？", "會警告並依原文保留；許多解析器只取最後一個，建議先修正來源。"),
+            ],
+            "taxid": [
+                ("檢查碼通過代表統編存在嗎？", "不代表。本工具只檢查格式與統一編號檢查碼，不查詢任何登記資料。"),
+                ("為什麼舊程式判定不合法？", "舊程式可能仍使用 112 年 4 月以前「可被 10 整除」的規則；新制為可被 5 整除，並保留第 7 碼為 7 的特例。"),
+            ],
+            "newebmpg": [
+                ("TradeSha 不一致怎麼辦？", "確認 TradeInfo 大小寫與實際送出的字串完全一致，並確認 HashKey 為 32 位元組、HashIV 為 16 位元組。"),
+                ("解密成功代表付款成功嗎？", "不代表。仍須驗證 TradeSha，並確認 Status、金額與訂單狀態。"),
             ],
             "urlcodec": [
                 ("CheckMacValue 模式等於完整檢查碼嗎？", "不是。只做 URL Encode 階段；完整流程另含排序、轉小寫與 SHA-256。"),

@@ -1460,6 +1460,297 @@
   }
 
   /* ---------- 工具首頁篩選 ---------- */
+  /* ---------- 台灣統一編號／手機條碼／自然人憑證／愛心碼驗證器 ---------- */
+  var TWID_BATCH_EX = {
+    mixed: [
+      "04595257", "04595252", "12345675", "12345670", "12345678",
+      "/AB12+-.", "/ab12+-.", "AB12345678901234", "168", "12"
+    ].join("\n"),
+    invalid: [
+      "12345678", " 04595257", "0459525A", "/ab12+-.", "/AB12+-",
+      "ab12345678901234", "AB1234567890123", "12", "123456789"
+    ].join("\n")
+  };
+  function initTaxId(root) {
+    var tool = { root: root, steps: null, revealed: false, lastBatch: null };
+    var mode = "single";
+    var modeTabs = $$("[data-mode-tabs] [role=tab]", root);
+    tool.field = function (k) { return { params: mode === "single" ? $("#twid-single") : $("#twid-batch") }[k] || null; };
+    tool.fields = function () { return [$("#twid-single"), $("#twid-batch"), $("#twid-type")]; };
+    function setMode(next, focus) {
+      mode = next === "batch" ? "batch" : "single";
+      modeTabs.forEach(function (t) {
+        var on = t.getAttribute("data-mode") === mode;
+        t.setAttribute("aria-selected", on ? "true" : "false");
+        t.tabIndex = on ? 0 : -1;
+        var p = document.getElementById(t.getAttribute("aria-controls"));
+        if (p) p.hidden = !on;
+      });
+      if (focus) {
+        var active = modeTabs.filter(function (t) { return t.getAttribute("data-mode") === mode; })[0];
+        if (active) active.focus();
+      }
+      $("[data-single-out]", root).hidden = mode !== "single";
+      $("[data-batch-out]", root).hidden = mode !== "batch";
+      run(true);
+    }
+    modeTabs.forEach(function (t, i) {
+      t.addEventListener("click", function () { setMode(t.getAttribute("data-mode")); });
+      t.addEventListener("keydown", function (e) {
+        var j = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? modeTabs.length - 1 : null;
+        if (j === null) return;
+        e.preventDefault();
+        setMode(modeTabs[(j + modeTabs.length) % modeTabs.length].getAttribute("data-mode"), true);
+      });
+    });
+    tool.resetExtra = function () {
+      tool.lastBatch = null;
+      $("#twid-type").value = "auto";
+      var bd = $("[data-breakdown]", root); if (bd) bd.hidden = true;
+      var cn = $("[data-csv-note]", root); if (cn) cn.hidden = true;
+      clear($("[data-bd-rows]", root));
+      clear($("[data-bd-foot]", root));
+      clear($("[data-bd-notes]", root));
+      clear($("[data-batch-rows]", root));
+    };
+    function renderBreakdown(b) {
+      var box = $("[data-breakdown]", root);
+      var tbody = $("[data-bd-rows]", root), tfoot = $("[data-bd-foot]", root), nbox = $("[data-bd-notes]", root);
+      clear(tbody); clear(tfoot); clear(nbox);
+      if (!b) { box.hidden = true; return; }
+      b.rows.forEach(function (r) {
+        var tr = el("tr");
+        if (r.pos === 7 && b.seventhIs7) tr.className = "is-hl";
+        tr.appendChild(el("td", null, String(r.pos)));
+        tr.appendChild(el("td", "tk-mono", String(r.digit)));
+        tr.appendChild(el("td", "tk-mono", String(r.weight)));
+        tr.appendChild(el("td", "tk-mono", String(r.product)));
+        tr.appendChild(el("td", "tk-mono", r.twoDigit ? (Math.floor(r.product / 10) + "+" + (r.product % 10) + "=" + r.contrib) : String(r.contrib)));
+        tbody.appendChild(tr);
+      });
+      var ftr = el("tr");
+      var ftd = el("td", null, "加權總和"); ftd.colSpan = 4;
+      ftr.appendChild(ftd);
+      ftr.appendChild(el("td", "tk-mono", String(b.sum)));
+      tfoot.appendChild(ftr);
+      nbox.appendChild(el("p", null, "新制（112 年 4 月起，可被 5 整除" + (b.seventhIs7 ? "；第 7 碼為 7 時總和或總和＋1 可被 5 整除" : "") + "）：" + (b.valid2023 ? "通過" : "不通過") + "（" + b.sum + " mod 5 = " + (b.sum % 5) + (b.seventhIs7 ? "；(" + b.sum + "+1) mod 5 = " + ((b.sum + 1) % 5) : "") + "）。"));
+      nbox.appendChild(el("p", null, "舊制對照（112 年 4 月前，可被 10 整除）：" + (b.validLegacy ? "通過" : "不通過") + "。"));
+      box.hidden = false;
+    }
+    function run(silentEmpty) {
+      resetOutput(tool);
+      var type = $("#twid-type").value;
+      if (mode === "single") {
+        $("[data-single-out]", root).hidden = false;
+        $("[data-batch-out]", root).hidden = true;
+        var v = $("#twid-single").value;
+        if (v === "") {
+          if (!silentEmpty) setMsgs(tool, ["請輸入要驗證的編號或條碼。"], []);
+          return;
+        }
+        var r = C.twIdValidate(v, type);
+        $("#twid-type-out").textContent = r.typeLabel || "無法判定";
+        $("#twid-reason").textContent = r.reason;
+        renderBreakdown(r.breakdown);
+        notes(tool, r.notes);
+        verdict(tool, r.valid ? "ok" : "bad", (r.valid ? "通過：" : "不通過：") + (r.typeLabel || "格式不符"));
+        showResult(tool, true);
+        return;
+      }
+      $("[data-single-out]", root).hidden = true;
+      $("[data-batch-out]", root).hidden = false;
+      var raw = $("#twid-batch").value;
+      var b = C.twIdBatch(raw, type);
+      tool.lastBatch = b;
+      if (!b.total) {
+        if (!silentEmpty) setMsgs(tool, ["請至少輸入一筆非空白資料（每行一筆）。"], []);
+        return;
+      }
+      $("#twid-stats").textContent = "共 " + b.total + " 筆 · 通過 " + b.pass + " 筆 · 不通過 " + b.fail + " 筆" + (b.blank ? "（已略過 " + b.blank + " 行空白）" : "");
+      var tbody = $("[data-batch-rows]", root); clear(tbody);
+      b.rows.forEach(function (row) {
+        var tr = el("tr");
+        tr.appendChild(el("td", "tk-mono", String(row.line)));
+        tr.appendChild(el("td", "tk-mono", row.input));
+        tr.appendChild(el("td", null, row.typeLabel || "無法判定"));
+        tr.appendChild(el("td", row.valid ? "tk-ok" : "tk-bad", row.valid ? "通過" : "不通過"));
+        tr.appendChild(el("td", null, row.reason));
+        tbody.appendChild(tr);
+      });
+      var cn = $("[data-csv-note]", root); if (cn) cn.hidden = false;
+      verdict(tool, b.fail === 0 ? "ok" : (b.pass === 0 ? "bad" : "warn"),
+        "批次完成：共 " + b.total + " 筆，通過 " + b.pass + " 筆，不通過 " + b.fail + " 筆。");
+      showResult(tool, true);
+    }
+    $("#twid-single").addEventListener("input", function () { run(true); });
+    $("#twid-batch").addEventListener("input", function () { run(true); });
+    $("#twid-type").addEventListener("change", function () { run(true); });
+    $$("[data-sample]", root).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        $("#twid-type").value = "auto";
+        $("#twid-single").value = btn.getAttribute("data-sample");
+        $("[data-example-note]", root).hidden = false;
+        setMode("single");
+      });
+    });
+    $$("[data-batch-sample]", root).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var k = btn.getAttribute("data-batch-sample");
+        $("#twid-type").value = "auto";
+        $("#twid-batch").value = TWID_BATCH_EX[k] || TWID_BATCH_EX.mixed;
+        $("[data-example-note]", root).hidden = false;
+        setMode("batch");
+      });
+    });
+    $("[data-csv]", root).addEventListener("click", function () {
+      if (!tool.lastBatch || !tool.lastBatch.total) return;
+      var csv = C.twIdBatchCsv(tool.lastBatch);
+      var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = el("a");
+      a.href = url;
+      a.download = "taiwan-taxid-carrier-results.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    });
+    $("[data-reset]", root).addEventListener("click", function () { resetAll(tool); (mode === "single" ? $("#twid-single") : $("#twid-batch")).focus(); });
+    $("[data-run]", root).addEventListener("click", function () { run(false); });
+    tool.run = function () { run(false); };
+    setupJump(tool);
+    return tool;
+  }
+
+  /* ---------- 藍新 MPG TradeInfo 加解密＋TradeSha 驗簽合併工具 ---------- */
+  var NP_EX = {
+    key: "Fs5cX1TGqYM2PpdbE14a9H83YQSQF5jn",
+    iv: "C6AcmfqJILwgnhIP",
+    params: [
+      ["MerchantID", "MS127874575"], ["RespondType", "String"], ["TimeStamp", "1695795410"], ["Version", "2.0"],
+      ["MerchantOrderNo", "Vanespl_ec_1695795410"], ["Amt", "30"], ["ItemDesc", "test"],
+      ["NotifyURL", "https://webhook.site/d4db5ad1-2278-466a-9d66-78585c0dbadb"]
+    ],
+    tradeInfo: "f79eac33c4f3245d58f17b544c5d38b09457a6d77e77bae6f10fcc7236fe153ccef1a80001c0746afc063a7570f80ad970d8a32c72332c9ec5547410188007876bdca2bafa52d07d31b6b183f2204d6e4feee6d245e286ab198cf95422ad5843c7696fc943cbb65979ad207607d4b5d97dac4a90ccd5e7a37adb7d7062e838be09d94e8c5dfa145c048e17feabe58c2e310792f0f50f5af32961ffb07ff6649ae1021ad558242551de5f09316e3182e198775e5d1ad5b66a70be290004de750fa85d86b0c2f087b40005d89e048be2ab6fd83f1c522494c093426a10a1f73fe4",
+    tradeSha: "84E4D9F96537E029F8450BE1E759080F9AF6995921B7F6F9AAFDDD2C36E7B287"
+  };
+  function initNewebMpg(root) {
+    var tool = { root: root, steps: null, revealed: false, gen: 0 };
+    var kv = setupKvRows(root);
+    var getFmt = setupFmtTabs(root, function () { tool.gen++; resetOutput(tool); });
+    tool.field = function (k) { return { key: $("#np-key"), iv: $("#np-iv"), params: $("#np-json"), data: $("#np-hex") }[k] || null; };
+    tool.fields = function () { return [$("#np-key"), $("#np-iv"), $("#np-json"), $("#np-form"), $("#np-hex"), $("#np-sha-in")]; };
+    tool.resetExtra = function () { tool.gen++; kv.setRows([]); };
+    function applyMode() {
+      tool.gen++;
+      var dec = modeOf(tool) === "dec";
+      $$("[data-enc-only]", root).forEach(function (x) { x.hidden = dec; });
+      $$("[data-dec-only]", root).forEach(function (x) { x.hidden = !dec; });
+      $("[data-run-label]", root).textContent = dec ? "解密並驗證 TradeSha" : "加密並計算 TradeSha";
+      resetOutput(tool);
+    }
+    $$("input[name=np-mode]", root).forEach(function (r) { r.addEventListener("change", applyMode); });
+    $("[data-example]", root).addEventListener("click", function () {
+      tool.gen++;
+      $("#np-key").value = NP_EX.key; $("#np-iv").value = NP_EX.iv; refreshMeters(tool);
+      var o = {}; NP_EX.params.forEach(function (p) { o[p[0]] = p[1]; });
+      $("#np-json").value = JSON.stringify(o, null, 2);
+      kv.setRows(NP_EX.params);
+      $("#np-form").value = NP_EX.params.map(function (p) { return C.invoiceUrlEncode(p[0], true) + "=" + C.invoiceUrlEncode(p[1], true); }).join("&");
+      $("#np-hex").value = NP_EX.tradeInfo;
+      $("#np-sha-in").value = NP_EX.tradeSha;
+      $("[data-example-note]", root).hidden = false;
+      resetOutput(tool);
+    });
+    $("[data-reset]", root).addEventListener("click", function () { resetAll(tool); $("#np-key").focus(); });
+    bindCopy(tool, "[data-copy=np-query]", function () { return $("#np-query").textContent; }, true);
+    bindCopy(tool, "[data-copy=np-info]", function () { return $("#np-info").textContent; }, true);
+    bindCopy(tool, "[data-copy=np-sha]", function () { return $("#np-sha").textContent; }, false);
+    bindCopy(tool, "[data-copy=np-plain]", function () { return $("#np-plain").textContent; }, true);
+    bindCopy(tool, "[data-copy=np-dsha]", function () { return $("#np-dsha").textContent; }, false);
+    async function run() {
+      var tok = ++tool.gen;
+      resetOutput(tool);
+      $$("[data-enc-out],[data-sha-out],[data-dec-out],[data-dec-table],[data-dec-sha]", root).forEach(function (x) { x.hidden = true; });
+      var dec = modeOf(tool) === "dec";
+      if (!dec) {
+        var fmt = getFmt(), parsed;
+        if (fmt === "json") parsed = C.paramsFromJson($("#np-json").value);
+        else if (fmt === "form") parsed = C.paramsFromForm($("#np-form").value);
+        else parsed = C.paramsFromRows($$("tr", kv.rows).map(function (tr) { return { key: $("[data-k]", tr).value, value: $("[data-v]", tr).value }; }));
+        if (parsed.errors.length) { setMsgs(tool, parsed.errors, parsed.warnings); return; }
+        var r;
+        try { r = await C.newebMpgEncrypt(parsed.params, $("#np-key").value, $("#np-iv").value); }
+        catch (e) { if (tok !== tool.gen) return; setMsgs(tool, [e && e.code === "NO_WEBCRYPTO" ? "此瀏覽器不支援 Web Crypto API，無法執行。" : "執行時發生未預期的錯誤。"], []); return; }
+        if (tok !== tool.gen) return;
+        var warns = parsed.warnings.concat(r.warnings || []);
+        if (!r.ok) { setMsgs(tool, r.errors, warns); return; }
+        setMsgs(tool, [], warns);
+        $("#np-query").textContent = r.query;
+        $("#np-info").textContent = r.tradeInfo;
+        $("#np-sha").textContent = r.tradeSha;
+        $$("[data-enc-out],[data-sha-out]", root).forEach(function (x) { x.hidden = false; });
+        var lines = function (ps) { return ps.map(function (p) { return p.key + "=" + p.value; }).join("\n"); };
+        tool.steps = [
+          { title: "原始參數", desc: "依輸入順序列出 " + r.original.length + " 個參數。", value: lines(r.original), sensitive: true },
+          { title: "URL 編碼查詢字串", desc: "PHP http_build_query 風格，保留輸入順序。", value: r.query, sensitive: true },
+          { title: "AES-256-CBC 加密", desc: "明文 " + r.queryBytes + " 位元組 → 填充後 " + r.paddedBytes + " → 密文 " + r.cipherBytes + " 位元組。" },
+          { title: "TradeInfo（小寫 Hex）", value: r.tradeInfo, sensitive: true },
+          { title: "TradeSha 組合字串", desc: "HashKey={key}&{TradeInfo}&HashIV={iv}（金鑰已遮蔽）。", value: r.shaCombinedMasked, sensitive: true },
+          { title: "TradeSha（大寫 SHA-256）", value: r.tradeSha }
+        ];
+        verdict(tool, "ok", "加密與 TradeSha 計算完成。");
+        renderSteps(tool); showResult(tool, true); return;
+      }
+      var res;
+      try { res = await C.newebMpgDecryptVerify($("#np-hex").value, $("#np-key").value, $("#np-iv").value, $("#np-sha-in").value); }
+      catch (e) { if (tok !== tool.gen) return; setMsgs(tool, [e && e.code === "NO_WEBCRYPTO" ? "此瀏覽器不支援 Web Crypto API，無法執行。" : "執行時發生未預期的錯誤。"], []); return; }
+      if (tok !== tool.gen) return;
+      if (!res.ok) { setMsgs(tool, res.errors, res.warnings); return; }
+      var d = res.decrypt;
+      setMsgs(tool, [], res.warnings);
+      $("#np-plain").textContent = d.text; $("[data-dec-out]", root).hidden = false;
+      var tbody = $("[data-dec-rows]", root); clear(tbody);
+      if (d.form && d.form.length) {
+        d.form.forEach(function (p) {
+          var tr = el("tr"); tr.appendChild(el("td", null, p.key)); tr.appendChild(el("td", "tk-mono", p.value)); tbody.appendChild(tr);
+        });
+        $("[data-dec-table]", root).hidden = false;
+      } else if (d.json) {
+        var f = C.formatJson(d.text, "  ");
+        var tr = el("tr"); tr.appendChild(el("td", null, "(JSON)")); tr.appendChild(el("td", "tk-mono", f.ok ? f.text : d.text)); tbody.appendChild(tr);
+        $("[data-dec-table]", root).hidden = false;
+      }
+      if (res.computedSha) {
+        $("#np-dsha").textContent = res.computedSha;
+        var stText = res.shaStatus === "match" ? "TradeSha 驗證結果：一致。"
+          : res.shaStatus === "mismatch" ? "TradeSha 驗證結果：不一致（請檢查金鑰、密文或來源是否遭竄改）。"
+          : "TradeSha 驗證結果：未提供預期 TradeSha，僅顯示本機重算值。";
+        $("[data-sha-status]", root).textContent = stText;
+        $("[data-dec-sha]", root).hidden = false;
+      }
+      notes(tool, res.shaNotes);
+      var st = d.steps || {};
+      tool.steps = [];
+      if (st.cipherBytes != null) tool.steps.push({ title: "Hex 解碼", desc: "密文 " + st.cipherBytes + " 位元組。" });
+      if (st.paddedBytes != null) tool.steps.push({ title: "AES-256-CBC 解密", desc: "含填充 " + st.paddedBytes + " 位元組。" });
+      if (st.plainBytes != null) tool.steps.push({ title: "移除填充", desc: "得到 " + st.plainBytes + " 位元組明文。" });
+      tool.steps.push({ title: "解密原文", value: d.text, sensitive: true });
+      if (res.computedSha) {
+        tool.steps.push({ title: "TradeSha 組合字串", value: res.shaCombinedMasked, sensitive: true });
+        tool.steps.push({ title: "本機重算的 TradeSha", value: res.computedSha });
+      }
+      if (res.shaStatus === "match") verdict(tool, "ok", "解密完成，且 TradeSha 驗證一致。");
+      else if (res.shaStatus === "mismatch") verdict(tool, "bad", "解密完成，但 TradeSha 驗證不一致！");
+      else verdict(tool, "warn", "解密完成（未提供 TradeSha，尚未驗證完整性）。");
+      renderSteps(tool); showResult(tool, true);
+    }
+    tool.run = run;
+    $("[data-run]", root).addEventListener("click", run);
+    setupKeys(tool); setupReveal(tool); setupJump(tool);
+    return tool;
+  }
+
   function initToolsHub(root) {
     var q = $("[data-tool-search]", root);
     var fp = $("[data-filter-provider]", root);
@@ -1507,9 +1798,10 @@
     cmv: initCmv, aes: initAes, tradeinfo: initTradeInfo, tradesha: initTradeSha,
     invreq: initInvReq, webhook: initWebhook,
     errcodes: initErrcodes, jsonfmt: initJsonfmt, urlcodec: initUrlcodec,
-    invpayload: initInvPayload
+    invpayload: initInvPayload,
+    taxid: initTaxId, newebmpg: initNewebMpg
   };
-  var NEEDS_CRYPTO = { aes: 1, tradeinfo: 1, tradesha: 1, invreq: 1, webhook: 1 };
+  var NEEDS_CRYPTO = { aes: 1, tradeinfo: 1, tradesha: 1, invreq: 1, webhook: 1, newebmpg: 1 };
   $$("[data-tool]").forEach(function (root) {
     var kind = root.getAttribute("data-tool");
     var fn = INIT[kind];
