@@ -253,8 +253,12 @@ function refTaxId(v) {
   if (fs.existsSync(pyFile)) {
     await t("cross-check vs Python (qa/db29_crosscheck.py)", () => {
       const { spawnSync } = require("child_process");
-      const py = process.env.PYTHON || "python3";
-      const res = spawnSync(py, [pyFile], { encoding: "utf8" });
+      let res;
+      for (const py of (process.env.PYTHON ? [process.env.PYTHON] : ["python3", "python"])) {
+        res = spawnSync(py, [pyFile], { encoding: "utf8" });
+        // Windows 的 python3 可能是 Microsoft Store 的替代程式（結束碼 9009），也要改試下一個
+        if (!((res.error && res.error.code === "ENOENT") || res.status === 9009)) break;
+      }
       process.stdout.write(res.stdout || "");
       assert.strictEqual(res.status, 0, (res.stderr || "") + (res.stdout || ""));
     });
