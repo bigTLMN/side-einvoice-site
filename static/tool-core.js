@@ -1,5 +1,6 @@
 /* 開發工具核心演算法（瀏覽器與 Node 共用；不含 DOM）
-   - 只使用原生 Web Crypto（SubtleCrypto.digest / importKey / encrypt / decrypt），不自行實作 AES 或 SHA-256。
+   - SHA-256 與 AES 只使用原生 Web Crypto（SubtleCrypto.digest / importKey / encrypt / decrypt），不自行實作 AES 或 SHA-256。
+   - MD5 因 Web Crypto 不提供，改以本機純 JavaScript 實作（零相依），僅供綠界物流等仍採 MD5 的 CheckMacValue。
    - 不記錄、不傳送任何輸入；錯誤訊息只描述位置、長度與原因，不回傳輸入內容。 */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -213,6 +214,56 @@
     try { return { ok: true, v: urlDecode(s) }; }
     catch (e) { return { ok: false, msg: "第 " + idx + " 段參數的" + what + "無法 URL Decode：" + (e.code === "URL_DECODE" ? "有不完整的 % 編碼" : "解碼後不是有效的 UTF-8") + "。" }; }
   }
+  function looksLikeLineParams(t) {
+    if (t.indexOf("\n") < 0 && t.indexOf("\r") < 0) return false;
+    var lines = t.split(/\r\n|\n|\r/).map(function (ln) { return ln.replace(/^\s+|\s+$/g, ""); }).filter(Boolean);
+    if (lines.length < 2) return false;
+    return lines.every(function (ln) { return ln.indexOf("=") >= 0; });
+  }
+  function paramsFromLines(text, decode) {
+    var res = { params: [], errors: [], warnings: [] };
+    var t = String(text == null ? "" : text);
+    // decode=true：表單字串自動辨識換行，維持裁空白、以 & 拆段、URL Decode。
+    // decode=false：#cmv-lines 逐行模式；每一行只以第一個 = 分隔，值原樣保留（含前後空白與 &）。
+    if (decode) {
+      var trimmed = t.replace(/^[\s]+|[\s]+$/g, "");
+      if (trimmed !== t) { res.warnings.push("已忽略最前面或最後面的空白、換行。"); t = trimmed; }
+    }
+    if (t.charAt(0) === "?") { res.warnings.push("已忽略開頭的 ?（網址查詢字串的分隔符號，不屬於參數）。"); t = t.slice(1); }
+    if (!t) { res.errors.push("沒有輸入逐行參數。"); return res; }
+    var lines = t.split(/\r\n|\n|\r/), empty = 0;
+    lines.forEach(function (line, i) {
+      if (!decode) {
+        if (!/^\s*$/.test(line)) {
+          var eqLine = line.indexOf("=");
+          if (eqLine < 0) { res.errors.push("第 " + (i + 1) + " 行沒有 =，無法分出參數名稱與值。"); return; }
+          var keyLine = line.slice(0, eqLine), valLine = line.slice(eqLine + 1);
+          if (!keyLine) { res.errors.push("第 " + (i + 1) + " 行沒有參數名稱。"); return; }
+          res.params.push({ key: keyLine, value: valLine });
+        } else empty++;
+        return;
+      }
+      var p = line.replace(/^\s+|\s+$/g, "");
+      if (!p) { empty++; return; }
+      if (p.charAt(0) === "?") p = p.slice(1);
+      var chunks = p.indexOf("&") >= 0 ? p.split("&") : [p];
+      chunks.forEach(function (chunk, ci) {
+        if (!chunk) return;
+        var eq = chunk.indexOf("=");
+        if (eq < 0) { res.errors.push("第 " + (i + 1) + " 行" + (chunks.length > 1 ? "第 " + (ci + 1) + " 段" : "") + "沒有 =，無法分出參數名稱與值。"); return; }
+        var key = chunk.slice(0, eq), val = chunk.slice(eq + 1);
+        var k = decodeFormPart(key, i + 1, "名稱"), v = decodeFormPart(val, i + 1, "值");
+        if (!k.ok) { res.errors.push(k.msg); return; }
+        if (!v.ok) { res.errors.push(v.msg); return; }
+        key = k.v; val = v.v;
+        if (!key) { res.errors.push("第 " + (i + 1) + " 行沒有參數名稱。"); return; }
+        res.params.push({ key: key, value: val });
+      });
+    });
+    if (empty) res.warnings.push("有 " + empty + " 個空白行，已略過。");
+    if (!res.params.length && !res.errors.length) res.errors.push("沒有可解析的逐行參數。");
+    return res;
+  }
   function paramsFromForm(text) {
     var res = { params: [], errors: [], warnings: [] };
     var t = text;
@@ -220,6 +271,11 @@
     if (trimmed !== t) { res.warnings.push("已忽略表單字串最前面或最後面的空白、換行（URL 編碼後的值不會含有原始空白）。"); t = trimmed; }
     if (t.charAt(0) === "?") { res.warnings.push("已忽略開頭的 ?（網址查詢字串的分隔符號，不屬於參數）。"); t = t.slice(1); }
     if (!t) { res.errors.push("沒有輸入表單字串。"); return res; }
+    if (looksLikeLineParams(t)) {
+      var lined = paramsFromLines(t, true);
+      lined.warnings.unshift("已依換行辨識為逐行 key=value；每個名稱與值仍會先 URL Decode（+ 視為空白）。");
+      return lined;
+    }
     if (/[\s]/.test(t)) res.warnings.push("表單字串中含有未編碼的空白或換行，已依原樣保留在值裡；正確的 application/x-www-form-urlencoded 會把空白編碼成 +。");
     var parts = t.split("&"), empty = 0;
     parts.forEach(function (p, i) {
@@ -244,11 +300,93 @@
     return res;
   }
 
+  /* ---------- MD5（RFC 1321；Web Crypto 不提供此演算法） ---------- */
+  function md5Add(a, b) { return (a + b) | 0; }
+  function md5Rol(n, c) { return (n << c) | (n >>> (32 - c)); }
+  function md5Cmn(q, a, b, x, s, t) { return md5Add(md5Rol(md5Add(md5Add(a, q), md5Add(x, t)), s), b); }
+  function md5Ff(a, b, c, d, x, s, t) { return md5Cmn((b & c) | ((~b) & d), a, b, x, s, t); }
+  function md5Gg(a, b, c, d, x, s, t) { return md5Cmn((b & d) | (c & (~d)), a, b, x, s, t); }
+  function md5Hh(a, b, c, d, x, s, t) { return md5Cmn(b ^ c ^ d, a, b, x, s, t); }
+  function md5Ii(a, b, c, d, x, s, t) { return md5Cmn(c ^ (b | (~d)), a, b, x, s, t); }
+  function md5Bytes(bytes) {
+    var n = bytes.length;
+    var total = (((n + 8) >> 6) + 1) * 64;
+    var buf = new Uint8Array(total);
+    buf.set(bytes);
+    buf[n] = 0x80;
+    var bits = n * 8;
+    buf[total - 8] = bits & 0xff;
+    buf[total - 7] = (bits >>> 8) & 0xff;
+    buf[total - 6] = (bits >>> 16) & 0xff;
+    buf[total - 5] = (bits >>> 24) & 0xff;
+    buf[total - 4] = Math.floor(n / 0x20000000) & 0xff;
+    buf[total - 3] = (Math.floor(n / 0x20000000) >>> 8) & 0xff;
+    var a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+    for (var off = 0; off < total; off += 64) {
+      var x = [];
+      for (var i = 0; i < 16; i++) {
+        var j = off + i * 4;
+        x[i] = buf[j] | (buf[j + 1] << 8) | (buf[j + 2] << 16) | (buf[j + 3] << 24);
+      }
+      var a = a0, b = b0, c = c0, d = d0;
+      a = md5Ff(a, b, c, d, x[0], 7, 0xd76aa478); d = md5Ff(d, a, b, c, x[1], 12, 0xe8c7b756);
+      c = md5Ff(c, d, a, b, x[2], 17, 0x242070db); b = md5Ff(b, c, d, a, x[3], 22, 0xc1bdceee);
+      a = md5Ff(a, b, c, d, x[4], 7, 0xf57c0faf); d = md5Ff(d, a, b, c, x[5], 12, 0x4787c62a);
+      c = md5Ff(c, d, a, b, x[6], 17, 0xa8304613); b = md5Ff(b, c, d, a, x[7], 22, 0xfd469501);
+      a = md5Ff(a, b, c, d, x[8], 7, 0x698098d8); d = md5Ff(d, a, b, c, x[9], 12, 0x8b44f7af);
+      c = md5Ff(c, d, a, b, x[10], 17, 0xffff5bb1); b = md5Ff(b, c, d, a, x[11], 22, 0x895cd7be);
+      a = md5Ff(a, b, c, d, x[12], 7, 0x6b901122); d = md5Ff(d, a, b, c, x[13], 12, 0xfd987193);
+      c = md5Ff(c, d, a, b, x[14], 17, 0xa679438e); b = md5Ff(b, c, d, a, x[15], 22, 0x49b40821);
+      a = md5Gg(a, b, c, d, x[1], 5, 0xf61e2562); d = md5Gg(d, a, b, c, x[6], 9, 0xc040b340);
+      c = md5Gg(c, d, a, b, x[11], 14, 0x265e5a51); b = md5Gg(b, c, d, a, x[0], 20, 0xe9b6c7aa);
+      a = md5Gg(a, b, c, d, x[5], 5, 0xd62f105d); d = md5Gg(d, a, b, c, x[10], 9, 0x02441453);
+      c = md5Gg(c, d, a, b, x[15], 14, 0xd8a1e681); b = md5Gg(b, c, d, a, x[4], 20, 0xe7d3fbc8);
+      a = md5Gg(a, b, c, d, x[9], 5, 0x21e1cde6); d = md5Gg(d, a, b, c, x[14], 9, 0xc33707d6);
+      c = md5Gg(c, d, a, b, x[3], 14, 0xf4d50d87); b = md5Gg(b, c, d, a, x[8], 20, 0x455a14ed);
+      a = md5Gg(a, b, c, d, x[13], 5, 0xa9e3e905); d = md5Gg(d, a, b, c, x[2], 9, 0xfcefa3f8);
+      c = md5Gg(c, d, a, b, x[7], 14, 0x676f02d9); b = md5Gg(b, c, d, a, x[12], 20, 0x8d2a4c8a);
+      a = md5Hh(a, b, c, d, x[5], 4, 0xfffa3942); d = md5Hh(d, a, b, c, x[8], 11, 0x8771f681);
+      c = md5Hh(c, d, a, b, x[11], 16, 0x6d9d6122); b = md5Hh(b, c, d, a, x[14], 23, 0xfde5380c);
+      a = md5Hh(a, b, c, d, x[1], 4, 0xa4beea44); d = md5Hh(d, a, b, c, x[4], 11, 0x4bdecfa9);
+      c = md5Hh(c, d, a, b, x[7], 16, 0xf6bb4b60); b = md5Hh(b, c, d, a, x[10], 23, 0xbebfbc70);
+      a = md5Hh(a, b, c, d, x[13], 4, 0x289b7ec6); d = md5Hh(d, a, b, c, x[0], 11, 0xeaa127fa);
+      c = md5Hh(c, d, a, b, x[3], 16, 0xd4ef3085); b = md5Hh(b, c, d, a, x[6], 23, 0x04881d05);
+      a = md5Hh(a, b, c, d, x[9], 4, 0xd9d4d039); d = md5Hh(d, a, b, c, x[12], 11, 0xe6db99e5);
+      c = md5Hh(c, d, a, b, x[15], 16, 0x1fa27cf8); b = md5Hh(b, c, d, a, x[2], 23, 0xc4ac5665);
+      a = md5Ii(a, b, c, d, x[0], 6, 0xf4292244); d = md5Ii(d, a, b, c, x[7], 10, 0x432aff97);
+      c = md5Ii(c, d, a, b, x[14], 15, 0xab9423a7); b = md5Ii(b, c, d, a, x[5], 21, 0xfc93a039);
+      a = md5Ii(a, b, c, d, x[12], 6, 0x655b59c3); d = md5Ii(d, a, b, c, x[3], 10, 0x8f0ccc92);
+      c = md5Ii(c, d, a, b, x[10], 15, 0xffeff47d); b = md5Ii(b, c, d, a, x[1], 21, 0x85845dd1);
+      a = md5Ii(a, b, c, d, x[8], 6, 0x6fa87e4f); d = md5Ii(d, a, b, c, x[15], 10, 0xfe2ce6e0);
+      c = md5Ii(c, d, a, b, x[6], 15, 0xa3014314); b = md5Ii(b, c, d, a, x[13], 21, 0x4e0811a1);
+      a = md5Ii(a, b, c, d, x[4], 6, 0xf7537e82); d = md5Ii(d, a, b, c, x[11], 10, 0xbd3af235);
+      c = md5Ii(c, d, a, b, x[2], 15, 0x2ad7d2bb); b = md5Ii(b, c, d, a, x[9], 21, 0xeb86d391);
+      a0 = md5Add(a0, a); b0 = md5Add(b0, b); c0 = md5Add(c0, c); d0 = md5Add(d0, d);
+    }
+    var out = new Uint8Array(16);
+    [a0, b0, c0, d0].forEach(function (v, i) {
+      out[i * 4] = v & 0xff; out[i * 4 + 1] = (v >>> 8) & 0xff;
+      out[i * 4 + 2] = (v >>> 16) & 0xff; out[i * 4 + 3] = (v >>> 24) & 0xff;
+    });
+    return out;
+  }
+  function md5Hex(s) {
+    if (s == null) s = "";
+    if (!wellFormed(String(s))) throw err("MD5", "輸入含有未成對的代理字元，無法無損轉成 UTF-8。");
+    return hex(md5Bytes(utf8(String(s))), false);
+  }
+  function normEncryptType(v) {
+    var s = String(v == null || v === "" ? "sha256" : v).toLowerCase();
+    if (s === "md5" || s === "0") return "md5";
+    return "sha256";
+  }
+
   /* ---------- CheckMacValue 計算 ---------- */
   var MASK = "●●●●●●●●";
   function cmpKey(a, b) { var x = a.toLowerCase(), y = b.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; }
   // 共用檢查：重複名稱、CheckMacValue、空白、型別
-  function checkParams(params) {
+  function checkParams(params, encryptType) {
+    var algo = normEncryptType(encryptType);
     var errors = [], warnings = [], kept = [], excluded = [], seen = Object.create(null), seenCi = Object.create(null);
     params.forEach(function (p) {
       if (typeof p.key !== "string" || typeof p.value !== "string") { errors.push("參數名稱與值必須是文字。"); return; }
@@ -264,13 +402,16 @@
       kept.push(p);
     });
     var et = kept.filter(function (p) { return p.key === "EncryptType"; })[0];
-    if (et && et.value !== "1") warnings.push("EncryptType 不是 1。本工具只計算 SHA-256（EncryptType=1）的檢查碼。");
+    if (et && algo === "sha256" && et.value !== "1") warnings.push("EncryptType 不是 1。SHA-256 檢查碼對應 EncryptType=1；若要計算物流等 MD5 檢查碼，請改選 MD5。");
+    if (et && algo === "md5" && et.value === "1") warnings.push("EncryptType 是 1，但目前選擇 MD5。全方位金流目前使用 SHA256；MD5 用於綠界物流等仍採 MD5 的 API。");
     if (!kept.length && !errors.length) errors.push("沒有可計算的參數。");
     return { errors: errors, warnings: warnings, kept: kept, excluded: excluded };
   }
-  async function checkMacValue(params, hashKey, hashIV) {
-    var s = subtle(); if (!s) throw err("NO_WEBCRYPTO", "此瀏覽器不支援 Web Crypto API。");
-    var chk = checkParams(params);
+  async function checkMacValue(params, hashKey, hashIV, encryptType) {
+    var algo = normEncryptType(encryptType);
+    var s = subtle();
+    if (algo === "sha256" && !s) throw err("NO_WEBCRYPTO", "此瀏覽器不支援 Web Crypto API。");
+    var chk = checkParams(params, algo);
     var errors = chk.errors.slice(), warnings = chk.warnings.slice();
     if (typeof hashKey !== "string" || hashKey === "") errors.push("請輸入 HashKey。");
     if (typeof hashIV !== "string" || hashIV === "") errors.push("請輸入 HashIV。");
@@ -286,15 +427,20 @@
     var combined = "HashKey=" + hashKey + "&" + joined + "&HashIV=" + hashIV;
     var encoded = ecpayUrlEncode(combined);
     var lowered = encoded.toLowerCase();
-    var digest = new Uint8Array(await s.digest("SHA-256", utf8(lowered)));
-    var hashLower = hex(digest, false);
+    var hashLower;
+    if (algo === "md5") hashLower = md5Hex(lowered);
+    else {
+      var digest = new Uint8Array(await s.digest("SHA-256", utf8(lowered)));
+      hashLower = hex(digest, false);
+    }
     // 遮蔽版本：依相同結構組出，金鑰位置改成 ●（不用字串取代，避免金鑰剛好出現在參數值時漏遮）
     var encMid = ecpayUrlEncode("&" + joined + "&HashIV=");
     var combinedMasked = "HashKey=" + MASK + "&" + joined + "&HashIV=" + MASK;
     var encodedMasked = ecpayUrlEncode("HashKey=") + MASK + encMid + MASK;
     var loweredMasked = ecpayUrlEncode("HashKey=").toLowerCase() + MASK + encMid.toLowerCase() + MASK;
     return {
-      ok: true, errors: [], warnings: warnings,
+      ok: true, errors: [], warnings: warnings, encryptType: algo,
+      hashAlgo: algo === "md5" ? "MD5" : "SHA256",
       original: chk.kept.map(function (p) { return { key: p.key, value: p.value }; }),
       excluded: chk.excluded.map(function (p) { return { key: p.key, value: p.value }; }),
       sorted: sorted.map(function (p) { return { key: p.key, value: p.value }; }),
@@ -303,16 +449,20 @@
       hashLower: hashLower, checkMacValue: hashLower.toUpperCase()
     };
   }
-  function compareCheckMac(computed, supplied) {
+  function compareCheckMac(computed, supplied, encryptType) {
+    // 未指定演算法時維持既有 SHA-256（64 字元）提示；CMV 畫面會傳入目前選擇的 SHA256／MD5。
+    var algo = encryptType == null || encryptType === "" ? "sha256" : normEncryptType(encryptType);
+    var expectLen = algo === "md5" ? 32 : 64;
+    var algoName = algo === "md5" ? "MD5" : "SHA-256";
     var s = String(supplied == null ? "" : supplied);
     var t = s.trim();
     var notes = [];
     if (t !== s) notes.push("待驗證值前後有空白，比對時已忽略。");
     if (!t) return { status: "empty", notes: ["沒有輸入待驗證的 CheckMacValue。"] };
     if (!/^[0-9A-Fa-f]+$/.test(t)) notes.push("待驗證值含有十六進位以外的字元，可能複製時多了其他文字或被編碼。");
-    else if (t.length !== 64) notes.push("待驗證值長度是 " + t.length + " 個字元；SHA-256 檢查碼應為 64 個十六進位字元" + (t.length === 32 ? "（32 個字元通常是 MD5 檢查碼，例如 EncryptType=0 的舊規格）" : "") + "。");
-    var match = t.toUpperCase() === computed.toUpperCase();
-    if (match && t !== computed.toUpperCase()) notes.push("內容一致，但待驗證值不是全大寫；綠界規格的 CheckMacValue 為大寫。");
+    else if (t.length !== expectLen) notes.push("待驗證值長度是 " + t.length + " 個字元；" + algoName + " 檢查碼應為 " + expectLen + " 個十六進位字元" + (algo !== "md5" && t.length === 32 ? "（32 個字元通常是 MD5 檢查碼，例如綠界物流等仍採 MD5 的 API）" : "") + (algo === "md5" && t.length === 64 ? "（64 個字元通常是 SHA-256 檢查碼；全方位金流目前使用 SHA256）" : "") + "。");
+    var match = t.toUpperCase() === String(computed || "").toUpperCase();
+    if (match && t !== String(computed || "").toUpperCase()) notes.push("內容一致，但待驗證值不是全大寫；綠界規格的 CheckMacValue 為大寫。");
     return { status: match ? "match" : "mismatch", notes: notes, supplied: t };
   }
 
@@ -899,6 +1049,551 @@
     return result;
   }
 
+  /* ---------- 綠界 B2C 電子發票 Data JSON（純前端組字；不做 AES） ---------- */
+  var INV_DEC = /^-?\d+(\.\d+)?$/;
+  function invDecimalOk(v) {
+    if (typeof v === "number") return isFinite(v);
+    if (v == null || v === "") return false;
+    var s = String(v);
+    if (!s.trim() || !INV_DEC.test(s.trim())) return false;
+    return isFinite(Number(s.trim()));
+  }
+  // 只接受一般十進位（可含負號與小數）；純空白視為格式錯誤。不符或轉型後非有限數時保留原字串並警告。
+  function invDecimal(v, fallback, field, warnings) {
+    if (v == null || v === "") return fallback;
+    if (typeof v === "number" && isFinite(v)) return v;
+    var s = String(v);
+    if (!s.trim() || !INV_DEC.test(s.trim()) || !isFinite(Number(s.trim()))) {
+      warnings.push(field + " 不是有效的數字");
+      return s;
+    }
+    return Number(s.trim());
+  }
+  function invStr(v) { return v == null ? "" : String(v); }
+  function invoiceNoOk(s) { return /^[A-Za-z]{2}\d{8}$/.test(String(s || "")); }
+  function invoiceDateOk(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || "")) || /^\d{4}\/\d{2}\/\d{2}$/.test(String(s || "")); }
+  function phoneBarcodeOk(s) { return /^\/[0-9A-Z+\-.]{7}$/.test(String(s || "")); }
+  function citizenCertOk(s) { return /^[A-Z]{2}\d{14}$/.test(String(s || "")); }
+  function carrierNumBlank(s) { return !String(s == null ? "" : s).trim(); }
+  function sumItemAmount(items) {
+    var sum = 0, ok = true;
+    (items || []).forEach(function (it) {
+      var amt = it && it.ItemAmount;
+      if (!invDecimalOk(amt)) ok = false;
+      else sum += typeof amt === "number" ? amt : Number(String(amt).trim());
+    });
+    return { sum: sum, ok: ok };
+  }
+  function warnInvoiceCommon(kind, mid, data, warnings) {
+    if (mid && String(mid).length > 10) warnings.push("MerchantID 超過官方上限 10 字元。");
+    var inv = data.InvoiceNo;
+    if (kind !== "issue") {
+      if (inv && !invoiceNoOk(inv)) warnings.push("InvoiceNo 建議為 2 碼英文加 8 碼數字（共 10 碼）。");
+      if (data.InvoiceDate && !invoiceDateOk(data.InvoiceDate)) warnings.push("InvoiceDate 格式應為 yyyy-MM-dd（官方亦接受 yyyy/MM/dd）。");
+    }
+  }
+  /* 明細 ItemSeq：空白時自動編號，取尚未被手動填寫序號使用的最小正整數（避免與手動序號重複）；手動填寫的序號若重複則提出警告。 */
+  function assignItemSeqs(items, warnings) {
+    var list = items || [];
+    function isBlank(v) { return v == null || v === ""; }
+    var used = {}, manual = [];
+    list.forEach(function (it) {
+      var v = it && it.ItemSeq;
+      if (isBlank(v)) return;
+      var ok = invDecimalOk(v);
+      var n = ok ? (typeof v === "number" ? v : Number(String(v).trim())) : NaN;
+      manual.push(ok ? n : null);
+      if (ok) used[n] = (used[n] || 0) + 1;
+    });
+    var next = 1;
+    var out = list.map(function (it, i) {
+      var v = it && it.ItemSeq;
+      if (!isBlank(v)) return invDecimal(v, v, "第 " + (i + 1) + " 筆 ItemSeq", warnings);
+      while (used[next]) next++;
+      used[next] = 1;
+      return next++;
+    });
+    // 只回報手動填寫之間的重複（自動編號本身不會重複）
+    var manualCount = {};
+    manual.forEach(function (n) { if (n !== null) manualCount[n] = (manualCount[n] || 0) + 1; });
+    var md = Object.keys(manualCount).filter(function (k) { return manualCount[k] > 1; });
+    if (md.length) warnings.push("明細 ItemSeq 重複：" + md.join("、") + "，請確認每筆明細序號不重複。");
+    return out;
+  }
+
+  function buildEinvoicePayload(opts) {
+    opts = opts || {};
+    var kind = opts.kind === "invalid" || opts.kind === "allowance" ? opts.kind : "issue";
+    var mid = invStr(opts.merchantId).trim();
+    var warnings = [];
+    var data = {};
+    var items = Array.isArray(opts.items) ? opts.items : [];
+    if (!mid) warnings.push("尚未填寫 MerchantID。");
+    if (kind === "issue") {
+      data = {
+        MerchantID: mid,
+        RelateNumber: invStr(opts.RelateNumber),
+        CustomerID: invStr(opts.CustomerID),
+        CustomerIdentifier: invStr(opts.CustomerIdentifier),
+        CustomerName: invStr(opts.CustomerName),
+        CustomerAddr: invStr(opts.CustomerAddr),
+        CustomerPhone: invStr(opts.CustomerPhone),
+        CustomerEmail: invStr(opts.CustomerEmail),
+        Print: invStr(opts.Print),
+        Donation: invStr(opts.Donation),
+        LoveCode: invStr(opts.LoveCode),
+        CarrierType: invStr(opts.CarrierType),
+        CarrierNum: invStr(opts.CarrierNum),
+        TaxType: invStr(opts.TaxType)
+      };
+      var clearance = invStr(opts.ClearanceMark);
+      if (clearance) data.ClearanceMark = clearance;
+      data.SalesAmount = invDecimal(opts.SalesAmount, opts.SalesAmount === "" || opts.SalesAmount == null ? "" : opts.SalesAmount, "SalesAmount", warnings);
+      data.InvoiceRemark = invStr(opts.InvoiceRemark);
+      data.InvType = invStr(opts.InvType);
+      data.vat = invStr(opts.vat);
+      var issueSeqs = assignItemSeqs(items, warnings);
+      data.Items = items.map(function (it, i) {
+        return {
+          ItemSeq: issueSeqs[i],
+          ItemName: invStr(it.ItemName),
+          ItemCount: invDecimal(it.ItemCount, it.ItemCount, "ItemCount", warnings),
+          ItemWord: invStr(it.ItemWord),
+          ItemPrice: invDecimal(it.ItemPrice, it.ItemPrice, "ItemPrice", warnings),
+          ItemTaxType: invStr(it.ItemTaxType),
+          ItemAmount: invDecimal(it.ItemAmount, it.ItemAmount, "ItemAmount", warnings)
+        };
+      });
+      var print = data.Print, donation = data.Donation, carrier = data.CarrierType, cnum = data.CarrierNum;
+      if ((carrier === "2" || carrier === "3") && carrierNumBlank(cnum)) {
+        warnings.push("CarrierType=" + carrier + " 時 CarrierNum 為必填");
+      }
+      if (carrier === "3" && !carrierNumBlank(cnum) && !phoneBarcodeOk(cnum)) warnings.push("手機條碼載具 CarrierNum 應為 / 開頭共 8 碼，後面 7 碼為 0-9、A-Z、+、-、.");
+      if (carrier === "2" && !carrierNumBlank(cnum) && !citizenCertOk(cnum)) warnings.push("自然人憑證載具應為 2 碼大寫英文加 14 碼數字。");
+      if ((carrier || donation === "1") && print !== "0") warnings.push("有載具或捐贈時 Print 應為 0。");
+      if (donation === "1") {
+        if (!/^\d{3,7}$/.test(data.LoveCode)) warnings.push("Donation=1 時 LoveCode 需為 3～7 碼數字。");
+      }
+      if (data.CustomerIdentifier && !/^\d{8}$/.test(data.CustomerIdentifier)) warnings.push("CustomerIdentifier 需為 8 碼數字。");
+      var sm = sumItemAmount(data.Items);
+      if (sm.ok && data.SalesAmount !== "" && invDecimalOk(data.SalesAmount) && Math.round(sm.sum) !== Number(data.SalesAmount)) {
+        warnings.push("SalesAmount 與明細 ItemAmount 加總不一致（加總 " + sm.sum + "）。");
+      }
+      if (data.TaxType === "2" && !clearance) {
+        warnings.push("TaxType=2（零稅率）時，ClearanceMark 為必填：1 非經海關出口，2 經海關出口。");
+      }
+      if (data.TaxType === "9" && !clearance) {
+        var hasZeroTax = data.Items.some(function (it) { return String(it.ItemTaxType) === "2"; });
+        if (hasZeroTax) warnings.push("TaxType=9（混稅）且明細含 ItemTaxType=2（零稅率）時，ClearanceMark 應填寫：1 非經海關出口，2 經海關出口。");
+      }
+    } else if (kind === "invalid") {
+      data = {
+        MerchantID: mid,
+        InvoiceNo: invStr(opts.InvoiceNo),
+        InvoiceDate: invStr(opts.InvoiceDate),
+        Reason: invStr(opts.Reason)
+      };
+      if (data.Reason && data.Reason.length > 20) warnings.push("作廢 Reason 超過官方上限 20 字。");
+    } else {
+      data = {
+        MerchantID: mid,
+        InvoiceNo: invStr(opts.InvoiceNo),
+        InvoiceDate: invStr(opts.InvoiceDate),
+        AllowanceNotify: invStr(opts.AllowanceNotify),
+        CustomerName: invStr(opts.CustomerName),
+        NotifyMail: invStr(opts.NotifyMail),
+        NotifyPhone: invStr(opts.NotifyPhone),
+        AllowanceAmount: invDecimal(opts.AllowanceAmount, opts.AllowanceAmount === "" || opts.AllowanceAmount == null ? "" : opts.AllowanceAmount, "AllowanceAmount", warnings),
+        Items: (function () {
+          var seqs = assignItemSeqs(items, warnings);
+          return items.map(function (it, i) {
+          return {
+            ItemSeq: seqs[i],
+            ItemName: invStr(it.ItemName),
+            ItemCount: invDecimal(it.ItemCount, it.ItemCount, "ItemCount", warnings),
+            ItemWord: invStr(it.ItemWord),
+            ItemPrice: invDecimal(it.ItemPrice, it.ItemPrice, "ItemPrice", warnings),
+            ItemTaxType: invStr(it.ItemTaxType),
+            ItemAmount: invDecimal(it.ItemAmount, it.ItemAmount, "ItemAmount", warnings)
+          };
+          });
+        })()
+      };
+      var am = sumItemAmount(data.Items);
+      if (am.ok && data.AllowanceAmount !== "" && invDecimalOk(data.AllowanceAmount) && Math.round(am.sum) !== Number(data.AllowanceAmount)) {
+        warnings.push("AllowanceAmount 與明細 ItemAmount 加總不一致（加總 " + am.sum + "）。");
+      }
+    }
+    warnInvoiceCommon(kind, mid, data, warnings);
+    var ts = opts.timestamp != null ? Number(opts.timestamp) : unixTimestampNow();
+    var request = { MerchantID: mid, RqHeader: { Timestamp: ts }, Data: data };
+    var dataOnly = !!opts.dataOnly;
+    var payload = dataOnly ? data : request;
+    return {
+      ok: true, warnings: warnings, kind: kind, data: data, request: request,
+      json: JSON.stringify(payload, null, 2),
+      dataJson: JSON.stringify(data, null, 2),
+      requestJson: JSON.stringify(request, null, 2)
+    };
+  }
+  /* ---------- 台灣統一編號／手機條碼載具／自然人憑證條碼／捐贈碼 格式驗證（純本機，不查詢任何資料庫） ----------
+     統一編號：權重 [1,2,1,2,1,2,4,1]，乘積為兩位數時十位＋個位。
+     財政部 112 年 4 月（2023-04）起：加權總和可被 5 整除即合法；第 7 碼為 7 時，7×4＝28 → 2＋8＝10，
+     舊有寫法把 10 視為 1（或 0），因此總和或（總和＋1）可被 5 整除皆合法。112 年 4 月前舊制為可被 10 整除。
+     載具／條碼格式只檢查長度與字元集合；通過不等於該號碼存在、已歸戶或仍受理捐贈。 */
+  var TW_TAXID_WEIGHTS = [1, 2, 1, 2, 1, 2, 4, 1];
+  var TW_ID_TYPES = {
+    taxid: { label: "統一編號", rule: "8 碼數字＋加權檢查碼（新制可被 5 整除）" },
+    mobile: { label: "手機條碼載具", rule: "/ 開頭＋7 碼 0-9、A-Z、.、-、+" },
+    citizen: { label: "自然人憑證條碼", rule: "2 碼大寫英文字母＋14 碼數字" },
+    donation: { label: "捐贈碼（愛心碼）", rule: "3～7 碼數字" }
+  };
+  var TW_MOBILE_RE = /^\/[0-9A-Z.+-]{7}$/;
+  var TW_CITIZEN_RE = /^[A-Z]{2}[0-9]{14}$/;
+  var TW_DONATION_RE = /^[0-9]{3,7}$/;
+
+  function twTaxIdBreakdown(value) {
+    var rows = [], sum = 0;
+    for (var i = 0; i < 8; i++) {
+      var d = Number(value.charAt(i)), w = TW_TAXID_WEIGHTS[i], p = d * w;
+      var c = Math.floor(p / 10) + (p % 10);
+      sum += c;
+      rows.push({ pos: i + 1, digit: d, weight: w, product: p, contrib: c, twoDigit: p >= 10 });
+    }
+    var seventh = value.charAt(6) === "7";
+    var mod5 = sum % 5 === 0, mod5plus = (sum + 1) % 5 === 0;
+    var mod10 = sum % 10 === 0, mod10plus = (sum + 1) % 10 === 0;
+    var valid2023 = mod5 || (seventh && mod5plus);
+    var validLegacy = mod10 || (seventh && mod10plus);
+    return {
+      rows: rows, sum: sum, seventhIs7: seventh,
+      mod5: mod5, mod5plus: mod5plus, mod10: mod10, mod10plus: mod10plus,
+      valid2023: valid2023, validLegacy: validLegacy,
+      usedSeventhException: seventh && !mod5 && mod5plus,
+      newOnly: valid2023 && !validLegacy
+    };
+  }
+
+  function twIdGuessType(v) {
+    if (v.charAt(0) === "/") return "mobile";
+    if (/^[0-9]+$/.test(v)) return v.length === 8 ? "taxid" : (v.length >= 3 && v.length <= 7 ? "donation" : "");
+    if (/^[A-Za-z]{2}/.test(v) || v.length >= 12) return "citizen";
+    return "";
+  }
+
+  function twIdValidate(input, type) {
+    var raw = input == null ? "" : String(input);
+    var v = raw;
+    var req = type && type !== "auto" ? type : "auto";
+    if (!TW_ID_TYPES[req] && req !== "auto") req = "auto";
+    var res = { input: raw, requestedType: req, type: "", typeLabel: "", valid: false, reason: "", breakdown: null, notes: [] };
+    if (v === "") { res.reason = "沒有輸入內容。"; return res; }
+    var t = req === "auto" ? twIdGuessType(v) : req;
+    res.type = t;
+    res.typeLabel = t ? TW_ID_TYPES[t].label : "無法判定";
+    if (/\s/.test(v)) {
+      res.reason = "含有空白（含前後空白、全形空白或換行）。本工具不會自動去除空白，請先刪除。";
+      return res;
+    }
+    if (/[０-９Ａ-Ｚａ-ｚ／]/.test(v)) res.notes.push("含有全形字元；格式規則只接受半形字元。");
+    if (!t) {
+      res.reason = /^[0-9]+$/.test(v)
+        ? "無法判定類型：純數字 " + Array.from(v).length + " 碼，不符合統一編號（8 碼）或捐贈碼（3～7 碼）。若是統一編號，請確認是否漏掉開頭的 0。"
+        : "無法判定類型：不符合統一編號、手機條碼載具、自然人憑證條碼或捐贈碼的任何一種格式。";
+      return res;
+    }
+    if (t === "taxid") {
+      if (!/^[0-9]{8}$/.test(v)) {
+        var n = Array.from(v).length;
+        if (/^[0-9]+$/.test(v)) res.reason = "統一編號必須剛好 8 碼數字；目前是 " + n + " 碼。" + (n === 7 ? "若從 Excel 複製，可能是開頭的 0 被去掉。" : "");
+        else res.reason = "統一編號只能是 8 碼半形數字，不可含英文字母、符號或其他字元（目前 " + n + " 個字元）。";
+        return res;
+      }
+      var b = twTaxIdBreakdown(v);
+      res.breakdown = b;
+      if (b.valid2023) {
+        res.valid = true;
+        res.reason = b.usedSeventhException
+          ? "加權總和 " + b.sum + " 不可被 5 整除，但第 7 碼為 7 且（" + b.sum + "＋1）＝" + (b.sum + 1) + " 可被 5 整除，依特例判定合法。"
+          : "加權總和 " + b.sum + " 可被 5 整除，符合 112 年 4 月起的新制。";
+        if (b.newOnly) res.notes.push("總和不可被 10 整除：112 年 4 月以前的舊制（可被 10 整除）會判定不合法；新制合法。");
+      } else {
+        res.reason = b.seventhIs7
+          ? "加權總和 " + b.sum + " 不可被 5 整除，且第 7 碼為 7 時（" + b.sum + "＋1）＝" + (b.sum + 1) + " 也不可被 5 整除，檢查碼不符。"
+          : "加權總和 " + b.sum + " 不可被 5 整除（第 7 碼不是 7，不適用特例），檢查碼不符。";
+      }
+      res.notes.push("檢查碼合法只代表格式正確，不代表該統編存在、仍在營業或可開立發票。");
+      return res;
+    }
+    if (t === "mobile") {
+      if (TW_MOBILE_RE.test(v)) { res.valid = true; res.reason = "符合手機條碼載具格式：/ 開頭，後接 7 碼。"; }
+      else if (v.charAt(0) !== "/") res.reason = "手機條碼載具第 1 碼必須是半形 /（目前 " + Array.from(v).length + " 個字元）。";
+      else if (Array.from(v).length !== 8) res.reason = "手機條碼載具必須是 / 加 7 碼，共 8 碼；目前是 " + Array.from(v).length + " 碼。";
+      else if (/[a-z]/.test(v)) res.reason = "手機條碼載具不接受小寫英文字母，請改為大寫。";
+      else res.reason = "手機條碼載具後 7 碼只能是 0-9、A-Z、.、-、+。";
+      if (res.valid) res.notes.push("格式通過不代表此載具存在或已歸戶。");
+      return res;
+    }
+    if (t === "citizen") {
+      if (TW_CITIZEN_RE.test(v)) { res.valid = true; res.reason = "符合自然人憑證條碼格式：2 碼大寫英文字母＋14 碼數字。"; }
+      else if (/^[a-zA-Z]{2}/.test(v) && /[a-z]/.test(v.slice(0, 2))) res.reason = "自然人憑證條碼前 2 碼必須是大寫英文字母。";
+      else if (Array.from(v).length !== 16) res.reason = "自然人憑證條碼必須是 16 碼（2 碼大寫英文字母＋14 碼數字）；目前是 " + Array.from(v).length + " 碼。";
+      else res.reason = "自然人憑證條碼格式為前 2 碼大寫英文字母、後 14 碼數字。";
+      return res;
+    }
+    if (TW_DONATION_RE.test(v)) { res.valid = true; res.reason = "符合捐贈碼格式：3～7 碼數字。"; res.notes.push("格式通過不代表該捐贈碼目前仍受理捐贈。"); }
+    else if (!/^[0-9]+$/.test(v)) res.reason = "捐贈碼只能是半形數字。";
+    else res.reason = "捐贈碼必須是 3～7 碼數字；目前是 " + Array.from(v).length + " 碼。";
+    return res;
+  }
+
+  function twIdBatch(text, type) {
+    var lines = String(text == null ? "" : text).split(/\r\n|\r|\n/);
+    var rows = [], blank = 0, pass = 0, fail = 0, byType = {};
+    lines.forEach(function (line, i) {
+      if (line.replace(/[\s\u3000]/g, "") === "") { blank++; return; }
+      var r = twIdValidate(line, type);
+      r.line = i + 1;
+      rows.push(r);
+      if (r.valid) pass++; else fail++;
+      var k = r.typeLabel || "無法判定";
+      byType[k] = byType[k] || { pass: 0, fail: 0 };
+      byType[k][r.valid ? "pass" : "fail"]++;
+    });
+    return { rows: rows, total: rows.length, pass: pass, fail: fail, blank: blank, byType: byType };
+  }
+
+  function csvCell(s) {
+    s = s == null ? "" : String(s);
+    // 避免試算表把以 = + - @ 開頭的內容當成公式
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function twIdBatchCsv(batch) {
+    var out = ["行號,輸入內容,判定類型,結果,說明"];
+    (batch && batch.rows ? batch.rows : []).forEach(function (r) {
+      out.push([r.line, r.input, r.typeLabel || "無法判定", r.valid ? "通過" : "不通過", r.reason + (r.notes && r.notes.length ? " " + r.notes.join(" ") : "")].map(csvCell).join(","));
+    });
+    return "\uFEFF" + out.join("\r\n") + "\r\n";
+  }
+
+  /* ---------- 藍新 MPG TradeInfo＋TradeSha 合併加解密驗簽（沿用上方 tradeInfoEncrypt／Decrypt／tradeSha） ---------- */
+  async function newebMpgEncrypt(params, hashKey, hashIV) {
+    var r = await tradeInfoEncrypt(params, hashKey, hashIV);
+    if (!r.ok) return r;
+    var s = await tradeSha(r.tradeInfo, hashKey, hashIV);
+    if (!s.ok) return { ok: false, errors: s.errors, warnings: r.warnings.concat(s.warnings || []) };
+    r.tradeSha = s.tradeSha;
+    r.shaCombinedMasked = s.combinedMasked;
+    r.warnings = r.warnings.concat((s.warnings || []).filter(function (w) { return r.warnings.indexOf(w) < 0; }));
+    return r;
+  }
+  async function newebMpgDecryptVerify(tradeInfoHex, hashKey, hashIV, expectedSha) {
+    var keyErrs = newebKeyErrors(hashKey, hashIV);
+    var sha = null, cmp = { status: "none", notes: [] };
+    var hexNorm = null;
+    try { hexNorm = hexDecodeStrict(tradeInfoHex).normalized; } catch (e) { hexNorm = null; }
+    if (!keyErrs.length && hexNorm) {
+      sha = await tradeSha(hexNorm, hashKey, hashIV);
+      if (sha.ok && String(expectedSha == null ? "" : expectedSha).trim() !== "") cmp = compareTradeSha(sha.tradeSha, expectedSha);
+    }
+    var d = await tradeInfoDecrypt(tradeInfoHex, hashKey, hashIV);
+    return {
+      ok: d.ok, decrypt: d, computedSha: sha && sha.ok ? sha.tradeSha : "",
+      shaCombinedMasked: sha && sha.ok ? sha.combinedMasked : "",
+      shaStatus: cmp.status, shaNotes: cmp.notes || [], suppliedSha: cmp.supplied || "",
+      errors: d.ok ? [] : d.errors, warnings: d.warnings || []
+    };
+  }
+  /* ---------- 綠界電子發票 Data 加解密除錯器（DB-30） ----------
+     沿用既有 aesEncrypt／aesDecrypt（PHP urlencode 規則的 URL Encode；AES-128-CBC；Web Crypto 處理 PKCS#7）。
+     這裡只補上「逐步除錯」需要的中間值與結果整理，不另行實作 AES。 */
+  function ecInvAsciiInfo(s) {
+    var v = s || "", bytes = utf8(v).length;
+    return { bytes: bytes, ascii: /^[\x20-\x7e]*$/.test(v), ok: bytes === 16 && wellFormed(v) };
+  }
+  function ecInvKeyErrors(hashKey, hashIV) {
+    var out = keyErrors(hashKey, hashIV);
+    [["HashKey", hashKey], ["HashIV", hashIV]].forEach(function (x) {
+      var v = x[1];
+      if (v && wellFormed(v) && utf8(v).length === 16 && !/^[\x20-\x7e]+$/.test(v)) {
+        out.push(x[0] + " 含有非 ASCII 字元；綠界電子發票的 HashKey／HashIV 是 16 個 ASCII 字元，請確認是否輸入正確。");
+      }
+    });
+    return out;
+  }
+  async function ecInvEncrypt(plain, hashKey, hashIV, upper) {
+    var ke = ecInvKeyErrors(hashKey, hashIV);
+    if (ke.length) return { ok: false, errors: ke, warnings: [] };
+    var r = await aesEncrypt(plain || "", hashKey, hashIV, upper !== false);
+    if (!r.ok) return r;
+    r.upper = upper !== false;
+    r.plainBytes = utf8(plain || "").length;
+    r.padBytes = r.cipherBytes - r.encodedBytes;
+    return r;
+  }
+  async function ecInvDecrypt(data, hashKey, hashIV) {
+    var ke = ecInvKeyErrors(hashKey, hashIV);
+    if (ke.length) return { ok: false, stage: "input", errors: ke, warnings: [], steps: {} };
+    var r = await aesDecrypt(data || "", hashKey, hashIV);
+    if (!r.ok) return r;
+    r.pretty = "";
+    if (r.json) { var f = formatJson(r.text, "  "); if (f.ok) r.pretty = f.text; }
+    r.jsonRootType = r.json ? parseJson(r.text).root.type : "";
+    return r;
+  }
+
+  /* ---------- 台灣 5% 營業稅試算（金額一律以「分」為單位的整數運算，避免浮點誤差） ----------
+     未稅 → 稅額：Math.round(未稅 × 0.05)（四捨五入到整數元）；含稅 → 未稅：Math.round(含稅 ÷ 1.05)。
+     輸入最多兩位小數；稅額四捨五入到整數元。 */
+  var VAT_MAX_CENTS = 1e13; // 1,000 億元
+  function vatParseAmount(s, label) {
+    var t = String(s == null ? "" : s).trim().replace(/[,，]/g, "");
+    if (t === "") return { ok: false, empty: true, msg: "請輸入" + label + "。" };
+    if (!/^\d+(\.\d{1,2})?$/.test(t)) return { ok: false, msg: label + "必須是 0 以上的數字，最多兩位小數（可含千分位逗號）。" };
+    var p = t.split("."), cents = Number(p[0]) * 100 + (p[1] ? Number((p[1] + "0").slice(0, 2)) : 0);
+    if (!(cents <= VAT_MAX_CENTS)) return { ok: false, msg: label + "超過可計算的上限（1,000 億元）。" };
+    return { ok: true, cents: cents, text: t };
+  }
+  // 非負整數 a/b 的四捨五入（b > 0）
+  function vatDivRound(a, b) { return Math.floor((2 * a + b) / (2 * b)); }
+  function vatFromUntaxedCents(u) { var tax = vatDivRound(u * 5, 10000) * 100; return { untaxed: u, tax: tax, taxed: u + tax }; }
+  function vatFromTaxedCents(t) { var u = vatDivRound(t * 100, 10500) * 100; return { untaxed: u, tax: t - u, taxed: t }; }
+  function vatFmt(cents) {
+    var neg = cents < 0; cents = Math.abs(cents);
+    var y = Math.floor(cents / 100), f = cents % 100;
+    var s = String(y).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    if (f) s += "." + (f < 10 ? "0" : "") + f;
+    return (neg ? "-" : "") + s;
+  }
+  function vatSingle(amount, mode) {
+    var a = vatParseAmount(amount, mode === "taxed" ? "含稅金額" : "未稅金額");
+    if (!a.ok) return { ok: false, errors: [a.msg] };
+    var r = mode === "taxed" ? vatFromTaxedCents(a.cents) : vatFromUntaxedCents(a.cents);
+    r.ok = true; r.mode = mode === "taxed" ? "taxed" : "untaxed"; r.input = a.cents;
+    return r;
+  }
+  function vatAllowance(amount, mode) {
+    var a = vatParseAmount(amount, mode === "untaxed" ? "未稅折讓金額" : "含稅折讓金額");
+    if (!a.ok) return { ok: false, errors: [a.msg] };
+    var r = mode === "untaxed" ? vatFromUntaxedCents(a.cents) : vatFromTaxedCents(a.cents);
+    r.ok = true; r.mode = mode === "untaxed" ? "untaxed" : "taxed"; r.input = a.cents;
+    return r;
+  }
+  function vatParseQty(s) {
+    var t = String(s == null ? "" : s).trim().replace(/[,，]/g, "");
+    if (t === "") return { ok: false, msg: "數量不可空白。" };
+    if (!/^\d+(\.\d{1,3})?$/.test(t)) return { ok: false, msg: "數量必須是 0 以上的數字，最多三位小數。" };
+    var p = t.split(".");
+    return { ok: true, milli: Number(p[0]) * 1000 + (p[1] ? Number((p[1] + "00").slice(0, 3)) : 0) };
+  }
+  /* 多品項：rows = [{name, qty, price, tax}]，tax 為 "untaxed"／"taxed"（省略時用 opts.mode）。
+     opts: { mode: "untaxed"|"taxed", discount: 整單折扣金額（與品項金額同一含稅／未稅基準；混合基準時須指定 discountBasis）,
+             discountBasis: "untaxed"|"taxed", remainderTo: "last"|"largest" } */
+  function vatOrder(rows, opts) {
+    opts = opts || {};
+    var mode = opts.mode === "taxed" ? "taxed" : "untaxed";
+    var remTo = opts.remainderTo === "largest" ? "largest" : "last";
+    var errors = [], warnings = [], items = [];
+    (rows || []).forEach(function (row, i) {
+      var name = String(row.name == null ? "" : row.name);
+      var qtyS = String(row.qty == null ? "" : row.qty).trim(), priceS = String(row.price == null ? "" : row.price).trim();
+      if (!name.trim() && !qtyS && !priceS) return; // 空白列略過
+      var n = i + 1, q = vatParseQty(qtyS === "" ? "1" : qtyS), p = vatParseAmount(priceS, "第 " + n + " 列單價");
+      if (!q.ok) errors.push("第 " + n + " 列：" + q.msg);
+      if (!p.ok) errors.push("第 " + n + " 列：" + p.msg);
+      if (!q.ok || !p.ok) return;
+      var gross = vatDivRound(q.milli * p.cents, 1000);
+      if (gross > VAT_MAX_CENTS) { errors.push("第 " + n + " 列：數量 × 單價超過可計算的上限。"); return; }
+      var basis = row.tax === "taxed" || row.tax === "untaxed" ? row.tax : mode;
+      items.push({ index: n, name: name, qty: qtyS === "" ? "1" : qtyS, price: p.cents, gross: gross, basis: basis, rounded: gross !== Math.round(q.milli * p.cents / 1000) ? false : (q.milli * p.cents) % 1000 !== 0 });
+    });
+    if (!items.length && !errors.length) errors.push("請至少輸入一筆品項（品名、數量或單價）。");
+    var bases = {}; items.forEach(function (it) { bases[it.basis] = 1; });
+    var mixed = !!(bases.untaxed && bases.taxed);
+    var discStr = String(opts.discount == null ? "" : opts.discount).trim();
+    var disc = 0, discBasis = mixed ? (opts.discountBasis === "taxed" ? "taxed" : "untaxed") : (bases.taxed ? "taxed" : "untaxed");
+    if (discStr !== "") {
+      var d = vatParseAmount(discStr, "整單折扣金額");
+      if (!d.ok) errors.push(d.msg); else disc = d.cents;
+      if (disc % 100) errors.push("整單折扣金額必須是整數元，才能依比例分攤成整數元。");
+    }
+    if (errors.length) return { ok: false, errors: errors, warnings: warnings };
+    items.forEach(function (it) {
+      if (it.rounded) warnings.push("第 " + it.index + " 列的數量 × 單價不是整數分，已四捨五入到分。");
+      if (it.gross % 100) warnings.push("第 " + it.index + " 列金額含小數（非整數元）；稅額仍四捨五入到整數元。");
+    });
+    // 折扣分攤：先把各列金額換算到折扣基準
+    var weights = items.map(function (it) {
+      if (it.basis === discBasis) return it.gross;
+      return it.basis === "untaxed" ? vatFromUntaxedCents(it.gross).taxed : vatFromTaxedCents(it.gross).untaxed;
+    });
+    var wTotal = weights.reduce(function (a, b) { return a + b; }, 0);
+    if (disc > 0 && wTotal <= 0) return { ok: false, errors: ["品項金額合計為 0，無法分攤整單折扣。"], warnings: warnings };
+    if (disc > wTotal) return { ok: false, errors: ["整單折扣金額（" + vatFmt(disc) + "）大於品項金額合計（" + vatFmt(wTotal) + "）。"], warnings: warnings };
+    var shares = weights.map(function (w) { return wTotal ? Math.floor(disc * w / wTotal) : 0; });
+    // 分攤以「元」為單位：先取整數元
+    shares = shares.map(function (c) { return Math.floor(c / 100) * 100; });
+    var allocated = shares.reduce(function (a, b) { return a + b; }, 0);
+    var remainder = disc - allocated;
+    var target = -1;
+    if (remainder > 0) {
+      if (remTo === "last") target = items.length - 1;
+      else { target = 0; for (var k = 1; k < weights.length; k++) if (weights[k] > weights[target]) target = k; }
+      shares[target] += remainder;
+    }
+    items.forEach(function (it, i) {
+      var shareBasis = shares[i];
+      // 把分攤額換回該列本身的基準
+      var share = shareBasis;
+      if (it.basis !== discBasis) share = it.basis === "untaxed" ? vatFromTaxedCents(shareBasis).untaxed : vatFromUntaxedCents(shareBasis).taxed;
+      if (share > it.gross) share = it.gross;
+      it.discountShare = share;
+      it.discountShareBasis = shareBasis;
+      it.net = it.gross - share;
+      var r = it.basis === "taxed" ? vatFromTaxedCents(it.net) : vatFromUntaxedCents(it.net);
+      it.untaxed = r.untaxed; it.tax = r.tax; it.taxed = r.taxed;
+      it.remainderTarget = i === target;
+    });
+    var sum = { gross: 0, discount: 0, net: 0, untaxed: 0, tax: 0, taxed: 0 };
+    items.forEach(function (it) { sum.gross += it.gross; sum.discount += it.discountShare; sum.net += it.net; sum.untaxed += it.untaxed; sum.tax += it.tax; sum.taxed += it.taxed; });
+    // 總額回推：以折扣後含稅總額回推未稅與稅額
+    var back = vatFromTaxedCents(sum.taxed);
+    var byUntaxed = vatFromUntaxedCents(sum.untaxed);
+    var diff = {
+      untaxed: sum.untaxed - back.untaxed,
+      tax: sum.tax - back.tax,
+      taxedFromUntaxed: byUntaxed.taxed - sum.taxed
+    };
+    var hasDiff = diff.untaxed !== 0 || diff.tax !== 0 || diff.taxedFromUntaxed !== 0;
+    return {
+      ok: true, errors: [], warnings: warnings, mode: mode, mixed: mixed, items: items,
+      discount: disc, discountBasis: discBasis, remainder: remainder, remainderTo: remTo,
+      remainderIndex: target >= 0 ? items[target].index : 0,
+      sum: sum, back: back, byUntaxed: byUntaxed, diff: diff, hasDiff: hasDiff
+    };
+  }
+  function vatCsvCell(v) {
+    var s = String(v == null ? "" : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\r\n]/.test(s) || /^\s|\s$/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+  function vatCsvNum(c) { var s = (c / 100).toFixed(2); return s.replace(/\.00$/, "").replace(/(\.\d)0$/, "$1"); }
+  function vatOrderCsv(o) {
+    if (!o || !o.ok) return "";
+    var lines = [["項次", "品名", "數量", "單價", "金額基準", "金額", "分攤折扣", "折扣後金額", "未稅金額", "稅額", "含稅金額", "備註"].join(",")];
+    o.items.forEach(function (it) {
+      lines.push([it.index, vatCsvCell(it.name), vatCsvCell(it.qty), vatCsvNum(it.price), it.basis === "taxed" ? "含稅" : "未稅",
+        vatCsvNum(it.gross), vatCsvNum(it.discountShare), vatCsvNum(it.net), vatCsvNum(it.untaxed), vatCsvNum(it.tax), vatCsvNum(it.taxed),
+        it.remainderTarget ? "折扣分攤尾差 " + vatFmt(o.remainder) + " 元歸此列" : ""].map(function (x, i) { return i === 1 || i === 2 ? x : vatCsvCell(x); }).join(","));
+    });
+    var s = o.sum;
+    lines.push(["", "逐筆四捨五入加總", "", "", "", vatCsvNum(s.gross), vatCsvNum(s.discount), vatCsvNum(s.net), vatCsvNum(s.untaxed), vatCsvNum(s.tax), vatCsvNum(s.taxed), ""].join(","));
+    lines.push(["", "總額回推（由含稅總額）", "", "", "", "", "", "", vatCsvNum(o.back.untaxed), vatCsvNum(o.back.tax), vatCsvNum(s.taxed), o.hasDiff ? "與逐筆加總有尾差" : "與逐筆加總一致"].join(","));
+    return "\uFEFF" + lines.join("\r\n") + "\r\n";
+  }
+
   return {
     hasWebCrypto: hasWebCrypto, ecpayUrlEncode: ecpayUrlEncode, invoiceUrlEncode: invoiceUrlEncode, urlDecode: urlDecode,
     percentCase: percentCase, parseJson: parseJson, paramsFromJson: paramsFromJson, paramsFromForm: paramsFromForm,
@@ -910,8 +1605,15 @@
     JSON_MAX_CHARS: JSON_MAX_CHARS, URL_MAX_CHARS: URL_MAX_CHARS, MASK: MASK, wellFormed: wellFormed,
     newebKeyErrors: newebKeyErrors, tradeInfoEncrypt: tradeInfoEncrypt, tradeInfoDecrypt: tradeInfoDecrypt,
     tradeSha: tradeSha, compareTradeSha: compareTradeSha, buildPhpQuery: buildPhpQuery, hexDecodeStrict: hexDecodeStrict,
+    twTaxIdBreakdown: twTaxIdBreakdown, twIdValidate: twIdValidate, twIdBatch: twIdBatch, twIdBatchCsv: twIdBatchCsv, csvCell: csvCell, TW_ID_TYPES: TW_ID_TYPES,
+    newebMpgEncrypt: newebMpgEncrypt, newebMpgDecryptVerify: newebMpgDecryptVerify,
     padPkcs7Custom: padPkcs7Custom, stripPkcs7Custom: stripPkcs7Custom, unixTimestampNow: unixTimestampNow,
     validateInvoiceData: validateInvoiceData, buildInvoiceIssueRequest: buildInvoiceIssueRequest, INV_ENDPOINTS: INV_ENDPOINTS,
-    detectPayloadFormat: detectPayloadFormat, parseWebhookPayload: parseWebhookPayload, hex: hex
+    detectPayloadFormat: detectPayloadFormat, parseWebhookPayload: parseWebhookPayload, hex: hex,
+    md5Hex: md5Hex, md5Bytes: md5Bytes, paramsFromLines: paramsFromLines, looksLikeLineParams: looksLikeLineParams,
+    normEncryptType: normEncryptType, buildEinvoicePayload: buildEinvoicePayload,
+    ecInvEncrypt: ecInvEncrypt, ecInvDecrypt: ecInvDecrypt, ecInvKeyErrors: ecInvKeyErrors, ecInvAsciiInfo: ecInvAsciiInfo,
+    vatParseAmount: vatParseAmount, vatSingle: vatSingle, vatAllowance: vatAllowance, vatOrder: vatOrder,
+    vatOrderCsv: vatOrderCsv, vatCsvCell: vatCsvCell, vatFmt: vatFmt,
   };
 });

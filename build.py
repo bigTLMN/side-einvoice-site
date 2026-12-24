@@ -424,7 +424,12 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta property="og:url" content="{url}">
 <meta property="og:site_name" content="{site}">
 <meta property="og:locale" content="zh_TW">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="{base}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{site}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{base}/og.png">
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
@@ -445,7 +450,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 {search}
 </body>
 </html>
-""".format(ft=esc(full_title), desc=esc(description), url=esc(url), ogt=og_type, site=esc(SITE["name"]),
+""".format(base=BASE, ft=esc(full_title), desc=esc(description), url=esc(url), ogt=og_type, site=esc(SITE["name"]),
            theme=THEME_JS, ver=VER, extra=extra_head, page=page, header=header_html(path), body=body,
            footer=footer_html(), search=SEARCH_DIALOG, csp=csp, tool_assets=tool_assets)
 
@@ -864,6 +869,10 @@ def main():
         shutil.rmtree(OUT)
     os.makedirs(OUT)
     shutil.copytree(STATIC, os.path.join(OUT, "assets"))
+    # GB-118：1200x630 OG 分享圖（static/og.png）發佈到網站根目錄 /og.png
+    og_src = os.path.join(STATIC, "og.png")
+    if os.path.isfile(og_src):
+        shutil.copy2(og_src, os.path.join(OUT, "og.png"))
     # 只發佈前端實際需要的資料檔（白名單）；研究筆記（*.md）與其他 data/ 檔案不得進入 public/
     PUBLIC_DATA_FILES = ("api-error-codes.json",)
     data_src = os.path.join(ROOT, "data")
@@ -903,7 +912,16 @@ def main():
     }
     for k, v in rep.items():
         home = home.replace(k, v)
-    write("/", layout(SITE["name"], SITE["description"], "/", home, page="home"))
+    home_ld = [
+        {"@context": "https://schema.org", "@type": "WebSite", "name": SITE["name"], "url": BASE + "/",
+         "description": SITE["description"], "inLanguage": "zh-Hant-TW",
+         "publisher": {"@type": "Organization", "name": SITE["name"], "url": BASE + "/"}},
+        {"@context": "https://schema.org", "@type": "Organization", "name": SITE["name"], "url": BASE + "/",
+         "logo": BASE + "/assets/favicon.svg"},
+    ]
+    home_extra = "\n".join('<script type="application/ld+json">%s</script>' % json.dumps(x, ensure_ascii=False).replace("</", "<" + "/")
+                             for x in home_ld)
+    write("/", layout(SITE["name"], SITE["description"], "/", home, extra_head=home_extra, page="home"))
     for key in ("services", "about"):
         pm = pagemeta[key]
         pg = pages[key]
@@ -939,18 +957,24 @@ def main():
             "invreq": toolpages.invoice_req_widget, "webhook": toolpages.webhook_widget,
             "errcodes": toolpages.errcodes_widget, "jsonfmt": toolpages.jsonfmt_widget,
             "urlcodec": toolpages.urlcodec_widget,
+            "invpayload": toolpages.invpayload_widget,
+            "taxid": toolpages.taxid_widget, "newebmpg": toolpages.newebmpg_widget,
+            "ecinv": toolpages.ecinv_widget, "vat": toolpages.vat_widget,
         }
         docs_fn = {
             "cmv": tooldocs.cmv_docs, "aes": tooldocs.aes_docs,
             "tradeinfo": tooldocs.tradeinfo_docs, "tradesha": tooldocs.tradesha_docs,
             "invreq": tooldocs.invreq_docs, "webhook": tooldocs.webhook_docs,
             "errcodes": tooldocs.errcodes_docs, "jsonfmt": tooldocs.jsonfmt_docs,
-            "urlcodec": tooldocs.urlcodec_docs,
+            "urlcodec": tooldocs.urlcodec_docs, "invpayload": tooldocs.invpayload_docs,
+            "taxid": tooldocs.taxid_docs, "newebmpg": tooldocs.newebmpg_docs,
+            "ecinv": tooldocs.ecinv_docs, "vat": tooldocs.vat_docs,
         }
         faq_by_widget = {
             "cmv": [
-                ("檢查碼對不上怎麼辦？", "確認 URL Encode 是否符合綠界 .NET 規則、是否誤把 CheckMacValue 算進去，以及參數值是否被裁切。"),
+                ("檢查碼對不上怎麼辦？", "確認 URL Encode 是否符合綠界 .NET 規則、是否誤把 CheckMacValue 算進去、參數值是否被裁切，以及 SHA256／MD5 是否選對。"),
                 ("驗證一致代表付款成功嗎？", "不代表。檢查碼一致只表示參數與金鑰相符，仍須確認 RtnCode、金額與訂單狀態。"),
+                ("全方位金流要用 MD5 嗎？", "不用。全方位金流目前使用 SHA256。MD5 檢查碼用於綠界物流等仍採 MD5 的 API。"),
             ],
             "aes": [
                 ("HashKey 長度不對可以自動補齊嗎？", "不可以。必須剛好 16 個 UTF-8 位元組，工具不會自動補齊或截斷。"),
@@ -980,9 +1004,29 @@ def main():
                 ("格式化會改寫長整數嗎？", "不會用 JSON.parse→stringify 改寫；輸出保留數字原文。若數字無法被 JavaScript Number 無損表示，會顯示警告。"),
                 ("重複鍵名怎麼處理？", "會警告並依原文保留；許多解析器只取最後一個，建議先修正來源。"),
             ],
+            "taxid": [
+                ("檢查碼通過代表統編存在嗎？", "不代表。本工具只檢查格式與統一編號檢查碼，不查詢任何登記資料。"),
+                ("為什麼舊程式判定不合法？", "舊程式可能仍使用 112 年 4 月以前「可被 10 整除」的規則；新制為可被 5 整除，並保留第 7 碼為 7 的特例。"),
+            ],
+            "newebmpg": [
+                ("TradeSha 不一致怎麼辦？", "確認 TradeInfo 大小寫與實際送出的字串完全一致，並確認 HashKey 為 32 位元組、HashIV 為 16 位元組。"),
+                ("解密成功代表付款成功嗎？", "不代表。仍須驗證 TradeSha，並確認 Status、金額與訂單狀態。"),
+            ],
+            "ecinv": [
+                ("輸入的金鑰會被上傳嗎？", "不會。加解密全部使用瀏覽器內建的 Web Crypto API 在本機完成，不會發出網路請求。"),
+                ("百分比編碼要用大寫還是小寫？", "綠界官方文件兩種都提供了測試向量，解密後得到的 JSON 相同；請與你要對照的範例保持一致。"),
+            ],
+            "vat": [
+                ("為什麼逐筆加總和總額回推會差 1 元？", "每一列各自四捨五入時，零頭會累積，和先加總再計算一次的結果可能不同；對帳時請先確認對方採用哪一種。"),
+                ("折讓稅額怎麼算？", "可選擇輸入含稅或未稅的折讓金額，再依 5% 營業稅與四捨五入到整數元的規則換算。"),
+            ],
             "urlcodec": [
                 ("CheckMacValue 模式等於完整檢查碼嗎？", "不是。只做 URL Encode 階段；完整流程另含排序、轉小寫與 SHA-256。"),
                 ("會自動開啟輸入裡的網址嗎？", "不會。請自行貼上要轉換的文字，工具不會 fetch 任何 URL。"),
+            ],
+            "invpayload": [
+                ("這個工具會加密或送出到綠界嗎？", "不會。只組出 JSON。AES 請用電子發票 AES 工具，含加密的開立封包請用電子發票 API 封包產生器。"),
+                ("出現警告還能下載 JSON 嗎？", "可以。警告用來提醒常見格式問題，不會阻擋輸出；是否被綠界接受仍以測試環境為準。"),
             ],
         }
         tools_by_slug = {x["slug"]: x for x in tools}

@@ -2,7 +2,7 @@
   "name": "台灣發票金流串接筆記",
   "base_url": "https://einvoice.tmfdesk.com",
   "description": "自架網站的電子發票、金流、物流串接教學與代串接服務：綠界、藍新、ezPay、Amego 等台灣服務商的 API 實作筆記，以及從測試環境到上線維護的完整協助。",
-  "asset_version": "10",
+  "asset_version": "11",
   "nav": [
     [
       "/articles/",
@@ -252,21 +252,22 @@
       "slug": "ecpay-checkmacvalue",
       "title": "綠界金流 CheckMacValue 計算器",
       "short": "CheckMacValue 計算器",
-      "description": "依綠界全方位金流 SHA-256 規格，在瀏覽器本機計算或驗證 CheckMacValue。支援 JSON、表格與表單字串輸入。",
+      "description": "依綠界 CheckMacValue 規格，在瀏覽器本機計算或驗證 SHA256 或 MD5 檢查碼。支援 JSON、表格、表單字串與逐行 key=value。全方位金流目前使用 SHA256；MD5 用於物流等仍採 MD5 的 API。",
       "status": "live",
       "provider": "ecpay",
       "category": "payment",
       "category_label": "綠界 · 金流",
       "purpose": "checksum",
-      "chips": ["SHA-256", "本機運算", "官方範例"],
+      "chips": ["SHA256／MD5", "本機運算", "官方範例"],
       "widget": "cmv",
       "articles": ["ecpay-checkmacvalue-guide"],
       "related_tools": ["url-encode-decode", "webhook-inspector", "api-error-codes"],
       "docs": [
         ["檢查碼機制說明", "https://developers.ecpay.com.tw/2902/", "全方位金流 CheckMacValue 計算步驟"],
+        ["物流檢查碼機制", "https://developers.ecpay.com.tw/7424/", "綠界物流等 MD5 檢查碼計算步驟"],
         ["檢查碼常見問題", "https://developers.ecpay.com.tw/69867/", "官方 FAQ"]
       ],
-      "updated": "2026-03-16"
+      "updated": "2026-12-24"
     },
     {
       "slug": "ecpay-invoice-aes",
@@ -307,6 +308,27 @@
         ["參數加密方式說明", "https://developers.ecpay.com.tw/7958/", "AES-128-CBC"]
       ],
       "updated": "2026-12-16"
+    },
+    {
+      "slug": "einvoice-payload",
+      "title": "電子發票開立／作廢／折讓 JSON Payload 產生器",
+      "short": "發票 JSON Payload",
+      "description": "依綠界 B2C 電子發票規格，在瀏覽器本機組出開立、作廢、折讓的 Data JSON；可切換完整 Request 結構。不做 AES 加密，也不呼叫綠界。",
+      "status": "live",
+      "provider": "ecpay",
+      "category": "einvoice",
+      "category_label": "綠界 · 電子發票",
+      "purpose": "packet",
+      "chips": ["Issue／作廢／折讓", "JSON Data", "本機運算"],
+      "widget": "invpayload",
+      "articles": ["ecpay-einvoice-api-tutorial"],
+      "related_tools": ["ecpay-invoice-aes", "ecpay-invoice-request", "json-formatter"],
+      "docs": [
+        ["一般開立發票", "https://developers.ecpay.com.tw/49890/", "B2C Issue Data 欄位"],
+        ["作廢發票", "https://developers.ecpay.com.tw/7906/", "B2C Invalid Data 欄位"],
+        ["一般開立折讓", "https://developers.ecpay.com.tw/7901/", "B2C Allowance Data 欄位"]
+      ],
+      "updated": "2026-12-24"
     },
     {
       "slug": "newebpay-tradeinfo",
@@ -425,6 +447,112 @@
         ["參數加密方式說明", "https://developers.ecpay.com.tw/7958/", "電子發票 URL Encode"]
       ],
       "updated": "2026-12-16"
+    },
+    {
+      "slug": "taiwan-taxid-carrier",
+      "title": "台灣統一編號／手機條碼／自然人憑證／愛心碼驗證器",
+      "short": "統編與載具驗證器",
+      "description": "在瀏覽器本機即時驗證台灣統一編號（含 112 年新制可被 5 整除與第 7 碼為 7 特例）、手機條碼載具、自然人憑證條碼與捐贈碼，支援單筆逐位拆解與批次貼上驗證、CSV 匯出。",
+      "status": "live",
+      "provider": "",
+      "category": "debug",
+      "category_label": "通用 · 電子發票格式",
+      "purpose": "lookup",
+      "chips": ["統一編號", "載具條碼", "批次驗證"],
+      "widget": "taxid",
+      "articles": ["ecpay-einvoice-api-tutorial"],
+      "related_tools": ["ecpay-invoice-request", "json-formatter", "api-error-codes"],
+      "docs": [["電子發票整合服務平台", "https://www.einvoice.nat.gov.tw/", "財政部電子發票相關規範與載具說明"]],
+      "updated": "2026-12-24"
+    },
+    {
+      "slug": "newebpay-mpg-crypto",
+      "title": "藍新金流 MPG TradeInfo 加解密與 TradeSha 驗簽工具",
+      "short": "藍新 MPG 加解密驗簽",
+      "description": "依藍新金流 MPG 規格，在瀏覽器本機以 AES-256-CBC 加密或解密 TradeInfo，並計算與驗證 SHA-256 的 TradeSha，附官方手冊公開測試範例。",
+      "status": "live",
+      "provider": "newebpay",
+      "category": "payment",
+      "category_label": "藍新 · 金流",
+      "purpose": "crypto",
+      "chips": ["AES-256-CBC", "SHA-256", "MPG"],
+      "widget": "newebmpg",
+      "articles": ["newebpay-mpg-tutorial"],
+      "related_tools": ["newebpay-tradeinfo", "newebpay-tradesha", "url-encode-decode"],
+      "docs": [["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新官方 API 文件區"]],
+      "updated": "2026-12-24"
+    },
+    {
+      "slug": "ecpay-einvoice-crypto",
+      "title": "綠界電子發票 Data 加解密除錯器（URL Encode＋AES-128-CBC）",
+      "short": "電子發票 Data 加解密除錯器",
+      "description": "依綠界 B2C 電子發票 Data 規格，在瀏覽器本機逐步顯示 URL Encode 與 AES-128-CBC-PKCS7＋Base64 的加密結果，並可解密 Data 還原 JSON，附公開測試範例。",
+      "status": "live",
+      "provider": "ecpay",
+      "category": "einvoice",
+      "category_label": "綠界 · 電子發票",
+      "purpose": "crypto",
+      "chips": [
+        "AES-128-CBC",
+        "URL Encode",
+        "逐步除錯"
+      ],
+      "widget": "ecinv",
+      "articles": [
+        "ecpay-einvoice-api-tutorial"
+      ],
+      "related_tools": [
+        "ecpay-invoice-aes",
+        "ecpay-invoice-request",
+        "json-formatter",
+        "url-encode-decode"
+      ],
+      "docs": [
+        [
+          "參數加密方式說明",
+          "https://developers.ecpay.com.tw/7958/",
+          "AES-128-CBC 與官方測試向量"
+        ],
+        [
+          "B2C 電子發票 API",
+          "https://developers.ecpay.com.tw/7896/",
+          "API 技術文件入口"
+        ]
+      ],
+      "updated": "2026-12-24"
+    },
+    {
+      "slug": "taiwan-vat-calculator",
+      "title": "台灣 5% 營業稅含稅／未稅／折讓稅額試算器",
+      "short": "5% 營業稅試算器",
+      "description": "在瀏覽器本機即時試算台灣 5% 營業稅：未稅與含稅雙向換算、退貨折讓稅額、多品項明細與整單折扣分攤，並提示逐筆加總與總額回推的尾差，可匯出 CSV。",
+      "status": "live",
+      "provider": "",
+      "category": "einvoice",
+      "category_label": "通用 · 電子發票稅額",
+      "purpose": "calc",
+      "chips": [
+        "5% 營業稅",
+        "折讓稅額",
+        "整單折扣分攤"
+      ],
+      "widget": "vat",
+      "articles": [
+        "ecpay-einvoice-api-tutorial"
+      ],
+      "related_tools": [
+        "ecpay-invoice-request",
+        "json-formatter",
+        "api-error-codes"
+      ],
+      "docs": [
+        [
+          "電子發票整合服務平台",
+          "https://www.einvoice.nat.gov.tw/",
+          "財政部電子發票相關規範"
+        ]
+      ],
+      "updated": "2026-12-24"
     }
   ],
   "learn": {
