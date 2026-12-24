@@ -211,12 +211,18 @@ def classify(a):
         topics = [t.strip() for t in a["topics"].split(",") if t.strip() in TOPIC]
     else:
         topics = [t["id"] for t in TOPICS if any(k.lower() in corpus.lower() for k in t["keywords"])]
-    # 主分類：標題中最早出現的主題關鍵字
+    # 主分類：優先使用文章資料的 primary；否則取標題中最早出現的主題關鍵字；再否則取 topics 第一個
     def first_pos(tid):
         ps = [a["title"].lower().find(k.lower()) for k in TOPIC[tid]["keywords"]]
         ps = [p for p in ps if p >= 0]
         return min(ps) if ps else 10 ** 6
-    primary = sorted(topics, key=lambda t: (first_pos(t), [x["id"] for x in TOPICS].index(t)))[0] if topics else None
+    fm_primary = (a.get("primary") or "").strip()
+    if fm_primary in TOPIC:
+        primary = fm_primary
+    elif topics:
+        primary = sorted(topics, key=lambda t: (first_pos(t), [x["id"] for x in TOPICS].index(t)))[0]
+    else:
+        primary = None
     pcorpus = " ".join([a["title"], a["description"], " ".join(a["tags"])]).lower()
     providers = [p["id"] for p in PROVIDERS if any(k.lower() in pcorpus for k in p["keywords"])]
     langs = []
@@ -250,6 +256,15 @@ def classify(a):
 
 def aurl(a):
     return "/articles/%s/" % a["slug"]
+
+
+def article_primary(a):
+    """每篇文章只歸入一個主分類：既有 primary，否則 data-topics 的第一個主題。"""
+    p = a.get("primary")
+    if p in TOPIC:
+        return p
+    topics = a.get("topics_l") or []
+    return topics[0] if topics else None
 
 
 def badges(a, n=2):
@@ -608,10 +623,12 @@ BENTO_FEATURE = ["einvoice", "payment"]
 def bento_html(articles, heads):
     tiles, minor = [], []
     for t in TOPICS:
-        arts = [a for a in articles if t["id"] in a["topics_l"]]
+        # 首頁主題卡：主分類不重複計數（篩選器仍用標籤命中數）
+        arts = [a for a in articles if article_primary(a) == t["id"]]
+        tagged = any(t["id"] in a["topics_l"] for a in articles)
         motif = TOPIC_MOTIF.get(t["id"], "guide")
         tone = tone_of(motif)
-        more = ('<a class="bt-more" href="/articles/?topic=%s">查看 %d 篇%s</a>' % (t["id"], len(arts), icon("arrow"))) if arts else '<span class="bt-more bt-soon">教學整理中</span>'
+        more = ('<a class="bt-more" href="/articles/?topic=%s">查看 %d 篇%s</a>' % (t["id"], len(arts), icon("arrow"))) if tagged else '<span class="bt-more bt-soon">教學整理中</span>'
         if t["id"] in BENTO_FEATURE:
             prev = "".join('<li><a href="%s">%s</a></li>' % (aurl(a), esc(a["short"])) for a in arts[:3])
             tiles.append('<article class="bt bt-feat tone-%s"><div class="bt-art">%s</div><div class="bt-body"><div class="bt-hd"><span class="bt-ic">%s</span><h3>%s</h3><span class="bt-n">%d 篇</span></div>'
@@ -762,7 +779,7 @@ TOPIC_TITLE = {"einvoice": "電子發票串接教學", "payment": "金流支付�
                "security": "API 安全與加密", "webhook": "Webhook 與回傳處理", "debug": "常見錯誤與除錯"}
 
 
-def list_page(articles, featured, topic_paths):
+def list_page(articles, featured, topic_paths, featured_slug=None):
     def group(name, key, opts):
         btns = "".join('<button type="button" class="fchip" data-filter="%s" data-value="%s" aria-pressed="false">%s<span class="fchip-n">%d</span></button>' % (
             key, esc(v), esc(lab), n) for v, lab, n in opts if n)
@@ -776,7 +793,13 @@ def list_page(articles, featured, topic_paths):
                 all_langs.append(l)
     lang_opts = [(l, l, sum(1 for a in articles if l in a["langs"])) for l in all_langs]
     pm = SITE["pages"]["articles"]
-    cards = "".join(card(a) for a in sorted(articles, key=lambda x: x["order"]))
+    def list_card(a):
+        html = card(a)
+        # 未篩選的靜態 HTML：精選已在 kb-feat-list 顯示，grid 內同篇先 hidden，避免無 JS 重複
+        if featured_slug and a["slug"] == featured_slug:
+            html = html.replace('<li class="acard"', '<li class="acard" hidden', 1)
+        return html
+    cards = "".join(list_card(a) for a in sorted(articles, key=lambda x: x["order"]))
     # 手機版常用分類 Quick Filters（只列出有文章的主分類）
     quick = "".join('<button type="button" class="fchip qchip" data-filter="topic" data-value="%s" aria-pressed="false">%s<span class="fchip-n">%d</span></button>' % (
         esc(v), esc(lab), n) for v, lab, n in topic_opts if n and v in QUICK_TOPICS)
@@ -949,7 +972,7 @@ def main():
     # 文章列表
     feat_html = ('<ul class="kb-feat-list">%s</ul>' % card(featured, "acard acard-feat", "h2")) if featured else ""
     topic_paths = {t["id"]: topic_path_html(t["id"], bys, heads) for t in TOPICS}
-    lst = list_page(articles, feat_html, topic_paths).replace("{{path}}", learning_path_html(bys, heads, compact=True))
+    lst = list_page(articles, feat_html, topic_paths, featured["slug"] if featured else None).replace("{{path}}", learning_path_html(bys, heads, compact=True))
     write("/articles/", layout(pagemeta["articles"]["title"], pagemeta["articles"]["description"], "/articles/", lst, page="articles"))
     # 文章頁
     index = []
