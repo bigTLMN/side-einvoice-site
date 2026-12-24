@@ -946,6 +946,7 @@ def main():
         "{{featured}}": featured_html(by_order, featured) if featured else "",
         "{{learning_path}}": lp,
         "{{article_count}}": str(len(articles)),
+        "{{tool_count}}": str(len(live_tools())),
         "{{icon_code}}": icon("code"), "{{icon_layers}}": icon("layers2"), "{{icon_flask}}": icon("flask"),
         "{{languages}}": " · ".join(langs_all),
         "{{latest_articles}}": '<ul class="kb-grid">%s</ul>' % "".join(card(a) for a in articles[:6]),

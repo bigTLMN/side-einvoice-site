@@ -43,6 +43,19 @@
 <p class="muted">如果你使用的開店平台已經內建金流與電子發票，通常直接使用平台功能即可，不一定需要另外串接。</p>
 </section>
 
+<section class="svc-sec" id="operator" aria-labelledby="op-h">
+<div class="sec-head"><p class="eyebrow">經營者</p><h2 id="op-h" class="sec-h">誰在提供服務</h2></div>
+<p>本站由台灣的獨立工程師／系統串接實作者經營與維護，專注台灣電子發票、金流、物流 API 串接；全程遠端協作。</p>
+<p>聯絡：<a href="mailto:yixin0279@gmail.com">yixin0279@gmail.com</a>、<a href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">LINE 官方帳號 @583fspad</a>。</p>
+</section>
+
+<section class="svc-sec" id="cases" aria-labelledby="cs-h">
+<div class="sec-head"><p class="eyebrow">實作</p><h2 id="cs-h" class="sec-h">實作案例（去識別化）</h2></div>
+<p>本站本身即為實作成果：以 Python 靜態建置的技術網站，提供 {{tool_count}} 個在瀏覽器本機運算的開發者工具（檢查碼、AES／TradeInfo 加解密、統編與載具驗證等）與 {{article_count}} 篇依官方文件整理的串接教學。</p>
+<p>另有自家 Starter Kit 專案：綠界 ECPay 與 ezPay 電子發票，Python 與 Node.js 雙實作，含加解密、欄位檢核、Webhook 驗簽與冪等處理。</p>
+<p>客戶案例：實際去識別化案例整理中。</p>
+</section>
+
 <section class="svc-sec" id="prepare" aria-labelledby="prep-h">
 <div class="sec-head"><p class="eyebrow">03 · 事前準備</p><h2 id="prep-h" class="sec-h">需要提供哪些資料</h2></div>
 <div class="svc-cols prep">
@@ -58,7 +71,7 @@
 <fieldset class="inq-f"><legend><span class="inq-n">A</span>網站平台</legend><div class="inq-opts"><label class="inq-opt"><input type="radio" name="platform" value="WordPress / WooCommerce"><span>WordPress / WooCommerce</span></label><label class="inq-opt"><input type="radio" name="platform" value="Node.js / Next.js"><span>Node.js / Next.js</span></label><label class="inq-opt"><input type="radio" name="platform" value="PHP / Laravel"><span>PHP / Laravel</span></label><label class="inq-opt"><input type="radio" name="platform" value="Python"><span>Python</span></label><label class="inq-opt"><input type="radio" name="platform" value="其他自架網站"><span>其他自架網站</span></label><label class="inq-opt"><input type="radio" name="platform" value="尚未確定"><span>尚未確定</span></label></div></fieldset>
 <fieldset class="inq-f"><legend><span class="inq-n">B</span>服務需求<span class="inq-hint">可多選</span></legend><div class="inq-opts"><label class="inq-opt"><input type="checkbox" name="need" value="電子發票串接"><span>電子發票串接</span></label><label class="inq-opt"><input type="checkbox" name="need" value="金流支付串接"><span>金流支付串接</span></label><label class="inq-opt"><input type="checkbox" name="need" value="物流配送串接"><span>物流配送串接</span></label><label class="inq-opt"><input type="checkbox" name="need" value="Webhook 與回傳處理"><span>Webhook 與回傳處理</span></label><label class="inq-opt"><input type="checkbox" name="need" value="現有 API 除錯"><span>現有 API 除錯</span></label><label class="inq-opt"><input type="checkbox" name="need" value="系統維護"><span>系統維護</span></label></div></fieldset>
 <fieldset class="inq-f"><legend><span class="inq-n">C</span>目前進度</legend><div class="inq-opts"><label class="inq-opt"><input type="radio" name="stage" value="尚未開始串接"><span>尚未開始串接</span></label><label class="inq-opt"><input type="radio" name="stage" value="已申請服務商帳號"><span>已申請服務商帳號</span></label><label class="inq-opt"><input type="radio" name="stage" value="串接中遇到問題"><span>串接中遇到問題</span></label><label class="inq-opt"><input type="radio" name="stage" value="已上線，需要維護"><span>已上線，需要維護</span></label></div></fieldset>
-<div class="inq-f"><label class="inq-lb" for="inq-note"><span class="inq-n">D</span>補充說明<span class="inq-hint">選填</span></label><textarea id="inq-note" name="note" rows="3" maxlength="500" placeholder="例如：使用的服務商、付款方式、發票情境，或遇到的錯誤訊息"></textarea><p class="inq-warn" data-inq-warn hidden role="alert">內容看起來可能包含金鑰或憑證。請不要貼上 API Key、HashKey、HashIV、密碼或正式環境憑證，產生的文字也不會包含這段內容，請先刪除。</p></div>
+<div class="inq-f"><label class="inq-lb" for="inq-note">補充說明<span class="inq-hint">選填</span></label><textarea id="inq-note" name="note" rows="3" maxlength="500" placeholder="例如：使用的服務商、付款方式、發票情境，或遇到的錯誤訊息"></textarea><p class="inq-warn" data-inq-warn hidden role="alert">內容看起來可能包含金鑰或憑證。請不要貼上 API Key、HashKey、HashIV、密碼或正式環境憑證，產生的文字也不會包含這段內容，請先刪除。</p></div>
 <p class="inq-safe">請勿填寫 API Key、HashKey、HashIV、密碼或正式環境憑證；初次詢問不需要這些資料。</p>
 </form>
 <div class="inq-out">
@@ -79,7 +92,7 @@
 <p>歡迎透過以下方式詢問，並簡單說明你的網站架構與要串接的服務商。可以直接貼上上方產生的諮詢內容。</p></div>
 <div class="cp-links notice">
 <p class="cp-item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg><strong>Email：</strong><!--email_off--><a href="mailto:yixin0279@gmail.com">yixin0279@gmail.com</a><!--/email_off--></p>
-<p class="cp-item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg><strong>LINE 官方帳號：</strong><a href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">@583fspad</a>（<a href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">點此加好友</a>）</p>
+<p class="cp-item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg><a href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">LINE 官方帳號 @583fspad</a>（<a href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">點此加好友</a>）</p>
 </div>
 </div>
 </section>
@@ -96,23 +109,24 @@
 
 <section class="svc-sec svc-funnel" id="offers" aria-labelledby="offers-h">
 <div class="sec-head"><p class="eyebrow">方案</p><h2 id="offers-h" class="sec-h">Starter Kit 與 B2B 包套</h2></div>
-<p>先用<a href="/tools/">免費開發者工具</a>核對檢查碼與發票欄位；若要直接放進 Node.js 或 Python 專案，或需要代為串到測試／正式環境，可選擇下列方案。目前沒有線上刷卡，請以預購或詢問與我們聯絡。</p>
+<p>先用<a href="/tools/">免費開發者工具</a>核對檢查碼與發票欄位；若要直接放進 Python 或 Node.js 專案處理綠界 ECPay 或 ezPay 電子發票，或需要代為串到測試／正式環境，可選擇下列方案。線上金流開通中，目前採人工確認，請以預購或詢問與我們聯絡。完整交付內容見下方<a href="#starter-kit">Starter Kit 說明</a>。</p>
 <div class="svc-funnel-grid">
 <article class="svc-funnel-card">
 <p class="eyebrow">一次性授權</p>
-<h3>台灣金流＋電子發票即戰力 Starter Kit（Node.js / Python，NT$1,490 一次性授權）</h3>
-<p>給已經會改後端、但每次都要重查 CheckMacValue、webhook 與發票欄位的開發者。內容是可放進專案的簽章、通知處理與發票作業封裝，方便對照官方測試環境。</p>
+<h3>綠界 ECPay 與 ezPay 電子發票 Starter Kit（Python / Node.js，NT$1,490 一次性授權）</h3>
+<p>給要在自己的後端開立電子發票的開發者。涵蓋 ECPay 與 ezPay 的開立、作廢、折讓、查詢，以及 AES 加解密、欄位檢核、Webhook 解密與驗簽、冪等防重複開立。Python（FastAPI）與 Node.js（TypeScript／Express）雙實作，並共用同一組 fixtures 測試向量。</p>
 <ul class="ilist">
-<li><span>CheckMacValue 簽章與驗證</span></li>
-<li><span>webhook（付款結果通知）處理</span></li>
-<li><span>電子發票開立／作廢／折讓封裝</span></li>
-<li><span>錯誤處理與測試範例</span></li>
+<li><span>ECPay／ezPay 電子發票開立、作廢、折讓、查詢</span></li>
+<li><span>AES 加解密；統編、手機條碼、自然人憑證、字軌欄位檢核</span></li>
+<li><span>Webhook 解密與驗簽</span></li>
+<li><span>Idempotency-Key 冪等防重複開立</span></li>
+<li><span>Python 與 Node.js 共用 fixtures 測試向量</span></li>
 </ul>
 <p><strong>NT$1,490 一次性授權</strong></p>
 <div class="actions">
-<a class="btn btn-primary" href="mailto:yixin0279@gmail.com?subject=%E9%A0%90%E8%B3%BC%EF%BC%9A%E9%87%91%E6%B5%81%EF%BC%8B%E9%9B%BB%E5%AD%90%E7%99%BC%E7%A5%A8%20Starter%20Kit">預購／詢問</a>
+<a class="btn btn-primary" href="mailto:yixin0279@gmail.com?subject=%E9%A0%90%E8%B3%BC%EF%BC%9A%E9%9B%BB%E5%AD%90%E7%99%BC%E7%A5%A8%20Starter%20Kit">預購／詢問</a>
 <a class="btn btn-ghost" href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">LINE 詢問</a>
-<a class="btn btn-ghost" href="/services/#contact">聯絡入口</a>
+<a class="btn btn-ghost" href="#starter-kit">看完整說明</a>
 </div>
 </article>
 <article class="svc-funnel-card">
@@ -134,6 +148,63 @@
 </div>
 </section>
 
+<section class="sk-kit" id="starter-kit" aria-labelledby="sk-h">
+<h2 id="sk-h" class="sec-h sec-h-sm">Starter Kit 交付內容</h2>
+<p>Starter Kit 為綠界 ECPay 與 ezPay 電子發票的專案骨架，Python 與 Node.js 雙實作。下列目錄為交付內容的精簡結構。</p>
+<h3>目錄</h3>
+<ul>
+<li>README.md：產品說明、快速啟動、環境變數、API 端點總表、上線前檢查清單</li>
+<li>ARCHITECTURE.md：架構、加解密、冪等、B2C/B2B 與檢核</li>
+<li>TROUBLESHOOTING.md：常見退件與排錯</li>
+<li>.env.example：只有佔位符</li>
+<li>fixtures/：crypto.json、validators.json、checkcode.json 共用測試向量</li>
+<li>python/：FastAPI + httpx + pytest，含 einvoice_kit/config.py、crypto.py、validators.py、idempotency.py、webhook.py、main.py、providers/ecpay.py、providers/ezpay.py、tests/</li>
+<li>node/：TypeScript + Express + Vitest，src/ 對應檔案與 tests/</li>
+</ul>
+<h3>範例預覽</h3>
+<pre><code>starter-kit/
+├── README.md
+├── ARCHITECTURE.md
+├── TROUBLESHOOTING.md
+├── .env.example
+├── fixtures/
+│   ├── crypto.json
+│   ├── validators.json
+│   └── checkcode.json
+├── python/
+│   ├── einvoice_kit/
+│   │   ├── config.py
+│   │   ├── crypto.py
+│   │   ├── validators.py
+│   │   ├── idempotency.py
+│   │   ├── webhook.py
+│   │   ├── main.py
+│   │   └── providers/
+│   │       ├── ecpay.py
+│   │       └── ezpay.py
+│   └── tests/
+└── node/
+    ├── src/
+    └── tests/</code></pre>
+<pre><code>ECPAY_ENV=stage
+ECPAY_MERCHANT_ID=TEST_MERCHANT_ID
+ECPAY_HASH_KEY=REPLACE_WITH_YOUR_16B_KEY
+ECPAY_HASH_IV=REPLACE_WITH_YOUR_16B_IV_</code></pre>
+<p class="sk-note">節錄自 .env.example，僅含佔位符，沒有真實金鑰。</p>
+<h3>付款與交付方式</h3>
+<p>線上金流開通中，目前採人工確認／Email 或 LINE 聯繫交付。</p>
+<ol>
+<li>透過 Email 或 LINE 預購／詢問</li>
+<li>人工確認內容與付款方式</li>
+<li>以 Email 或 LINE 交付套件檔案</li>
+</ol>
+<div class="actions">
+<a class="btn btn-primary" href="mailto:yixin0279@gmail.com?subject=%E9%A0%90%E8%B3%BC%EF%BC%9A%E9%9B%BB%E5%AD%90%E7%99%BC%E7%A5%A8%20Starter%20Kit">Email 預購／詢問</a>
+<a class="btn btn-ghost" href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">LINE 官方帳號 @583fspad</a>
+<a class="btn btn-ghost" href="#offers">回到方案</a>
+</div>
+</section>
+
 <div class="svc-split">
 <section class="svc-sec" aria-labelledby="deliver-h">
 <h2 id="deliver-h" class="sec-h sec-h-sm">交付內容</h2>
@@ -145,7 +216,7 @@
 </section>
 <section class="svc-sec" id="pricing" aria-labelledby="price-h">
 <h2 id="price-h" class="sec-h sec-h-sm">費用</h2>
-<p><strong>依需求報價。</strong>串接的服務商數量、付款方式、發票情境與既有系統狀況都會影響工作量，確認需求後再提供報價。</p>
+<p>方案與價格請見本頁<a href="#offers">Starter Kit 與 B2B 包套</a>。Starter Kit 為一次性授權；B2B 標準串接包套有報價區間。客製範圍會在確認需求後報價。此處不再重複列出金額。</p>
 </section>
 </div>
 

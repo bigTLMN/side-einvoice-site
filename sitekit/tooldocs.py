@@ -588,49 +588,20 @@ def index_body(tools, aurl_fn, articles_by_slug):
 
 
 def monetization_html(kind="tools"):
-    """雙層變現漏斗：Starter Kit 與 B2B 包套。CTA 只用既有 Email／LINE／服務頁聯絡錨點。"""
-    mail_kit = "mailto:yixin0279@gmail.com?subject=%E9%A0%90%E8%B3%BC%EF%BC%9A%E9%87%91%E6%B5%81%EF%BC%8B%E9%9B%BB%E5%AD%90%E7%99%BC%E7%A5%A8%20Starter%20Kit"
-    mail_b2b = "mailto:yixin0279@gmail.com?subject=%E8%A9%A2%E5%95%8F%EF%BC%9AB2B%20%E6%A8%99%E6%BA%96%E4%B8%B2%E6%8E%A5%E5%8C%85%E5%A5%97"
+    """工具頁底導引：不含價格。方案與金額只出現在 /services/#offers。"""
+    mail_kit = "mailto:yixin0279@gmail.com?subject=%E9%A0%90%E8%B3%BC%EF%BC%9A%E9%9B%BB%E5%AD%90%E7%99%BC%E7%A5%A8%20Starter%20Kit"
     wrap = "tk-funnel" if kind == "tools" else "svc-funnel"
-    card = "tk-funnel-card" if kind == "tools" else "svc-funnel-card"
     return (
-        '<section class="%s" id="offers" aria-labelledby="offers-h">'
-        '<h2 class="tk-sec-h" id="offers-h">從免費工具到可上線的串接</h2>'
-        '<p class="tk-funnel-lead">先用本機工具核對檢查碼與發票欄位；若要直接放進 Node.js 或 Python 專案，或需要代為串到測試／正式環境，可選擇下列方案。目前沒有線上刷卡，請以預購或詢問與我們聯絡。</p>'
-        '<div class="%s-grid">'
-        '<article class="%s">'
-        '<p class="tk-cat">一次性授權</p>'
-        '<h3>台灣金流＋電子發票即戰力 Starter Kit（Node.js / Python，NT$1,490 一次性授權）</h3>'
-        '<p>給已經會改後端、但每次都要重查 CheckMacValue、webhook 與發票欄位的開發者。內容是可放進專案的簽章、通知處理與發票作業封裝，方便對照官方測試環境。</p>'
-        '<ul>'
-        '<li>CheckMacValue 簽章與驗證</li>'
-        '<li>webhook（付款結果通知）處理</li>'
-        '<li>電子發票開立／作廢／折讓封裝</li>'
-        '<li>錯誤處理與測試範例</li>'
-        '</ul>'
-        '<p class="tk-funnel-price">NT$1,490 一次性授權</p>'
+        '<section class="%s" id="kit-guide" aria-labelledby="kit-guide-h">'
+        '<h2 class="tk-sec-h" id="kit-guide-h">需要可放進專案的電子發票骨架？</h2>'
+        '<p class="tk-funnel-lead">Starter Kit 是綠界 ECPay 與 ezPay 電子發票的 Python／Node.js 雙實作，含加解密、欄位檢核、Webhook 驗簽與冪等處理。'
+        '若需要代為串到測試或正式環境，可洽代串接服務。方案與價格請到<a href="/services/#offers">服務頁的方案區塊</a>查看。</p>'
         '<div class="tk-funnel-act">'
-        '<a class="btn btn-primary btn-sm" href="%s">預購／詢問</a>'
+        '<a class="btn btn-primary btn-sm" href="/services/#offers">查看方案與價格</a>'
+        '<a class="btn btn-ghost btn-sm" href="%s">Email 詢問</a>'
         '<a class="btn btn-ghost btn-sm" href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">LINE 詢問</a>'
-        '<a class="btn btn-ghost btn-sm" href="/services/#contact">聯絡入口</a>'
-        '</div></article>'
-        '<article class="%s">'
-        '<p class="tk-cat">B2B 報價</p>'
-        '<h3>B2B 標準串接包套報價（NT$15,000～35,000）</h3>'
-        '<p>若需要代為串到你的網站並在測試環境驗證，可依範圍報價。總區間為 NT$15,000～35,000；實際金額依服務項目與既有系統狀況確認，不會在此列出各分級的固定售價。</p>'
-        '<ul>'
-        '<li>基礎：單一服務串接（金流、電子發票或物流擇一），依範圍報價</li>'
-        '<li>整合：金流＋電子發票，依範圍報價</li>'
-        '<li>完整：含物流或後續維護的包套，依範圍報價</li>'
-        '</ul>'
-        '<p>交付內容包含可運作的串接程式、測試環境紀錄，以及操作與維護說明。時程依需求確認。</p>'
-        '<div class="tk-funnel-act">'
-        '<a class="btn btn-primary btn-sm" href="%s">詢問包套報價</a>'
-        '<a class="btn btn-ghost btn-sm" href="https://line.me/R/ti/p/@583fspad" target="_blank" rel="noopener">LINE 詢問</a>'
-        '<a class="btn btn-ghost btn-sm" href="/services/#contact">聯絡入口</a>'
-        '</div></article>'
         '</div></section>'
-    ) % (wrap, wrap, card, mail_kit, card, mail_b2b)
+    ) % (wrap, mail_kit)
 
 
 def related_tools_html(tool, tools_by_slug, heading="相關開發者工具", hid="tk-rtools-h"):
