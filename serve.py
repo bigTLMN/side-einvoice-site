@@ -20,6 +20,7 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8796
 AUTH_HOST = "auth.tmfdesk.com"
 AUTH_PORT = 443
 AUTH_TIMEOUT = 15
+PROXY_BODY_READ_TIMEOUT = 15
 MAX_PROXY_BODY = 1_048_576
 SITE_CODE = "einvoice"
 FORWARDED_HOST = "einvoice.tmfdesk.com"
@@ -341,7 +342,7 @@ class Handler(SimpleHTTPRequestHandler):
         return self._maybe_proxy()
 
     def _send_local_api_404(self):
-        body = b"" if self.command == "HEAD" else b"Not Found"
+        body = b"Not Found"
         self.close_connection = True
         self.send_response(404)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -401,8 +402,29 @@ class Handler(SimpleHTTPRequestHandler):
             return None
         if content_length == 0:
             return b""
-        body = self.rfile.read(content_length)
+        sock = self.connection
+        prev_timeout = None
+        timed_out = False
+        body = None
+        try:
+            if sock is not None:
+                prev_timeout = sock.gettimeout()
+                sock.settimeout(PROXY_BODY_READ_TIMEOUT)
+            body = self.rfile.read(content_length)
+        except (socket.timeout, TimeoutError):
+            timed_out = True
+        finally:
+            if sock is not None:
+                try:
+                    sock.settimeout(prev_timeout)
+                except OSError:
+                    pass
+        if timed_out:
+            self.close_connection = True
+            self._send_proxy_error(408, "Request Timeout")
+            return None
         if body is None or len(body) != content_length:
+            self.close_connection = True
             self._send_proxy_error(400, "Bad Request")
             return None
         return body
