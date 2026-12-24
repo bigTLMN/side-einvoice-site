@@ -351,6 +351,7 @@ def header_html(path):
 <header class="hdr" data-hdr><div class="hdr-in">
 <a class="brand" href="/">{logo}<span class="brand-name">{site}</span></a>
 <nav class="nav" aria-label="主選單">{nav}</nav>
+<span data-tmf-member-slot></span>
 <div class="hdr-act">
 <button type="button" class="search-btn" data-search-open aria-label="搜尋教學文章（Ctrl+K）">{isearch}<span class="search-btn-t">搜尋教學</span><kbd data-kbd>Ctrl K</kbd></button>
 <button type="button" class="icon-btn" data-theme-toggle aria-label="切換深色模式" title="切換深淺色模式">{isun}{imoon}</button>
@@ -453,6 +454,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta name="color-scheme" content="light dark">
 {csp}{theme}
 <link rel="stylesheet" href="/assets/style.css?v={ver}">
+<link rel="stylesheet" href="/_member/member.css?v=1">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -461,6 +463,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta name="apple-mobile-web-app-title" content="發票筆記">
 <link rel="alternate" type="application/rss+xml" title="{site}" href="/feed.xml">
 <script src="/assets/app.js?v={ver}" defer></script>
+<script src="/_member/member.js?v=1" defer data-site="einvoice"></script>
 {tool_assets}
 {extra}
 </head>
