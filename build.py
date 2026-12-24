@@ -42,6 +42,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 CONTENT = os.path.join(ROOT, "content")
 OUT = os.path.join(ROOT, "public")
 STATIC = os.path.join(ROOT, "static")
+ROOT_ICON_FILES = ("apple-touch-icon.png", "favicon-32x32.png", "favicon.ico")
 
 with open(os.path.join(ROOT, "site.json"), encoding="utf-8") as f:
     SITE = json.load(f)
@@ -436,6 +437,10 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 {csp}{theme}
 <link rel="stylesheet" href="/assets/style.css?v={ver}">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=1">
+<meta name="apple-mobile-web-app-title" content="發票筆記">
 <link rel="alternate" type="application/rss+xml" title="{site}" href="/feed.xml">
 <script src="/assets/app.js?v={ver}" defer></script>
 {tool_assets}
@@ -873,6 +878,12 @@ def main():
     og_src = os.path.join(STATIC, "og.png")
     if os.path.isfile(og_src):
         shutil.copy2(og_src, os.path.join(OUT, "og.png"))
+    # iOS／瀏覽器會直接請求根目錄的這些圖示（由 tools/make_app_icons.py 產生）
+    for fn in ROOT_ICON_FILES:
+        src = os.path.join(STATIC, fn)
+        if not os.path.isfile(src):
+            raise SystemExit("缺少圖示 static/%s（請執行 tools/make_app_icons.py）" % fn)
+        shutil.copy2(src, os.path.join(OUT, fn))
     # 只發佈前端實際需要的資料檔（白名單）；研究筆記（*.md）與其他 data/ 檔案不得進入 public/
     PUBLIC_DATA_FILES = ("api-error-codes.json",)
     data_src = os.path.join(ROOT, "data")
