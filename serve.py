@@ -59,6 +59,59 @@ HOP_BY_HOP = {
     "set-cookie",
 }
 ENCODED_TRAVERSAL = ("%2f", "%5c", "%2e%2e")
+_ASCII_DIGITS = "0123456789"
+
+
+def _header_get_all(headers, name):
+    if headers is None:
+        return None
+    if hasattr(headers, "get_all"):
+        return headers.get_all(name)
+    raw = headers.get(name) if hasattr(headers, "get") else None
+    return [raw] if raw is not None else None
+
+
+def _connection_header_tokens(headers):
+    tokens = set()
+    values = _header_get_all(headers, "Connection") or []
+    for raw in values:
+        if not raw:
+            continue
+        for part in str(raw).split(","):
+            name = part.strip().lower()
+            if name:
+                tokens.add(name)
+    return tokens
+
+
+def _is_nonneg_int_token(token):
+    return bool(token) and all(ch in _ASCII_DIGITS for ch in token)
+
+
+def _content_length_tokens(headers):
+    """Return stripped Content-Length tokens, or None if the header is absent."""
+    values = _header_get_all(headers, "Content-Length")
+    if not values:
+        return None
+    tokens = []
+    for raw in values:
+        if raw is None:
+            tokens.append("")
+            continue
+        for part in str(raw).split(","):
+            tokens.append(part.strip())
+    return tokens
+
+
+def _preserved_content_length(headers):
+    tokens = _content_length_tokens(headers)
+    if not tokens:
+        return None
+    if any(not _is_nonneg_int_token(tok) for tok in tokens):
+        return None
+    if any(tok != tokens[0] for tok in tokens):
+        return None
+    return tokens[0]
 
 
 def _raw_path_only(raw):
@@ -272,17 +325,19 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _read_proxy_body(self):
         te = self.headers.get("Transfer-Encoding")
-        cl_raw = self.headers.get("Content-Length")
         if te and "chunked" in te.lower():
             self._send_proxy_error(411, "Length Required")
             return None
-        if cl_raw is None or cl_raw == "":
+        tokens = _content_length_tokens(self.headers)
+        if not tokens:
             return b""
-        cl_raw = cl_raw.strip()
-        if not cl_raw.isdigit():
+        if any(not _is_nonneg_int_token(tok) for tok in tokens):
             self._send_proxy_error(400, "Bad Request")
             return None
-        length = int(cl_raw)
+        if any(tok != tokens[0] for tok in tokens):
+            self._send_proxy_error(400, "Bad Request")
+            return None
+        length = int(tokens[0])
         if length > MAX_PROXY_BODY:
             self._send_proxy_error(413, "Payload Too Large")
             return None
@@ -308,7 +363,10 @@ class Handler(SimpleHTTPRequestHandler):
             "X-Forwarded-Proto": "https",
             "Accept-Encoding": "identity",
         }
+        request_hop_by_hop = _connection_header_tokens(self.headers)
         for name in PROXY_REQ_HEADERS:
+            if name.lower() in request_hop_by_hop:
+                continue
             val = self.headers.get(name)
             if val:
                 headers[name] = val
@@ -317,7 +375,8 @@ class Handler(SimpleHTTPRequestHandler):
         conn = None
         try:
             conn = http.client.HTTPSConnection(AUTH_HOST, AUTH_PORT, timeout=AUTH_TIMEOUT)
-            conn.request(self.command, upstream_path, body=body if body else None, headers=headers)
+            upstream_method = "GET" if self.command == "HEAD" else self.command
+            conn.request(upstream_method, upstream_path, body=body if body else None, headers=headers)
             resp = conn.getresponse()
             resp_body = resp.read()
             self._send_proxy_response(parsed.path or "/", resp, resp_body)
@@ -333,6 +392,9 @@ class Handler(SimpleHTTPRequestHandler):
                     pass
 
     def _connection_tokens(self, resp):
+        headers = getattr(resp, "headers", None)
+        if headers is not None:
+            return _connection_header_tokens(headers)
         tokens = set()
         raw = resp.getheader("Connection") or ""
         for part in raw.split(","):
@@ -343,7 +405,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _send_proxy_response(self, path, resp, body):
         skip = set(HOP_BY_HOP)
-        skip.update(self._connection_tokens(resp))
+        response_hop_by_hop = self._connection_tokens(resp)
+        skip.update(response_hop_by_hop)
         force_no_store = _force_no_store(path)
         if force_no_store:
             skip.add("cache-control")
@@ -360,12 +423,21 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_header(key, val)
                 seen.add(lk)
             cookies = resp.headers.get_all("Set-Cookie") if hasattr(resp.headers, "get_all") else None
-            if cookies:
+            if cookies and "set-cookie" not in response_hop_by_hop:
                 for cookie in cookies:
                     self.send_header("Set-Cookie", cookie)
             if force_no_store:
                 self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(body)))
+            if force_no_store and "x-robots-tag" not in seen:
+                self.send_header("X-Robots-Tag", "noindex, nofollow")
+            if self.command == "HEAD":
+                preserved = _preserved_content_length(getattr(resp, "headers", None))
+                self.send_header(
+                    "Content-Length",
+                    preserved if preserved is not None else str(len(body)),
+                )
+            else:
+                self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
@@ -381,6 +453,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
