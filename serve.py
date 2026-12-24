@@ -235,7 +235,10 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def _resolve(self):
-        p = posixpath.normpath(unquote(urlsplit(self.path).path))
+        raw_path = self._raw_url_path()
+        if _is_api_path(raw_path):
+            return None, None
+        p = posixpath.normpath(unquote(raw_path))
         if ".." in p.split("/"):
             return None, None
         full = os.path.join(ROOT, p.lstrip("/"))
@@ -277,37 +280,37 @@ class Handler(SimpleHTTPRequestHandler):
         return t
 
     def do_GET(self):
-        if self._maybe_proxy():
+        if self._dispatch_proxy_or_api():
             return
         super().do_GET()
 
     def do_HEAD(self):
-        if self._maybe_proxy():
+        if self._dispatch_proxy_or_api():
             return
         super().do_HEAD()
 
     def do_POST(self):
-        if self._maybe_proxy():
+        if self._dispatch_proxy_or_api():
             return
         self.send_error(405)
 
     def do_PUT(self):
-        if self._maybe_proxy():
+        if self._dispatch_proxy_or_api():
             return
         self.send_error(501, "Unsupported method (%r)" % self.command)
 
     def do_PATCH(self):
-        if self._maybe_proxy():
+        if self._dispatch_proxy_or_api():
             return
         self.send_error(501, "Unsupported method (%r)" % self.command)
 
     def do_DELETE(self):
-        if self._maybe_proxy():
+        if self._dispatch_proxy_or_api():
             return
         self.send_error(501, "Unsupported method (%r)" % self.command)
 
     def do_OPTIONS(self):
-        if self._maybe_proxy():
+        if self._dispatch_proxy_or_api():
             return
         self.send_error(501, "Unsupported method (%r)" % self.command)
 
@@ -317,6 +320,35 @@ class Handler(SimpleHTTPRequestHandler):
         if len(words) >= 2:
             return words[1]
         return self.path or ""
+
+    def _raw_url_path(self):
+        try:
+            return urlsplit(self.path or "").path or ""
+        except ValueError:
+            return ""
+
+    def _dispatch_proxy_or_api(self):
+        """Route allowlisted proxy paths and lock /api* before static handling."""
+        raw_path = self._raw_url_path()
+        if _is_proxy_path(raw_path):
+            if self._maybe_proxy():
+                return True
+            self._send_proxy_error(400, "Bad Request")
+            return True
+        if _is_api_path(raw_path):
+            self._send_local_api_404()
+            return True
+        return self._maybe_proxy()
+
+    def _send_local_api_404(self):
+        body = b"" if self.command == "HEAD" else b"Not Found"
+        self.close_connection = True
+        self.send_response(404)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def _maybe_proxy(self):
         raw = self._raw_request_target()
