@@ -144,8 +144,23 @@ def _is_proxy_path(path):
     return any(path.startswith(prefix) for prefix in PROXY_PREFIXES)
 
 
+def _is_api_path(path):
+    return path == "/api" or (path or "").startswith("/api/")
+
+
 def _force_no_store(path):
-    return path == "/member" or path.startswith("/member/") or path.startswith("/api/")
+    return path == "/member" or path.startswith("/member/") or _is_api_path(path)
+
+
+def _safe_dir_redirect_location(path):
+    """Return a same-origin trailing-slash Location that never starts with '//'."""
+    rel_path = (path or "").lstrip("/")
+    if not rel_path or rel_path == ".":
+        return "/"
+    location = "/" + rel_path.lstrip("/") + "/"
+    if not location.startswith("/") or location.startswith("//"):
+        return "/" + location.lstrip("/")
+    return location
 
 
 def _validate_proxy_request_path(raw):
@@ -210,7 +225,10 @@ class Handler(SimpleHTTPRequestHandler):
             "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; worker-src 'none'; "
             "manifest-src 'self'; media-src 'none'" % img_src,
         )
-        if p.startswith("/assets/"):
+        if _is_api_path(p):
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
+        elif p.startswith("/assets/"):
             self.send_header("Cache-Control", "public, max-age=86400")
         else:
             self.send_header("Cache-Control", "public, max-age=300")
@@ -223,7 +241,7 @@ class Handler(SimpleHTTPRequestHandler):
         full = os.path.join(ROOT, p.lstrip("/"))
         if os.path.isdir(full):
             if not self.path.split("?")[0].endswith("/"):
-                return "redirect", p.rstrip("/") + "/"
+                return "redirect", _safe_dir_redirect_location(p)
             full = os.path.join(full, "index.html")
         return ("file", full) if os.path.isfile(full) else (None, None)
 
