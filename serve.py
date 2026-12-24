@@ -324,27 +324,35 @@ class Handler(SimpleHTTPRequestHandler):
         return True
 
     def _read_proxy_body(self):
-        te = self.headers.get("Transfer-Encoding")
-        if te and "chunked" in te.lower():
+        te_headers = self.headers.get_all("Transfer-Encoding")
+        cl_headers = self.headers.get_all("Content-Length")
+        if te_headers:
+            if cl_headers:
+                self._send_proxy_error(400, "Bad Request")
+                return None
             self._send_proxy_error(411, "Length Required")
             return None
-        tokens = _content_length_tokens(self.headers)
-        if not tokens:
+        if not cl_headers:
             return b""
-        if any(not _is_nonneg_int_token(tok) for tok in tokens):
+        if len(cl_headers) > 1:
             self._send_proxy_error(400, "Bad Request")
             return None
-        if any(tok != tokens[0] for tok in tokens):
+        raw = cl_headers[0]
+        raw = "" if raw is None else str(raw).strip()
+        if not raw or not raw.isascii() or not raw.isdigit():
             self._send_proxy_error(400, "Bad Request")
             return None
-        length = int(tokens[0])
-        if length > MAX_PROXY_BODY:
+        if len(raw) > 20:
             self._send_proxy_error(413, "Payload Too Large")
             return None
-        if length == 0:
+        content_length = int(raw)
+        if content_length > MAX_PROXY_BODY:
+            self._send_proxy_error(413, "Payload Too Large")
+            return None
+        if content_length == 0:
             return b""
-        body = self.rfile.read(length)
-        if body is None or len(body) != length:
+        body = self.rfile.read(content_length)
+        if body is None or len(body) != content_length:
             self._send_proxy_error(400, "Bad Request")
             return None
         return body
@@ -410,13 +418,16 @@ class Handler(SimpleHTTPRequestHandler):
         force_no_store = _force_no_store(path)
         if force_no_store:
             skip.add("cache-control")
+            skip.add("x-robots-tag")
         self._proxy_response = True
         try:
             self.send_response(resp.status)
             seen = set()
             for key, val in resp.getheaders():
                 lk = key.lower()
-                if lk in skip or lk in seen and lk != "vary":
+                if lk in skip:
+                    continue
+                if lk in seen and lk not in ("vary", "content-security-policy"):
                     continue
                 if lk == "set-cookie":
                     continue
@@ -428,7 +439,6 @@ class Handler(SimpleHTTPRequestHandler):
                     self.send_header("Set-Cookie", cookie)
             if force_no_store:
                 self.send_header("Cache-Control", "no-store")
-            if force_no_store and "x-robots-tag" not in seen:
                 self.send_header("X-Robots-Tag", "noindex, nofollow")
             if self.command == "HEAD":
                 preserved = _preserved_content_length(getattr(resp, "headers", None))
