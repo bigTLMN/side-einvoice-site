@@ -623,12 +623,11 @@ BENTO_FEATURE = ["einvoice", "payment"]
 def bento_html(articles, heads):
     tiles, minor = [], []
     for t in TOPICS:
-        # 首頁主題卡：主分類不重複計數（篩選器仍用標籤命中數）
-        arts = [a for a in articles if article_primary(a) == t["id"]]
-        tagged = any(t["id"] in a["topics_l"] for a in articles)
+        # 首頁主題卡連到 /articles/?topic= 篩選頁，篇數與篩選器相同：依標籤命中（跨主題可重複）
+        arts = [a for a in articles if t["id"] in a["topics_l"]]
         motif = TOPIC_MOTIF.get(t["id"], "guide")
         tone = tone_of(motif)
-        more = ('<a class="bt-more" href="/articles/?topic=%s">查看 %d 篇%s</a>' % (t["id"], len(arts), icon("arrow"))) if tagged else '<span class="bt-more bt-soon">教學整理中</span>'
+        more = ('<a class="bt-more" href="/articles/?topic=%s">查看 %d 篇%s</a>' % (t["id"], len(arts), icon("arrow"))) if arts else '<span class="bt-more bt-soon">教學整理中</span>'
         if t["id"] in BENTO_FEATURE:
             prev = "".join('<li><a href="%s">%s</a></li>' % (aurl(a), esc(a["short"])) for a in arts[:3])
             tiles.append('<article class="bt bt-feat tone-%s"><div class="bt-art">%s</div><div class="bt-body"><div class="bt-hd"><span class="bt-ic">%s</span><h3>%s</h3><span class="bt-n">%d 篇</span></div>'
