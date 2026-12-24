@@ -42,7 +42,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 CONTENT = os.path.join(ROOT, "content")
 OUT = os.path.join(ROOT, "public")
 STATIC = os.path.join(ROOT, "static")
-ROOT_ICON_FILES = ("apple-touch-icon.png", "favicon-32x32.png", "favicon.ico")
+ROOT_ICON_FILES = ("apple-touch-icon.png", "favicon-32x32.png", "favicon.ico", "icon-192.png", "icon-512.png")
 
 with open(os.path.join(ROOT, "site.json"), encoding="utf-8") as f:
     SITE = json.load(f)
@@ -380,7 +380,7 @@ def footer_html():
 SEARCH_DIALOG = """<div class="sd" id="search" hidden>
 <div class="sd-backdrop" data-search-close></div>
 <div class="sd-panel" role="dialog" aria-modal="true" aria-label="搜尋教學文章">
-<div class="sd-input">{isearch}<input id="sd-q" type="search" placeholder="搜尋文章、欄位或錯誤訊息，例如 CheckMacValue" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="sd-list" aria-autocomplete="list"><button type="button" class="sd-clear" data-search-clear aria-label="清除搜尋文字" hidden>{iclose}</button><button type="button" class="sd-esc" data-search-close aria-label="關閉搜尋"><span class="sd-esc-k">Esc</span><span class="sd-esc-m">關閉</span></button></div>
+<div class="sd-input">{isearch}<input id="sd-q" type="search" placeholder="搜尋文章、欄位或錯誤訊息，例如 CheckMacValue" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="sd-list" aria-autocomplete="list" aria-label="搜尋文章"><button type="button" class="sd-clear" data-search-clear aria-label="清除搜尋文字" hidden>{iclose}</button><button type="button" class="sd-esc" data-search-close aria-label="關閉搜尋"><span class="sd-esc-k">Esc</span><span class="sd-esc-m">關閉</span></button></div>
 <ul class="sd-list" id="sd-list" role="listbox" aria-label="搜尋結果"></ul>
 <div class="sd-ft"><span><kbd>↑</kbd><kbd>↓</kbd> 選擇</span><span><kbd>Enter</kbd> 開啟</span><span><kbd>Esc</kbd> 關閉</span></div>
 </div></div>""".format(isearch=icon("search"), iclose=icon("close"))
@@ -395,7 +395,7 @@ THEME_JS = ("<script>(function(){try{var t=localStorage.getItem('theme');if(t!==
 TOOL_CSP = ("default-src 'self'; base-uri 'none'; object-src 'none'; "
             "form-action 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
             "script-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'none'; "
-            "manifest-src 'none'; media-src 'none'")
+            "manifest-src 'self'; media-src 'none'")
 
 
 def layout(title, description, path, body, og_type="website", extra_head="", page="page"):
@@ -431,6 +431,8 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta property="og:image:alt" content="{site}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="{base}/og.png">
+<meta name="twitter:title" content="{ft}">
+<meta name="twitter:description" content="{desc}">
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
@@ -440,6 +442,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=1">
+<link rel="manifest" href="/site.webmanifest">
 <meta name="apple-mobile-web-app-title" content="發票筆記">
 <link rel="alternate" type="application/rss+xml" title="{site}" href="/feed.xml">
 <script src="/assets/app.js?v={ver}" defer></script>
@@ -884,6 +887,10 @@ def main():
         if not os.path.isfile(src):
             raise SystemExit("缺少圖示 static/%s（請執行 tools/make_app_icons.py）" % fn)
         shutil.copy2(src, os.path.join(OUT, fn))
+    manifest_src = os.path.join(STATIC, "site.webmanifest")
+    if not os.path.isfile(manifest_src):
+        raise SystemExit("缺少 static/site.webmanifest")
+    shutil.copy2(manifest_src, os.path.join(OUT, "site.webmanifest"))
     # 只發佈前端實際需要的資料檔（白名單）；研究筆記（*.md）與其他 data/ 檔案不得進入 public/
     PUBLIC_DATA_FILES = ("api-error-codes.json",)
     data_src = os.path.join(ROOT, "data")

@@ -40,7 +40,7 @@ class Handler(SimpleHTTPRequestHandler):
             "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
             "form-action 'none'; %s; style-src 'self' 'unsafe-inline'; "
             "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; worker-src 'none'; "
-            "manifest-src 'none'; media-src 'none'" % img_src,
+            "manifest-src 'self'; media-src 'none'" % img_src,
         )
         if p.startswith("/assets/"):
             self.send_header("Cache-Control", "public, max-age=86400")
@@ -83,8 +83,10 @@ class Handler(SimpleHTTPRequestHandler):
         return super().send_head()
 
     def guess_type(self, path):
+        if path.lower().endswith(".webmanifest"):
+            return "application/manifest+json; charset=utf-8"
         t = super().guess_type(path)
-        if t in ("text/html", "text/css", "text/plain", "application/xml", "text/xml", "application/javascript"):
+        if t in ("text/html", "text/css", "text/plain", "application/xml", "text/xml", "application/javascript", "application/manifest+json"):
             return t + "; charset=utf-8"
         return t
 
