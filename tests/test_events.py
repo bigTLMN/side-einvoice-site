@@ -1,0 +1,654 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Event ingest, classification, log, summary CLI, and build wiring."""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from datetime import datetime, timezone
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+PUBLIC_HEADERS = {
+    "User-Agent": BROWSER_UA,
+    "CF-Connecting-IP": "203.0.113.10",
+    "Content-Type": "application/json",
+}
+ALLOWED_LOG_KEYS = {
+    "ts",
+    "event",
+    "target",
+    "path",
+    "referrer_host",
+    "traffic",
+    "is_internal",
+    "internal_reason",
+}
+CSP_HOME = (
+    "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
+    "form-action 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; "
+    "connect-src 'self' https://cloudflareinsights.com; worker-src 'none'; "
+    "manifest-src 'self'; media-src 'none'"
+)
+CSP_TOOLS = (
+    "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
+    "form-action 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; "
+    "connect-src 'self' https://cloudflareinsights.com; worker-src 'none'; "
+    "manifest-src 'self'; media-src 'none'"
+)
+
+
+def _free_port():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+def _utc_today():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+class EventServerMixin:
+    events_dir = None
+    port = None
+    httpd = None
+    thread = None
+
+    @classmethod
+    def _start_server(cls, events_dir):
+        import serve
+
+        cls.events_dir = events_dir
+        os.environ["EINVOICE_EVENTS_DIR"] = events_dir
+        cls.port = _free_port()
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", cls.port), serve.Handler)
+        cls.httpd.daemon_threads = True
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread.start()
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            try:
+                conn = HTTPConnection("127.0.0.1", cls.port, timeout=0.3)
+                conn.request("GET", "/")
+                conn.getresponse().read()
+                conn.close()
+                return
+            except OSError:
+                time.sleep(0.05)
+        raise RuntimeError("serve.Handler did not start")
+
+    @classmethod
+    def _stop_server(cls):
+        if cls.httpd is not None:
+            cls.httpd.shutdown()
+            cls.httpd.server_close()
+            cls.httpd = None
+
+    def conn(self):
+        return HTTPConnection("127.0.0.1", self.port, timeout=5)
+
+    def request(self, method, path, body=None, headers=None, skip_host=False):
+        conn = self.conn()
+        hdrs = dict(headers or {})
+        payload = body
+        if isinstance(payload, str):
+            payload = payload.encode("utf-8")
+        conn.request(method, path, body=payload, headers=hdrs)
+        resp = conn.getresponse()
+        data = resp.read()
+        result = {
+            "status": resp.status,
+            "reason": resp.reason,
+            "headers": resp.headers,
+            "body": data,
+            "raw_headers": list(resp.getheaders()),
+        }
+        conn.close()
+        return result
+
+    def post_event(self, payload, headers=None, content_type="application/json"):
+        hdrs = dict(PUBLIC_HEADERS)
+        hdrs["Content-Type"] = content_type
+        if headers:
+            hdrs.update(headers)
+        body = payload if isinstance(payload, (bytes, str)) else json.dumps(payload)
+        return self.request("POST", "/api/events", body=body, headers=hdrs)
+
+    def today_log(self):
+        return Path(self.events_dir) / (_utc_today() + ".jsonl")
+
+    def read_events(self):
+        path = self.today_log()
+        if not path.is_file():
+            return []
+        rows = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                rows.append(json.loads(line))
+        return rows
+
+    def assert_api_headers(self, resp, expect_allow=None):
+        cache = [v for k, v in resp["raw_headers"] if k.lower() == "cache-control"]
+        robots = [v for k, v in resp["raw_headers"] if k.lower() == "x-robots-tag"]
+        self.assertEqual(cache, ["no-store"])
+        self.assertEqual(robots, ["noindex, nofollow"])
+        if expect_allow is not None:
+            allow = [v for k, v in resp["raw_headers"] if k.lower() == "allow"]
+            self.assertEqual(allow, [expect_allow])
+
+    def raw_request(self, raw_bytes, timeout=5):
+        sock = socket.create_connection(("127.0.0.1", self.port), timeout=timeout)
+        try:
+            sock.sendall(raw_bytes)
+            chunks = []
+            while True:
+                buf = sock.recv(4096)
+                if not buf:
+                    break
+                chunks.append(buf)
+                if b"\r\n\r\n" in b"".join(chunks) and (
+                    b"Content-Length: 0" in b"".join(chunks)
+                    or b"content-length: 0" in b"".join(chunks).lower()
+                    or len(b"".join(chunks)) > 32
+                ):
+                    # best-effort: wait a little for remaining body
+                    sock.settimeout(0.2)
+                    try:
+                        while True:
+                            more = sock.recv(4096)
+                            if not more:
+                                break
+                            chunks.append(more)
+                    except socket.timeout:
+                        pass
+                    break
+            return b"".join(chunks)
+        finally:
+            sock.close()
+
+
+class EventsHttpTests(EventServerMixin, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # USB fuseblk ignores Unix mode bits; permission checks need a POSIX fs.
+        cls._tmpdir = tempfile.TemporaryDirectory(dir="/tmp")
+        cls._start_server(cls._tmpdir.name)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._stop_server()
+        cls._tmpdir.cleanup()
+        os.environ.pop("EINVOICE_EVENTS_DIR", None)
+
+    def setUp(self):
+        try:
+            import events_ingest
+
+            events_ingest.reset_for_tests()
+        except ImportError:
+            pass
+        log = self.today_log()
+        if log.exists():
+            log.unlink()
+
+    def test_valid_json_and_text_plain_return_204(self):
+        payload = {"event": "hero_cta_click", "target": "tools", "path": "/"}
+        for ctype in (
+            "application/json",
+            "application/json; charset=utf-8",
+            "text/plain",
+            "text/plain;charset=UTF-8",
+        ):
+            resp = self.post_event(payload, content_type=ctype)
+            self.assertEqual(resp["status"], 204, ctype)
+            self.assertEqual(resp["body"], b"")
+            cl = [v for k, v in resp["raw_headers"] if k.lower() == "content-length"]
+            self.assertEqual(cl, ["0"], ctype)
+            self.assert_api_headers(resp)
+        events = self.read_events()
+        self.assertGreaterEqual(len(events), 4)
+        self.assertEqual(events[-1]["event"], "hero_cta_click")
+        self.assertEqual(events[-1]["target"], "tools")
+        self.assertEqual(events[-1]["path"], "/")
+        self.assertEqual(events[-1]["traffic"], "public")
+        self.assertFalse(events[-1]["is_internal"])
+
+    def test_query_string_on_events_path_is_accepted_and_ignored(self):
+        resp = self.post_event(
+            {"event": "tool_view", "target": "json-formatter", "path": "/tools/json-formatter/"},
+        )
+        # path with query on the request URL
+        body = json.dumps({"event": "tool_view", "target": "json-formatter", "path": "/tools/json-formatter/?x=1"})
+        resp = self.request(
+            "POST",
+            "/api/events?utm=1",
+            body=body,
+            headers=PUBLIC_HEADERS,
+        )
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["path"], "/tools/json-formatter/")
+        dumped = json.dumps(row)
+        self.assertNotIn("utm", dumped)
+        self.assertNotIn("?x=1", dumped)
+
+    def test_methods_other_than_post_are_405(self):
+        for method in ("GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"):
+            resp = self.request(method, "/api/events", headers={"User-Agent": BROWSER_UA})
+            self.assertEqual(resp["status"], 405, method)
+            self.assert_api_headers(resp, expect_allow="POST")
+
+    def test_missing_content_length_is_411(self):
+        raw = (
+            b"POST /api/events HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Connection: close\r\n"
+            b"\r\n"
+        )
+        data = self.raw_request(raw)
+        self.assertIn(b"411", data.split(b"\r\n", 1)[0])
+        self.assertIn(b"Cache-Control: no-store", data)
+        self.assertIn(b"X-Robots-Tag: noindex, nofollow", data)
+
+    def test_transfer_encoding_is_400(self):
+        raw = (
+            b"POST /api/events HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Transfer-Encoding: chunked\r\n"
+            b"Connection: close\r\n"
+            b"\r\n"
+            b"2\r\n{}\r\n0\r\n\r\n"
+        )
+        data = self.raw_request(raw)
+        self.assertTrue(data.split(b"\r\n", 1)[0].endswith(b"400") or b" 400 " in data.split(b"\r\n", 1)[0])
+
+    def test_invalid_content_length_is_400(self):
+        raw = (
+            b"POST /api/events HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Length: abc\r\n"
+            b"Connection: close\r\n"
+            b"\r\n"
+        )
+        data = self.raw_request(raw)
+        self.assertIn(b" 400 ", data.split(b"\r\n", 1)[0] + b" ")
+
+    def test_payload_over_2048_is_413(self):
+        body = b'{"event":"tool_view","pad":"' + (b"a" * 2049) + b'"}'
+        self.assertGreater(len(body), 2048)
+        resp = self.post_event(body)
+        self.assertEqual(resp["status"], 413)
+        self.assert_api_headers(resp)
+        self.assertEqual(self.read_events(), [])
+
+    def test_wrong_content_type_is_415(self):
+        resp = self.post_event(
+            {"event": "tool_view", "path": "/"},
+            content_type="application/xml",
+        )
+        self.assertEqual(resp["status"], 415)
+        self.assert_api_headers(resp)
+
+    def test_bad_json_array_unknown_event_illegal_target_are_400(self):
+        cases = [
+            b"{",
+            b"[]",
+            b'"hero_cta_click"',
+            json.dumps({"event": "not_a_real_event", "path": "/"}),
+            json.dumps({"event": "hero_cta_click", "target": "Tools", "path": "/"}),
+            json.dumps({"event": "hero_cta_click", "target": "-bad", "path": "/"}),
+            json.dumps({"event": "hero_cta_click", "target": "a" * 65, "path": "/"}),
+        ]
+        for body in cases:
+            resp = self.post_event(body)
+            self.assertEqual(resp["status"], 400, body)
+            self.assert_api_headers(resp)
+        self.assertEqual(self.read_events(), [])
+
+    def test_extra_pii_fields_are_not_written(self):
+        payload = {
+            "event": "contact_click",
+            "target": "email",
+            "path": "/services/?email=secret@example.com#x",
+            "referrer_host": "https://News.Example.COM/path?q=1",
+            "ip": "198.51.100.9",
+            "cookie": "tmf_member=abc",
+            "email": "secret@example.com",
+            "input": "typed-secret",
+            "hash_key": "HASHKEY",
+            "tax_id": "12345678",
+        }
+        resp = self.post_event(payload)
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertTrue(set(row) <= ALLOWED_LOG_KEYS)
+        blob = json.dumps(row)
+        for leaked in (
+            "198.51.100.9",
+            "tmf_member",
+            "secret@example.com",
+            "typed-secret",
+            "HASHKEY",
+            "12345678",
+            "News.Example.COM/path",
+        ):
+            self.assertNotIn(leaked, blob)
+        self.assertEqual(row["path"], "/services/")
+        self.assertEqual(row.get("referrer_host"), "news.example.com")
+        self.assertNotIn("203.0.113.10", blob)
+
+    def test_invalid_path_normalizes_to_slash(self):
+        # Frozen behaviour: unsafe/invalid path is stored as "/".
+        resp = self.post_event({"event": "tool_view", "path": "not-a-path"})
+        self.assertEqual(resp["status"], 204)
+        self.assertEqual(self.read_events()[-1]["path"], "/")
+        resp = self.post_event({"event": "tool_view", "path": "/ok/" + ("a" * 250)})
+        self.assertEqual(resp["status"], 204)
+        self.assertEqual(self.read_events()[-1]["path"], "/")
+
+    def test_referrer_unparseable_is_dropped(self):
+        resp = self.post_event(
+            {"event": "tool_view", "path": "/", "referrer_host": "not a host!!"}
+        )
+        self.assertEqual(resp["status"], 204)
+        self.assertNotIn("referrer_host", self.read_events()[-1])
+
+    def test_classification_matrix(self):
+        payload = {"event": "tool_view", "target": "cmv", "path": "/tools/ecpay-checkmacvalue/"}
+
+        resp = self.post_event(payload, headers={"X-Internal-Test": "1"})
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["traffic"], "internal")
+        self.assertTrue(row["is_internal"])
+        self.assertEqual(row["internal_reason"], "explicit_test")
+
+        resp = self.post_event(dict(payload, internal=True))
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["traffic"], "internal")
+        self.assertEqual(row["internal_reason"], "client_flag")
+
+        resp = self.post_event(payload, headers={"User-Agent": "curl/8.5.0"})
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["traffic"], "bot")
+        self.assertTrue(row["is_internal"])
+        self.assertEqual(row["internal_reason"], "bot_ua")
+
+        hdrs = {"User-Agent": BROWSER_UA, "Content-Type": "application/json"}
+        resp = self.request("POST", "/api/events", body=json.dumps(payload), headers=hdrs)
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["traffic"], "internal")
+        self.assertTrue(row["is_internal"])
+        self.assertEqual(row["internal_reason"], "loopback")
+
+        resp = self.post_event(payload)  # CF + browser UA + loopback peer
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["traffic"], "public")
+        self.assertFalse(row["is_internal"])
+        self.assertIsNone(row["internal_reason"])
+
+        resp = self.post_event(payload, headers={"Cookie": "tmf_member=only-cookie"})
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["traffic"], "public")
+        self.assertFalse(row["is_internal"])
+        self.assertNotIn("tmf_member", json.dumps(row))
+        self.assertNotIn("only-cookie", json.dumps(row))
+
+    def test_bot_ua_does_not_match_normal_chrome(self):
+        import events_ingest
+
+        traffic, is_internal, reason = events_ingest.classify_traffic(
+            headers={"User-Agent": BROWSER_UA, "CF-Connecting-IP": "198.51.100.1"},
+            peer="127.0.0.1",
+            client_internal=False,
+        )
+        self.assertEqual(traffic, "public")
+        self.assertFalse(is_internal)
+        self.assertIsNone(reason)
+
+        traffic, is_internal, reason = events_ingest.classify_traffic(
+            headers={"User-Agent": BROWSER_UA},
+            peer="192.168.1.20",
+            client_internal=False,
+        )
+        self.assertEqual((traffic, is_internal, reason), ("internal", True, "lan"))
+
+        traffic, is_internal, reason = events_ingest.classify_traffic(
+            headers={"User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"},
+            peer="127.0.0.1",
+            client_internal=False,
+        )
+        self.assertEqual(traffic, "bot")
+
+    def test_log_permissions_and_utc_filename(self):
+        resp = self.post_event({"event": "tool_view", "path": "/"})
+        self.assertEqual(resp["status"], 204)
+        directory = Path(self.events_dir)
+        log = self.today_log()
+        self.assertTrue(log.is_file())
+        self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(log.stat().st_mode), 0o600)
+        row = self.read_events()[-1]
+        self.assertRegex(row["ts"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+    def test_write_failure_still_returns_204(self):
+        import events_ingest
+
+        def boom(*_a, **_k):
+            raise OSError("disk full")
+
+        with patch.object(events_ingest, "append_event", side_effect=boom):
+            resp = self.post_event({"event": "tool_view", "path": "/"})
+        self.assertEqual(resp["status"], 204)
+        self.assertEqual(resp["body"], b"")
+
+    def test_other_api_paths_still_404(self):
+        for path in ("/api/events/", "/api/events/summary", "/api/foo", "/api", "/api/unknown"):
+            resp = self.request("GET", path)
+            self.assertEqual(resp["status"], 404, path)
+            self.assertEqual(resp["body"], b"Not Found")
+            self.assert_api_headers(resp)
+            resp = self.request(
+                "POST",
+                path,
+                body=b"{}",
+                headers={"Content-Type": "application/json", "Content-Length": "2"},
+            )
+            self.assertEqual(resp["status"], 404, path)
+
+    def test_csp_headers_unchanged(self):
+        home = self.request("GET", "/")
+        self.assertEqual(home["status"], 200)
+        csp = [v for k, v in home["raw_headers"] if k.lower() == "content-security-policy"]
+        self.assertEqual(csp, [CSP_HOME])
+        tools = self.request("GET", "/tools/")
+        self.assertEqual(tools["status"], 200)
+        csp = [v for k, v in tools["raw_headers"] if k.lower() == "content-security-policy"]
+        self.assertEqual(csp, [CSP_TOOLS])
+
+    def test_wave2_paths_still_classified_as_proxy(self):
+        import serve
+
+        for path in (
+            "/member",
+            "/member/",
+            "/member/login",
+            "/_member/member.js",
+            "/api/auth/session",
+            "/api/member/profile",
+            "/api/billing/checkout",
+        ):
+            self.assertTrue(serve._is_proxy_path(path), path)
+        self.assertFalse(serve._is_proxy_path("/api/events"))
+        self.assertFalse(serve._is_api_path("/member"))
+
+        called = {"n": 0}
+
+        def fake_proxy(self, parsed):
+            called["n"] += 1
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        with patch.object(serve.Handler, "_proxy_to_auth", fake_proxy):
+            resp = self.request("GET", "/member")
+        self.assertEqual(called["n"], 1)
+        self.assertEqual(resp["status"], 204)
+
+    def test_daily_cap_skips_write_but_returns_204(self):
+        import events_ingest
+
+        log = self.today_log()
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "wb") as f:
+            f.write(b"x" * (events_ingest.MAX_DAILY_BYTES))
+        os.chmod(log, 0o600)
+        before = log.stat().st_size
+        resp = self.post_event({"event": "tool_view", "path": "/"})
+        self.assertEqual(resp["status"], 204)
+        self.assertEqual(log.stat().st_size, before)
+
+    def test_rate_limit_drops_write_but_returns_204(self):
+        import events_ingest
+
+        events_ingest.reset_for_tests()
+        with patch.object(events_ingest, "RATE_LIMIT_PER_MIN", 3):
+            statuses = []
+            for _ in range(5):
+                statuses.append(self.post_event({"event": "tool_view", "path": "/"})["status"])
+        self.assertEqual(statuses, [204, 204, 204, 204, 204])
+        self.assertEqual(len(self.read_events()), 3)
+
+
+class EventsSummaryCliTests(unittest.TestCase):
+    def test_summary_separates_traffic_and_skips_bad_lines(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            day = "2026-12-25"
+            path = Path(tmp) / (day + ".jsonl")
+            rows = [
+                {
+                    "ts": "2026-12-25T01:00:00Z",
+                    "event": "hero_cta_click",
+                    "target": "tools",
+                    "path": "/",
+                    "traffic": "public",
+                    "is_internal": False,
+                    "internal_reason": None,
+                },
+                {
+                    "ts": "2026-12-25T01:00:01Z",
+                    "event": "hero_cta_click",
+                    "target": "tools",
+                    "path": "/",
+                    "traffic": "internal",
+                    "is_internal": True,
+                    "internal_reason": "loopback",
+                },
+                {
+                    "ts": "2026-12-25T01:00:02Z",
+                    "event": "tool_use",
+                    "target": "json-formatter",
+                    "path": "/tools/json-formatter/",
+                    "traffic": "bot",
+                    "is_internal": True,
+                    "internal_reason": "bot_ua",
+                },
+            ]
+            with open(path, "w", encoding="utf-8") as f:
+                for row in rows:
+                    f.write(json.dumps(row) + "\n")
+                f.write("not-json\n")
+                f.write("{}\n")
+            env = os.environ.copy()
+            env["EINVOICE_EVENTS_DIR"] = tmp
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "events_summary.py"), "--summary", "--date", day, "--json"],
+                cwd=str(ROOT),
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            data = json.loads(proc.stdout)
+            self.assertEqual(data["totals"]["public"], 1)
+            self.assertEqual(data["totals"]["internal"], 1)
+            self.assertEqual(data["totals"]["bot"], 1)
+            self.assertEqual(data["bad_lines"], 2)
+            self.assertEqual(data["by_traffic"]["public"]["by_event"]["hero_cta_click"], 1)
+            self.assertEqual(data["by_traffic"]["public"]["by_event_target"]["hero_cta_click\ttools"], 1)
+
+    def test_missing_file_reports_zero(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            env = os.environ.copy()
+            env["EINVOICE_EVENTS_DIR"] = tmp
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "events_summary.py"), "--summary", "--date", "2020-01-01", "--json"],
+                cwd=str(ROOT),
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            data = json.loads(proc.stdout)
+            self.assertEqual(data["totals"], {"public": 0, "internal": 0, "bot": 0})
+            self.assertEqual(data.get("count", 0), 0)
+
+
+class EventsBuildTests(unittest.TestCase):
+    def test_public_has_track_js_and_no_event_logs(self):
+        public = ROOT / "public"
+        self.assertTrue((public / "assets" / "track.js").is_file())
+        events_public = public / "data" / "events"
+        self.assertFalse(events_public.exists())
+        html_files = list(public.rglob("*.html"))
+        self.assertGreaterEqual(len(html_files), 30)
+        for path in html_files:
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("/assets/track.js", text, str(path))
+            self.assertNotIn("data/events", text, str(path))
+
+    def test_sitemap_line_and_no_d_label(self):
+        sitemap = (ROOT / "public" / "sitemap.xml").read_text(encoding="utf-8")
+        self.assertEqual(sitemap.count("<url>"), 36)
+        public_text = []
+        for path in (ROOT / "public").rglob("*"):
+            if path.suffix in {".html", ".xml", ".txt", ".js", ".json"}:
+                public_text.append(path.read_text(encoding="utf-8", errors="replace"))
+        blob = "\n".join(public_text)
+        self.assertIn("@583fspad", blob)
+        self.assertNotIn("D補充說明", blob)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

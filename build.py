@@ -463,6 +463,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta name="apple-mobile-web-app-title" content="發票筆記">
 <link rel="alternate" type="application/rss+xml" title="{site}" href="/feed.xml">
 <script src="/assets/app.js?v={ver}" defer></script>
+<script src="/assets/track.js?v={ver}" defer></script>
 <script src="/_member/member.js?v=1" defer data-site="einvoice"></script>
 {tool_assets}
 {extra}

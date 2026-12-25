@@ -14,8 +14,12 @@ import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
+import events_ingest
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8796
+PORT = 8796
+if __name__ == "__main__" and len(sys.argv) > 1:
+    PORT = int(sys.argv[1])
 
 AUTH_HOST = "auth.tmfdesk.com"
 AUTH_PORT = 443
@@ -336,10 +340,101 @@ class Handler(SimpleHTTPRequestHandler):
                 return True
             self._send_proxy_error(400, "Bad Request")
             return True
+        if raw_path == "/api/events":
+            self._handle_events()
+            return True
         if _is_api_path(raw_path):
             self._send_local_api_404()
             return True
         return self._maybe_proxy()
+
+    def _send_events_status(self, code, message=None, extra_headers=None):
+        body = b"" if code == 204 else ((message or "").encode("utf-8"))
+        self.close_connection = True
+        self.send_response(code)
+        if extra_headers:
+            for key, val in extra_headers:
+                self.send_header(key, val)
+        if code != 204:
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        # Cache-Control / X-Robots-Tag 由 end_headers 對 /api* 統一加上，避免重複。
+        self.end_headers()
+        if self.command != "HEAD" and body:
+            self.wfile.write(body)
+
+    def _handle_events(self):
+        if self.command != "POST":
+            self._send_events_status(405, "Method Not Allowed", extra_headers=(("Allow", "POST"),))
+            return
+        te_headers = self.headers.get_all("Transfer-Encoding")
+        if te_headers:
+            self._send_events_status(400, "Bad Request")
+            return
+        cl_headers = self.headers.get_all("Content-Length")
+        if not cl_headers:
+            self._send_events_status(411, "Length Required")
+            return
+        if len(cl_headers) > 1:
+            self._send_events_status(400, "Bad Request")
+            return
+        raw_len = cl_headers[0]
+        raw_len = "" if raw_len is None else str(raw_len).strip()
+        if "," in raw_len or not raw_len or not raw_len.isascii() or not raw_len.isdigit():
+            self._send_events_status(400, "Bad Request")
+            return
+        if len(raw_len) > 20:
+            self._send_events_status(413, "Payload Too Large")
+            return
+        content_length = int(raw_len)
+        if content_length > events_ingest.MAX_BODY_BYTES:
+            self._send_events_status(413, "Payload Too Large")
+            return
+        if not events_ingest.content_type_allowed(self.headers.get("Content-Type")):
+            self._send_events_status(415, "Unsupported Media Type")
+            return
+        body = b""
+        if content_length:
+            sock = self.connection
+            prev_timeout = None
+            timed_out = False
+            try:
+                if sock is not None:
+                    prev_timeout = sock.gettimeout()
+                    sock.settimeout(events_ingest.BODY_READ_TIMEOUT)
+                body = self.rfile.read(content_length)
+            except (socket.timeout, TimeoutError):
+                timed_out = True
+            finally:
+                if sock is not None:
+                    try:
+                        sock.settimeout(prev_timeout)
+                    except OSError:
+                        pass
+            if timed_out:
+                self._send_events_status(408, "Request Timeout")
+                return
+            if body is None or len(body) != content_length:
+                self._send_events_status(400, "Bad Request")
+                return
+        parsed = events_ingest.parse_event_body(body)
+        if parsed is None:
+            self._send_events_status(400, "Bad Request")
+            return
+        peer = ""
+        if self.client_address:
+            peer = self.client_address[0]
+        traffic, is_internal, reason = events_ingest.classify_traffic(
+            headers=self.headers,
+            peer=peer,
+            client_internal=parsed.get("internal") is True,
+        )
+        record = events_ingest.build_log_record(parsed, traffic, is_internal, reason)
+        try:
+            events_ingest.append_event(record)
+        except Exception:
+            pass
+        self._send_events_status(204)
 
     def _send_local_api_404(self):
         body = b"Not Found"

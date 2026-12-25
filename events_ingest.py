@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""本機轉換事件寫入：驗證、流量分類、JSONL 日誌。"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import threading
+import time
+from datetime import datetime, timezone
+from urllib.parse import urlsplit
+
+MAX_BODY_BYTES = 2048
+BODY_READ_TIMEOUT = 5
+MAX_DAILY_BYTES = 10 * 1024 * 1024
+RATE_LIMIT_PER_MIN = 600
+MAX_PATH_LEN = 200
+MAX_REFERRER_HOST_LEN = 253
+
+ALLOWED_EVENTS = frozenset(
+    {
+        "hero_cta_click",
+        "tool_use",
+        "tool_view",
+        "template_download",
+        "starter_kit_click",
+        "service_cta_click",
+        "contact_click",
+    }
+)
+TARGET_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+SAFE_PATH_RE = re.compile(r"^/[A-Za-z0-9._~/-]*$")
+HOST_RE = re.compile(
+    r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*"
+    r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+)
+BOT_SUBSTRINGS = (
+    "headlesschrome",
+    "playwright",
+    "puppeteer",
+    "curl/",
+    "wget",
+    "python-urllib",
+    "python-requests",
+    "aiohttp",
+    "go-http-client",
+    "googlebot",
+    "bingbot",
+    "spider",
+    "crawler",
+)
+BOT_WORD_RE = re.compile(r"\bbot\b", re.I)
+
+_LOCK = threading.Lock()
+_RATE_TIMES = []
+
+
+def events_dir():
+    override = os.environ.get("EINVOICE_EVENTS_DIR")
+    if override:
+        return override
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "events")
+
+
+def reset_for_tests():
+    with _LOCK:
+        _RATE_TIMES[:] = []
+
+
+def content_type_allowed(raw):
+    if not raw:
+        return False
+    media = str(raw).split(";", 1)[0].strip().lower()
+    return media in ("application/json", "text/plain")
+
+
+def _header_present(headers, name):
+    if headers is None:
+        return False
+    if hasattr(headers, "get_all"):
+        values = headers.get_all(name)
+        return bool(values)
+    if hasattr(headers, "get"):
+        return headers.get(name) is not None
+    lowered = name.lower()
+    for key in headers:
+        if str(key).lower() == lowered:
+            return True
+    return False
+
+
+def _header_value(headers, name):
+    if headers is None:
+        return ""
+    if hasattr(headers, "get"):
+        val = headers.get(name)
+        return "" if val is None else str(val)
+    lowered = name.lower()
+    for key, val in headers.items():
+        if str(key).lower() == lowered:
+            return "" if val is None else str(val)
+    return ""
+
+
+def is_bot_ua(ua):
+    text = ua or ""
+    lowered = text.lower()
+    for token in BOT_SUBSTRINGS:
+        if token in lowered:
+            return True
+    return bool(BOT_WORD_RE.search(text))
+
+
+def _peer_scope(peer):
+    if not peer:
+        return None
+    host = str(peer)
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
+    if "%" in host:
+        host = host.split("%", 1)[0]
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    if ip.is_loopback:
+        return "loopback"
+    if ip.is_private:
+        return "lan"
+    return None
+
+
+def classify_traffic(headers, peer, client_internal=False):
+    """Return (traffic, is_internal, internal_reason). Never reads Cookie."""
+    internal_test = _header_value(headers, "X-Internal-Test").strip()
+    if internal_test == "1":
+        return "internal", True, "explicit_test"
+    if client_internal is True:
+        return "internal", True, "client_flag"
+    if is_bot_ua(_header_value(headers, "User-Agent")):
+        return "bot", True, "bot_ua"
+    has_cf = _header_present(headers, "CF-Connecting-IP")
+    if not has_cf:
+        scope = _peer_scope(peer)
+        if scope == "loopback":
+            return "internal", True, "loopback"
+        if scope == "lan":
+            return "internal", True, "lan"
+    return "public", False, None
+
+
+def normalize_path(raw):
+    """Unsafe or invalid paths are stored as '/' (frozen in tests)."""
+    if not isinstance(raw, str) or not raw:
+        return "/"
+    text = raw.strip()
+    if "://" in text or text.startswith("//"):
+        try:
+            text = urlsplit(text).path or "/"
+        except ValueError:
+            return "/"
+    else:
+        text = text.split("#", 1)[0].split("?", 1)[0]
+    if not text.startswith("/"):
+        return "/"
+    if len(text) > MAX_PATH_LEN:
+        return "/"
+    if not SAFE_PATH_RE.match(text):
+        return "/"
+    if any(seg == ".." for seg in text.split("/")):
+        return "/"
+    return text or "/"
+
+
+def normalize_referrer_host(raw):
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    host = text
+    if "://" in text or text.startswith("//") or "/" in text:
+        candidate = text if "://" in text or text.startswith("//") else "http://" + text
+        try:
+            parsed = urlsplit(candidate)
+        except ValueError:
+            return None
+        host = parsed.hostname or ""
+    host = host.strip().lower().rstrip(".")
+    if not host or len(host) > MAX_REFERRER_HOST_LEN:
+        return None
+    if not HOST_RE.match(host):
+        return None
+    return host
+
+
+def parse_event_body(body):
+    if not isinstance(body, (bytes, bytearray)):
+        return None
+    try:
+        text = bytes(body).decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    try:
+        data = json.loads(text)
+    except (ValueError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    event = data.get("event")
+    if event not in ALLOWED_EVENTS:
+        return None
+    target = ""
+    if "target" in data and data.get("target") is not None:
+        target = data.get("target")
+        if not isinstance(target, str) or not TARGET_RE.match(target):
+            return None
+    path = normalize_path(data.get("path") if "path" in data else "/")
+    referrer = None
+    if "referrer_host" in data:
+        referrer = normalize_referrer_host(data.get("referrer_host"))
+    internal = data.get("internal") is True
+    return {
+        "event": event,
+        "target": target,
+        "path": path,
+        "referrer_host": referrer,
+        "internal": internal,
+    }
+
+
+def build_log_record(parsed, traffic, is_internal, reason):
+    rec = {
+        "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "event": parsed["event"],
+        "target": parsed.get("target") or "",
+        "path": parsed.get("path") or "/",
+        "traffic": traffic,
+        "is_internal": bool(is_internal),
+        "internal_reason": reason,
+    }
+    host = parsed.get("referrer_host")
+    if host:
+        rec["referrer_host"] = host
+    return rec
+
+
+def _ensure_dir(path):
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
+
+
+def _rate_allow():
+    now = time.monotonic()
+    cutoff = now - 60.0
+    while _RATE_TIMES and _RATE_TIMES[0] < cutoff:
+        _RATE_TIMES.pop(0)
+    if len(_RATE_TIMES) >= RATE_LIMIT_PER_MIN:
+        return False
+    _RATE_TIMES.append(now)
+    return True
+
+
+def append_event(record):
+    """Append one JSONL row. Over-limit or size-capped writes are dropped."""
+    directory = events_dir()
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    path = os.path.join(directory, day + ".jsonl")
+    line = json.dumps(record, ensure_ascii=True, separators=(",", ":")) + "\n"
+    encoded = line.encode("utf-8")
+    with _LOCK:
+        if not _rate_allow():
+            return False
+        _ensure_dir(directory)
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            size = 0
+        if size >= MAX_DAILY_BYTES or size + len(encoded) > MAX_DAILY_BYTES:
+            return False
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+        fd = os.open(path, flags, 0o600)
+        try:
+            os.write(fd, encoded)
+        finally:
+            os.close(fd)
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        return True
