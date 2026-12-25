@@ -548,6 +548,118 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         self.assertEqual(statuses, [204, 204, 204, 204, 204])
         self.assertEqual(len(self.read_events()), 3)
 
+    def test_non_whitelist_target_is_400_and_not_written(self):
+        cases = [
+            {"event": "tool_use", "target": "12345678", "path": "/tools/taiwan-taxid-carrier/"},
+            {"event": "tool_view", "target": "0912345678", "path": "/"},
+            {"event": "contact_click", "target": "0912345678", "path": "/services/"},
+            {"event": "hero_cta_click", "target": "json-formatter", "path": "/"},
+            {"event": "template_download", "target": "tools", "path": "/"},
+            {"event": "starter_kit_click", "target": "email", "path": "/"},
+            {"event": "service_cta_click", "target": "code_copy", "path": "/"},
+            {"event": "contact_click", "target": "line-id", "path": "/"},
+        ]
+        for payload in cases:
+            resp = self.post_event(payload)
+            self.assertEqual(resp["status"], 400, payload)
+            self.assert_api_headers(resp)
+        self.assertEqual(self.read_events(), [])
+
+        allowed = [
+            {"event": "hero_cta_click", "target": "tools", "path": "/"},
+            {"event": "tool_use", "target": "taiwan-taxid-carrier", "path": "/tools/taiwan-taxid-carrier/"},
+            {"event": "tool_view", "target": "cmv", "path": "/tools/ecpay-checkmacvalue/"},
+            {"event": "template_download", "target": "code_copy", "path": "/articles/x/"},
+            {"event": "starter_kit_click", "target": "starter_kit_anchor", "path": "/"},
+            {"event": "service_cta_click", "target": "offers_anchor", "path": "/services/"},
+            {"event": "contact_click", "target": "inquiry_mail", "path": "/services/"},
+            {"event": "tool_view", "target": "", "path": "/"},
+            {"event": "tool_view", "path": "/"},
+        ]
+        for payload in allowed:
+            resp = self.post_event(payload)
+            self.assertEqual(resp["status"], 204, payload)
+        rows = self.read_events()
+        self.assertEqual(len(rows), len(allowed))
+        self.assertEqual(rows[-2]["target"], "")
+        self.assertEqual(rows[-1]["target"], "")
+
+    def test_referrer_host_ip_or_numeric_is_dropped(self):
+        cases = [
+            "8.8.8.8",
+            "127.0.0.1",
+            "http://1.1.1.1/path",
+            "2001:db8::1",
+            "[2001:db8::1]",
+            "::1",
+            "12345678",
+            "42",
+        ]
+        for host in cases:
+            resp = self.post_event(
+                {"event": "tool_view", "target": "json-formatter", "path": "/", "referrer_host": host}
+            )
+            self.assertEqual(resp["status"], 204, host)
+            row = self.read_events()[-1]
+            self.assertNotIn("referrer_host", row, host)
+            self.assertNotIn(host.strip("[]"), json.dumps(row), host)
+
+        resp = self.post_event(
+            {
+                "event": "tool_view",
+                "target": "json-formatter",
+                "path": "/",
+                "referrer_host": "news.example.com",
+            }
+        )
+        self.assertEqual(resp["status"], 204)
+        self.assertEqual(self.read_events()[-1].get("referrer_host"), "news.example.com")
+
+    def test_event_array_or_object_is_400_and_connection_stays_up(self):
+        for event in (["tool_view"], {"name": "tool_view"}, 1, True, None):
+            resp = self.post_event({"event": event, "path": "/"})
+            self.assertEqual(resp["status"], 400, event)
+            self.assert_api_headers(resp)
+        self.assertEqual(self.read_events(), [])
+        resp = self.post_event({"event": "tool_view", "path": "/"})
+        self.assertEqual(resp["status"], 204)
+
+    def test_deeply_nested_json_is_400_and_not_written(self):
+        import events_ingest
+
+        nested = "[" * 990 + "]" * 990
+        body = '{"event":"tool_view","path":"/","x":' + nested + "}"
+        self.assertLessEqual(len(body.encode("utf-8")), events_ingest.MAX_BODY_BYTES)
+        resp = self.post_event(body)
+        self.assertEqual(resp["status"], 400)
+        self.assert_api_headers(resp)
+        self.assertEqual(self.read_events(), [])
+
+        def boom(*_a, **_k):
+            raise RecursionError("maximum recursion depth exceeded while decoding a JSON object")
+
+        with patch.object(events_ingest.json, "loads", side_effect=boom):
+            resp = self.post_event({"event": "tool_view", "path": "/"})
+        self.assertEqual(resp["status"], 400)
+        self.assertEqual(self.read_events(), [])
+
+        follow = self.post_event({"event": "tool_view", "path": "/"})
+        self.assertEqual(follow["status"], 204)
+
+    def test_parse_exceptions_in_handler_return_400(self):
+        import events_ingest
+
+        def boom(*_a, **_k):
+            raise RuntimeError("parse exploded")
+
+        with patch.object(events_ingest, "parse_event_body", side_effect=boom):
+            resp = self.post_event({"event": "tool_view", "path": "/"})
+        self.assertEqual(resp["status"], 400)
+        self.assertEqual(resp["body"], b"Bad Request")
+        self.assertEqual(self.read_events(), [])
+        follow = self.post_event({"event": "tool_view", "path": "/"})
+        self.assertEqual(follow["status"], 204)
+
 
 class EventsSummaryCliTests(unittest.TestCase):
     def test_summary_separates_traffic_and_skips_bad_lines(self):
@@ -648,6 +760,14 @@ class EventsBuildTests(unittest.TestCase):
         blob = "\n".join(public_text)
         self.assertIn("@583fspad", blob)
         self.assertNotIn("D補充說明", blob)
+
+    def test_track_js_does_not_read_field_values(self):
+        for path in (ROOT / "static" / "track.js", ROOT / "public" / "assets" / "track.js"):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn(".value", text, str(path))
+            self.assertNotIn("toolHasText", text, str(path))
+            self.assertIn("LIVE_DEBOUNCE_MS", text)
+            self.assertIn('kind !== "taxid" && kind !== "vat"', text)
 
 
 if __name__ == "__main__":

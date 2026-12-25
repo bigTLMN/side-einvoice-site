@@ -417,24 +417,31 @@ class Handler(SimpleHTTPRequestHandler):
             if body is None or len(body) != content_length:
                 self._send_events_status(400, "Bad Request")
                 return
-        parsed = events_ingest.parse_event_body(body)
+        try:
+            parsed = events_ingest.parse_event_body(body)
+        except Exception:
+            self._send_events_status(400, "Bad Request")
+            return
         if parsed is None:
             self._send_events_status(400, "Bad Request")
             return
-        peer = ""
-        if self.client_address:
-            peer = self.client_address[0]
-        traffic, is_internal, reason = events_ingest.classify_traffic(
-            headers=self.headers,
-            peer=peer,
-            client_internal=parsed.get("internal") is True,
-        )
-        record = events_ingest.build_log_record(parsed, traffic, is_internal, reason)
         try:
-            events_ingest.append_event(record)
+            peer = ""
+            if self.client_address:
+                peer = self.client_address[0]
+            traffic, is_internal, reason = events_ingest.classify_traffic(
+                headers=self.headers,
+                peer=peer,
+                client_internal=parsed.get("internal") is True,
+            )
+            record = events_ingest.build_log_record(parsed, traffic, is_internal, reason)
+            try:
+                events_ingest.append_event(record)
+            except Exception:
+                pass
+            self._send_events_status(204)
         except Exception:
-            pass
-        self._send_events_status(204)
+            self._send_events_status(400, "Bad Request")
 
     def _send_local_api_404(self):
         body = b"Not Found"

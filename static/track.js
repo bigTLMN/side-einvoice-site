@@ -150,32 +150,16 @@
       return h.indexOf("line.me") >= 0 && (h.indexOf("@583fspad") >= 0 || h.indexOf("%40583fspad") >= 0);
     }
 
-    function toolHasText(toolEl) {
-      // 只檢查是否非空，不把欄位內容送出。
-      return !!safe(function () {
-        var nodes = toolEl.querySelectorAll("input, textarea");
-        var i, el, type;
-        for (i = 0; i < nodes.length; i++) {
-          el = nodes[i];
-          type = (el.getAttribute("type") || "").toLowerCase();
-          if (type === "radio" || type === "checkbox" || type === "hidden" || type === "button" || type === "submit") continue;
-          if (String(el.value || "").trim()) return true;
-        }
-        return false;
-      });
-    }
-
     function onLiveInput(ev) {
       safe(function () {
         var toolEl = closest(ev.target, "[data-tool]");
         if (!toolEl) return;
         var kind = toolEl.getAttribute("data-tool");
         if (kind !== "taxid" && kind !== "vat") return;
-        if (!toolHasText(toolEl)) return;
         if (liveTimer) clearTimeout(liveTimer);
         liveTimer = setTimeout(function () {
           liveTimer = 0;
-          if (toolHasText(toolEl)) recordToolUse(toolEl);
+          recordToolUse(toolEl);
         }, LIVE_DEBOUNCE_MS);
       });
     }

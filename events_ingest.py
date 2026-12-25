@@ -30,7 +30,53 @@ ALLOWED_EVENTS = frozenset(
         "contact_click",
     }
 )
-TARGET_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+TOOL_SLUGS = frozenset(
+    {
+        "ecpay-checkmacvalue",
+        "ecpay-invoice-aes",
+        "ecpay-invoice-request",
+        "einvoice-payload",
+        "newebpay-tradeinfo",
+        "newebpay-tradesha",
+        "webhook-inspector",
+        "api-error-codes",
+        "json-formatter",
+        "url-encode-decode",
+        "taiwan-taxid-carrier",
+        "newebpay-mpg-crypto",
+        "ecpay-einvoice-crypto",
+        "taiwan-vat-calculator",
+    }
+)
+TOOL_CODES = frozenset(
+    {
+        "cmv",
+        "aes",
+        "tradeinfo",
+        "tradesha",
+        "invreq",
+        "webhook",
+        "errcodes",
+        "jsonfmt",
+        "urlcodec",
+        "invpayload",
+        "taxid",
+        "newebmpg",
+        "ecinv",
+        "vat",
+    }
+)
+TOOL_TARGETS = TOOL_SLUGS | TOOL_CODES
+ALLOWED_TARGETS = {
+    "hero_cta_click": frozenset({"tools", "articles", "services"}),
+    "tool_use": TOOL_TARGETS,
+    "tool_view": TOOL_TARGETS,
+    "template_download": frozenset({"code_copy"}),
+    "starter_kit_click": frozenset({"starter_kit_anchor", "starter_kit_mailto"}),
+    "service_cta_click": frozenset({"services_link", "offers_anchor"}),
+    "contact_click": frozenset({"email", "line", "inquiry_copy", "inquiry_mail"}),
+}
+MAX_JSON_DEPTH = 8
 SAFE_PATH_RE = re.compile(r"^/[A-Za-z0-9._~/-]*$")
 HOST_RE = re.compile(
     r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*"
@@ -195,9 +241,39 @@ def normalize_referrer_host(raw):
     host = host.strip().lower().rstrip(".")
     if not host or len(host) > MAX_REFERRER_HOST_LEN:
         return None
+    if _referrer_host_is_ip_or_numeric(host):
+        return None
     if not HOST_RE.match(host):
         return None
     return host
+
+
+def _referrer_host_is_ip_or_numeric(host):
+    candidate = host
+    if candidate.startswith("[") and candidate.endswith("]") and len(candidate) > 2:
+        candidate = candidate[1:-1]
+    if candidate.isdigit():
+        return True
+    try:
+        ipaddress.ip_address(candidate)
+        return True
+    except ValueError:
+        return False
+
+
+def _json_exceeds_depth(obj, limit=MAX_JSON_DEPTH):
+    stack = [(obj, 1)]
+    while stack:
+        cur, depth = stack.pop()
+        if depth > limit:
+            return True
+        if isinstance(cur, dict):
+            for val in cur.values():
+                stack.append((val, depth + 1))
+        elif isinstance(cur, list):
+            for val in cur:
+                stack.append((val, depth + 1))
+    return False
 
 
 def parse_event_body(body):
@@ -209,30 +285,37 @@ def parse_event_body(body):
         return None
     try:
         data = json.loads(text)
-    except (ValueError, json.JSONDecodeError):
+    except (RecursionError, ValueError, json.JSONDecodeError):
         return None
-    if not isinstance(data, dict):
-        return None
-    event = data.get("event")
-    if event not in ALLOWED_EVENTS:
-        return None
-    target = ""
-    if "target" in data and data.get("target") is not None:
-        target = data.get("target")
-        if not isinstance(target, str) or not TARGET_RE.match(target):
+    try:
+        if not isinstance(data, dict):
             return None
-    path = normalize_path(data.get("path") if "path" in data else "/")
-    referrer = None
-    if "referrer_host" in data:
-        referrer = normalize_referrer_host(data.get("referrer_host"))
-    internal = data.get("internal") is True
-    return {
-        "event": event,
-        "target": target,
-        "path": path,
-        "referrer_host": referrer,
-        "internal": internal,
-    }
+        if _json_exceeds_depth(data):
+            return None
+        event = data.get("event")
+        if not isinstance(event, str) or event not in ALLOWED_EVENTS:
+            return None
+        target = ""
+        if "target" in data and data.get("target") is not None:
+            target = data.get("target")
+            if not isinstance(target, str):
+                return None
+            if target and target not in ALLOWED_TARGETS.get(event, ()):
+                return None
+        path = normalize_path(data.get("path") if "path" in data else "/")
+        referrer = None
+        if "referrer_host" in data:
+            referrer = normalize_referrer_host(data.get("referrer_host"))
+        internal = data.get("internal") is True
+        return {
+            "event": event,
+            "target": target,
+            "path": path,
+            "referrer_host": referrer,
+            "internal": internal,
+        }
+    except (RecursionError, ValueError, TypeError):
+        return None
 
 
 def build_log_record(parsed, traffic, is_internal, reason):
