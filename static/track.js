@@ -8,6 +8,38 @@
     var LIVE_DEBOUNCE_MS = 1500;
     var lastToolUse = { slug: "", at: 0 };
     var liveTimer = 0;
+    var TOOL_SLUGS = {
+      "ecpay-checkmacvalue": 1,
+      "ecpay-invoice-aes": 1,
+      "ecpay-invoice-request": 1,
+      "einvoice-payload": 1,
+      "newebpay-tradeinfo": 1,
+      "newebpay-tradesha": 1,
+      "webhook-inspector": 1,
+      "api-error-codes": 1,
+      "json-formatter": 1,
+      "url-encode-decode": 1,
+      "taiwan-taxid-carrier": 1,
+      "newebpay-mpg-crypto": 1,
+      "ecpay-einvoice-crypto": 1,
+      "taiwan-vat-calculator": 1
+    };
+    var TOOL_CODES = {
+      "cmv": 1,
+      "aes": 1,
+      "tradeinfo": 1,
+      "tradesha": 1,
+      "invreq": 1,
+      "webhook": 1,
+      "errcodes": 1,
+      "jsonfmt": 1,
+      "urlcodec": 1,
+      "invpayload": 1,
+      "taxid": 1,
+      "newebmpg": 1,
+      "ecinv": 1,
+      "vat": 1
+    };
 
     function safe(fn) {
       try { return fn(); } catch (e) { return undefined; }
@@ -43,22 +75,30 @@
       }) || "";
     }
 
+    function isAllowedToolTarget(target) {
+      return !!(target && (TOOL_SLUGS[target] || TOOL_CODES[target]));
+    }
+
     function toolSlugFromPath() {
       var p = loc.pathname || "";
       var m = /^\/tools\/([a-z0-9][a-z0-9_-]*)\/?$/.exec(p);
-      return m ? m[1] : "";
+      if (!m || !TOOL_SLUGS[m[1]]) return "";
+      return m[1];
     }
 
     function toolTarget(toolEl) {
       var slug = toolSlugFromPath();
       if (slug) return slug;
-      if (toolEl && toolEl.getAttribute) return toolEl.getAttribute("data-tool") || "";
+      var code = "";
+      if (toolEl && toolEl.getAttribute) code = toolEl.getAttribute("data-tool") || "";
+      if (code && TOOL_CODES[code]) return code;
       return "";
     }
 
     function send(event, target) {
       safe(function () {
         if (!event || !target) return;
+        if ((event === "tool_use" || event === "tool_view") && !isAllowedToolTarget(target)) return;
         var payload = {
           event: event,
           target: target,

@@ -413,6 +413,7 @@ class Handler(SimpleHTTPRequestHandler):
             sock = self.connection
             prev_timeout = None
             timed_out = False
+            disconnected = False
             try:
                 if sock is not None:
                     prev_timeout = sock.gettimeout()
@@ -420,12 +421,17 @@ class Handler(SimpleHTTPRequestHandler):
                 body = self.rfile.read(content_length)
             except (socket.timeout, TimeoutError):
                 timed_out = True
+            except (ConnectionResetError, BrokenPipeError, OSError):
+                disconnected = True
             finally:
                 if sock is not None:
                     try:
                         sock.settimeout(prev_timeout)
                     except OSError:
                         pass
+            if disconnected:
+                self.close_connection = True
+                return
             if timed_out:
                 self._send_events_status(408, "Request Timeout")
                 return
@@ -660,7 +666,14 @@ class Handler(SimpleHTTPRequestHandler):
             self._proxy_response = False
 
 
+class QuietThreadingHTTPServer(ThreadingHTTPServer):
+    """Drop default stderr traceback and client address on handler errors."""
+
+    def handle_error(self, request, client_address):
+        return
+
+
 if __name__ == "__main__":
-    ThreadingHTTPServer.daemon_threads = True
-    httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    QuietThreadingHTTPServer.daemon_threads = True
+    httpd = QuietThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     httpd.serve_forever()

@@ -3,6 +3,7 @@
 """Event ingest, classification, log, summary CLI, and build wiring."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import socket
@@ -13,7 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -82,7 +83,8 @@ class EventServerMixin:
         cls.events_dir = events_dir
         os.environ["EINVOICE_EVENTS_DIR"] = events_dir
         cls.port = _free_port()
-        cls.httpd = ThreadingHTTPServer(("127.0.0.1", cls.port), serve.Handler)
+        server_cls = getattr(serve, "QuietThreadingHTTPServer", ThreadingHTTPServer)
+        cls.httpd = server_cls(("127.0.0.1", cls.port), serve.Handler)
         cls.httpd.daemon_threads = True
         cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
         cls.thread.start()
@@ -885,6 +887,138 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         follow = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
         self.assertEqual(follow["status"], 204)
 
+    def test_events_body_read_connection_reset_is_silent(self):
+        import serve
+
+        self.assertEqual(type(self.httpd).__name__, "QuietThreadingHTTPServer")
+        stderr = io.StringIO()
+        escaped = []
+        orig_handle = serve.Handler._handle_events
+
+        def handle_with_reset(handler):
+            real_rfile = handler.rfile
+
+            class ResetReader:
+                def read(self, n=-1):
+                    raise ConnectionResetError("simulated client reset")
+
+                def readline(self, *args, **kwargs):
+                    return real_rfile.readline(*args, **kwargs)
+
+                def __getattr__(self, name):
+                    return getattr(real_rfile, name)
+
+            handler.rfile = ResetReader()
+            try:
+                return orig_handle(handler)
+            except Exception as exc:
+                escaped.append(exc)
+                raise
+
+        with patch.object(serve.Handler, "_handle_events", handle_with_reset):
+            with patch("sys.stderr", stderr):
+                try:
+                    self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
+                except Exception:
+                    pass
+                time.sleep(0.15)
+
+        self.assertEqual(escaped, [])
+        err = stderr.getvalue()
+        self.assertNotIn("Exception occurred", err)
+        self.assertNotIn("Traceback", err)
+        self.assertNotIn("ConnectionResetError", err)
+        self.assertNotIn("127.0.0.1", err)
+        self.assertNotIn(str(self.port), err)
+
+        follow = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
+        self.assertEqual(follow["status"], 204)
+
+    def test_server_handle_error_does_not_print_client_address(self):
+        stderr = io.StringIO()
+        try:
+            raise RuntimeError("probe")
+        except RuntimeError:
+            with patch("sys.stderr", stderr):
+                self.httpd.handle_error(None, ("198.51.100.88", 43210))
+        err = stderr.getvalue()
+        self.assertEqual(err, "")
+        self.assertNotIn("198.51.100.88", err)
+        self.assertNotIn("43210", err)
+        self.assertNotIn("Exception occurred", err)
+        self.assertNotIn("Traceback", err)
+
+        called = {"n": 0}
+
+        def fake_proxy(handler, parsed):
+            called["n"] += 1
+            handler.send_response(204)
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+
+        import serve
+
+        with patch.object(serve.Handler, "_proxy_to_auth", fake_proxy):
+            resp = self.request("GET", "/member")
+        self.assertEqual(called["n"], 1)
+        self.assertEqual(resp["status"], 204)
+
+    def test_expired_event_logs_are_removed_on_write(self):
+        import events_ingest
+
+        events_ingest.reset_for_tests()
+        directory = Path(self.events_dir)
+        directory.mkdir(parents=True, exist_ok=True)
+        today = datetime.now(timezone.utc).date()
+        expired = (today - timedelta(days=91)).isoformat()
+        keep_edge = (today - timedelta(days=90)).isoformat()
+        recent = (today - timedelta(days=1)).isoformat()
+        expired_path = directory / (expired + ".jsonl")
+        edge_path = directory / (keep_edge + ".jsonl")
+        recent_path = directory / (recent + ".jsonl")
+        other_txt = directory / "notes.txt"
+        other_bak = directory / (expired + ".jsonl.bak")
+        other_name = directory / "events.jsonl"
+        expired_path.write_text("{}\n", encoding="utf-8")
+        edge_path.write_text("{}\n", encoding="utf-8")
+        recent_path.write_text("{}\n", encoding="utf-8")
+        other_txt.write_text("keep-me", encoding="utf-8")
+        other_bak.write_text("keep-bak", encoding="utf-8")
+        other_name.write_text("keep-name", encoding="utf-8")
+
+        resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
+        self.assertEqual(resp["status"], 204)
+        self.assertFalse(expired_path.exists())
+        self.assertTrue(edge_path.is_file())
+        self.assertTrue(recent_path.is_file())
+        self.assertTrue(other_txt.is_file())
+        self.assertEqual(other_txt.read_text(encoding="utf-8"), "keep-me")
+        self.assertTrue(other_bak.is_file())
+        self.assertTrue(other_name.is_file())
+        self.assertTrue(self.today_log().is_file())
+
+        expired_path.write_text("{}\n", encoding="utf-8")
+        resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
+        self.assertEqual(resp["status"], 204)
+        self.assertTrue(expired_path.is_file(), "cleanup should run at most once per UTC day")
+
+        for path in (expired_path, edge_path, recent_path, other_txt, other_bak, other_name):
+            if path.exists():
+                path.unlink()
+
+    def test_cleanup_failure_still_returns_204(self):
+        import events_ingest
+
+        events_ingest.reset_for_tests()
+
+        def boom(*_a, **_k):
+            raise OSError("cleanup exploded")
+
+        with patch.object(events_ingest.os, "listdir", side_effect=boom):
+            resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
+        self.assertEqual(resp["status"], 204)
+        self.assertEqual(self.read_events()[-1]["target"], "json-formatter")
+
 
 class EventsSummaryCliTests(unittest.TestCase):
     def test_summary_separates_traffic_and_skips_bad_lines(self):
@@ -1201,6 +1335,150 @@ Promise.resolve(sent[0].blob.text ? sent[0].blob.text() : sent[0].blob).then(tex
   }
   console.log("ok");
 }).catch(err => { console.error(err); process.exit(7); });
+"""
+        proc = subprocess.run(
+            ["node", "-e", script, str(ROOT / "static" / "track.js")],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertIn("ok", proc.stdout)
+
+    def test_track_js_skips_non_allowlisted_tool_targets(self):
+        for path in (ROOT / "static" / "track.js", ROOT / "public" / "assets" / "track.js"):
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("ecpay-checkmacvalue", text, str(path))
+            self.assertIn("taiwan-vat-calculator", text, str(path))
+            self.assertIn('"cmv"', text, str(path))
+            self.assertIn('"vat"', text, str(path))
+
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+
+function matches(el, sel) {
+  if (!el || el.nodeType !== 1) return false;
+  return sel.split(",").map(s => s.trim()).some(part => matchOne(el, part));
+}
+function matchOne(el, sel) {
+  if (sel === "a[href]") return el.tagName === "A" && el.attrs.href != null;
+  if (sel.startsWith("#")) return el.attrs.id === sel.slice(1);
+  if (sel.startsWith(".")) return (" " + (el.attrs.class || "") + " ").indexOf(" " + sel.slice(1) + " ") >= 0;
+  const attr = /^\[([^=\]]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]+)))?\]$/.exec(sel);
+  if (attr) {
+    const name = attr[1];
+    if (el.attrs[name] == null) return false;
+    const want = attr[2] || attr[3] || attr[4];
+    return want == null || String(el.attrs[name]) === want;
+  }
+  const compound = sel.split(/(?=[.#\[])/);
+  return compound.every(bit => !bit || matchOne(el, bit) || (bit[0] !== "." && bit[0] !== "#" && bit[0] !== "[" && el.tagName === bit.toUpperCase()));
+}
+function el(tag, attrs, parent) {
+  const node = {
+    nodeType: 1,
+    tagName: String(tag).toUpperCase(),
+    attrs: Object.assign({}, attrs || {}),
+    parentElement: parent || null,
+    children: [],
+    getAttribute(name) { return this.attrs[name] != null ? String(this.attrs[name]) : null; },
+    closest(sel) {
+      let n = this;
+      while (n) {
+        if (matches(n, sel)) return n;
+        n = n.parentElement;
+      }
+      return null;
+    },
+    contains(other) {
+      let n = other;
+      while (n) {
+        if (n === this) return true;
+        n = n.parentElement;
+      }
+      return false;
+    }
+  };
+  if (parent) parent.children.push(node);
+  return node;
+}
+
+function runCase(pathname, dataTool) {
+  const sent = [];
+  const listeners = { click: [] };
+  const toolEl = dataTool ? el("div", { "data-tool": dataTool, "data-run": "" }) : null;
+  const runBtn = toolEl ? el("button", { "data-run": "" }, toolEl) : null;
+  const document = {
+    referrer: "",
+    addEventListener(type, fn) { if (type === "click") listeners.click.push(fn); },
+    querySelector(sel) { return sel === "[data-tool]" ? toolEl : null; }
+  };
+  const windowObj = {
+    location: { pathname, href: "https://einvoice.tmfdesk.com" + pathname, search: "", origin: "https://einvoice.tmfdesk.com" },
+    localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} }
+  };
+  const context = {
+    document,
+    window: windowObj,
+    location: windowObj.location,
+    localStorage: windowObj.localStorage,
+    navigator: { sendBeacon(url, blob) { sent.push({ url, blob }); return true; } },
+    Blob, URL, Date, JSON, decodeURIComponent, encodeURIComponent, setTimeout, clearTimeout
+  };
+  context.window = context;
+  context.document = document;
+  vm.createContext(context);
+  vm.runInContext(src, context);
+  if (runBtn) listeners.click.forEach(fn => fn({ target: runBtn, key: "" }));
+  return sent;
+}
+
+function payloadOf(item) {
+  return item.blob.text ? item.blob.text() : Promise.resolve(String(item.blob));
+}
+
+(async function () {
+  const badPath = await Promise.all(runCase("/tools/not-a-real-tool/", "evil-tool").map(payloadOf));
+  if (badPath.length) {
+    console.error("non-allowlisted path/data-tool sent", badPath);
+    process.exit(2);
+  }
+  const badCode = await Promise.all(runCase("/", "0912345678").map(payloadOf));
+  if (badCode.length) {
+    console.error("non-allowlisted data-tool sent", badCode);
+    process.exit(3);
+  }
+  const good = runCase("/tools/json-formatter/", "jsonfmt");
+  if (!good.length) {
+    console.error("allowlisted tool did not send");
+    process.exit(4);
+  }
+  const payloads = await Promise.all(good.map(payloadOf));
+  const parsed = payloads.map(text => JSON.parse(String(text)));
+  if (!parsed.some(p => p.event === "tool_view" && p.target === "json-formatter")) {
+    console.error("missing allowlisted tool_view", parsed);
+    process.exit(5);
+  }
+  if (!parsed.some(p => p.event === "tool_use" && p.target === "json-formatter")) {
+    console.error("missing allowlisted tool_use", parsed);
+    process.exit(6);
+  }
+  if (parsed.some(p => (p.event === "tool_view" || p.event === "tool_use") && p.target === "not-a-real-tool")) {
+    console.error("bad target leaked", parsed);
+    process.exit(7);
+  }
+  const codeOnly = runCase("/", "cmv");
+  const codePayloads = await Promise.all(codeOnly.map(payloadOf));
+  const codeParsed = codePayloads.map(text => JSON.parse(String(text)));
+  if (!codeParsed.some(p => p.event === "tool_view" && p.target === "cmv")) {
+    console.error("allowlisted data-tool fallback missing", codeParsed);
+    process.exit(8);
+  }
+  console.log("ok");
+})().catch(err => { console.error(err); process.exit(9); });
 """
         proc = subprocess.run(
             ["node", "-e", script, str(ROOT / "static" / "track.js")],

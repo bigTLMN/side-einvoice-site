@@ -9,12 +9,13 @@ import os
 import re
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 MAX_BODY_BYTES = 2048
 BODY_READ_TIMEOUT = 5
 MAX_DAILY_BYTES = 10 * 1024 * 1024
+RETENTION_DAYS = 90
 RATE_LIMIT_PER_MIN = 600
 MAX_PATH_LEN = 200
 MAX_REFERRER_HOST_LEN = 253
@@ -78,6 +79,7 @@ ALLOWED_TARGETS = {
 }
 MAX_JSON_DEPTH = 8
 SAFE_PATH_RE = re.compile(r"^/[A-Za-z0-9._~/-]*$")
+EVENT_LOG_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.jsonl$")
 HOST_RE = re.compile(
     r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*"
     r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
@@ -107,6 +109,7 @@ _LOCK = threading.Lock()
 _RATE_TIMES = []
 _PAGE_PATHS = None
 _PAGE_PATHS_LOCK = threading.Lock()
+_LAST_CLEANUP_DAY = None
 UNKNOWN_PATH = "/other"
 
 
@@ -118,9 +121,10 @@ def events_dir():
 
 
 def reset_for_tests():
-    global _PAGE_PATHS
+    global _PAGE_PATHS, _LAST_CLEANUP_DAY
     with _LOCK:
         _RATE_TIMES[:] = []
+        _LAST_CLEANUP_DAY = None
     with _PAGE_PATHS_LOCK:
         _PAGE_PATHS = None
 
@@ -443,6 +447,36 @@ def _rate_allow():
     return True
 
 
+def _cleanup_expired_event_logs(directory):
+    """Delete YYYY-MM-DD.jsonl files older than RETENTION_DAYS. Silent on failure."""
+    global _LAST_CLEANUP_DAY
+    today = datetime.now(timezone.utc).date()
+    today_key = today.isoformat()
+    if _LAST_CLEANUP_DAY == today_key:
+        return
+    _LAST_CLEANUP_DAY = today_key
+    try:
+        cutoff = today - timedelta(days=RETENTION_DAYS)
+        for name in os.listdir(directory):
+            match = EVENT_LOG_NAME_RE.match(name)
+            if not match:
+                continue
+            try:
+                file_day = datetime.strptime(match.group(1), "%Y-%m-%d").date()
+            except ValueError:
+                continue
+            if file_day >= cutoff:
+                continue
+            path = os.path.join(directory, name)
+            try:
+                if os.path.isfile(path):
+                    os.remove(path)
+            except OSError:
+                pass
+    except Exception:
+        pass
+
+
 def append_event(record):
     """Append one JSONL row. Over-limit or size-capped writes are dropped."""
     directory = events_dir()
@@ -454,6 +488,10 @@ def append_event(record):
         if not _rate_allow():
             return False
         _ensure_dir(directory)
+        try:
+            _cleanup_expired_event_logs(directory)
+        except Exception:
+            pass
         try:
             size = os.path.getsize(path)
         except OSError:
