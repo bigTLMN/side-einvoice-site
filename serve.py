@@ -372,7 +372,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_header(key, val)
         if code != 204:
             self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(len(body)))
         # Cache-Control / X-Robots-Tag 由 end_headers 對 /api* 統一加上，避免重複。
         self.end_headers()
         if self.command != "HEAD" and body:

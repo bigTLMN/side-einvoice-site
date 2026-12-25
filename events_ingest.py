@@ -84,6 +84,7 @@ HOST_RE = re.compile(
     r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*"
     r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
 )
+EMBEDDED_IPV4_RE = re.compile(r"(?<!\d)\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}(?!\d)")
 BOT_SUBSTRINGS = (
     "headlesschrome",
     "playwright",
@@ -341,6 +342,8 @@ def _referrer_host_is_ip_or_numeric(host):
     for label in labels:
         if label.isdigit() or _label_is_hex_ip_form(label):
             return True
+    if EMBEDDED_IPV4_RE.search(candidate):
+        return True
     return False
 
 

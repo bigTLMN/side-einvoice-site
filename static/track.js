@@ -149,6 +149,17 @@
       send("tool_use", target);
     }
 
+    function isErrcodesSearchInput(el, toolEl) {
+      var code = "";
+      var id = "";
+      if (toolEl && toolEl.getAttribute) code = toolEl.getAttribute("data-tool") || "";
+      if (el) {
+        if (el.getAttribute) id = el.getAttribute("id") || "";
+        if (!id && el.id) id = String(el.id);
+      }
+      return code === "errcodes" && id === "err-q";
+    }
+
     function closest(el, sel) {
       if (!el) return null;
       if (el.nodeType !== 1) el = el.parentElement;
@@ -324,7 +335,14 @@
         if (ev.target && ev.target.tagName) tag = String(ev.target.tagName).toUpperCase();
         /* textarea Enter is a newline unless the tool run combo (Ctrl/Meta) is used. */
         if (tag === "TEXTAREA" && !combo) return;
-        if (combo || (tag === "INPUT" && !ev.shiftKey)) recordToolUse(toolEl);
+        if (combo) {
+          recordToolUse(toolEl);
+          return;
+        }
+        /* Plain Enter counts as search only on the API error-code query box. */
+        if (tag === "INPUT" && !ev.shiftKey && isErrcodesSearchInput(ev.target, toolEl)) {
+          recordToolUse(toolEl);
+        }
       });
     }
 

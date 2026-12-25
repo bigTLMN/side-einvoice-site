@@ -226,7 +226,7 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             self.assertEqual(resp["status"], 204, ctype)
             self.assertEqual(resp["body"], b"")
             cl = [v for k, v in resp["raw_headers"] if k.lower() == "content-length"]
-            self.assertEqual(cl, ["0"], ctype)
+            self.assertEqual(cl, [], ctype)
             self.assert_api_headers(resp)
         events = self.read_events()
         self.assertGreaterEqual(len(events), 4)
@@ -260,6 +260,10 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             resp = self.request(method, "/api/events", headers={"User-Agent": BROWSER_UA})
             self.assertEqual(resp["status"], 405, method)
             self.assert_api_headers(resp, expect_allow="POST")
+            cl = [v for k, v in resp["raw_headers"] if k.lower() == "content-length"]
+            self.assertEqual(len(cl), 1, method)
+            if method != "HEAD":
+                self.assertEqual(cl, [str(len(resp["body"]))], method)
 
     def test_missing_content_length_is_411(self):
         raw = (
@@ -270,9 +274,13 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             b"\r\n"
         )
         data = self.raw_request(raw)
-        self.assertIn(b"411", data.split(b"\r\n", 1)[0])
-        self.assertIn(b"Cache-Control: no-store", data)
-        self.assertIn(b"X-Robots-Tag: noindex, nofollow", data)
+        header_blob = data.split(b"\r\n\r\n", 1)[0]
+        self.assertIn(b"411", header_blob.split(b"\r\n", 1)[0])
+        self.assertIn(b"Content-Length:", header_blob)
+        self.assertEqual(header_blob.lower().count(b"cache-control:"), 1)
+        self.assertEqual(header_blob.lower().count(b"x-robots-tag:"), 1)
+        self.assertIn(b"Cache-Control: no-store", header_blob)
+        self.assertIn(b"X-Robots-Tag: noindex, nofollow", header_blob)
 
     def test_transfer_encoding_is_400(self):
         raw = (
@@ -305,6 +313,8 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         resp = self.post_event(body)
         self.assertEqual(resp["status"], 413)
         self.assert_api_headers(resp)
+        cl = [v for k, v in resp["raw_headers"] if k.lower() == "content-length"]
+        self.assertEqual(cl, [str(len(resp["body"]))])
         self.assertEqual(self.read_events(), [])
 
     def test_wrong_content_type_is_415(self):
@@ -314,6 +324,8 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         )
         self.assertEqual(resp["status"], 415)
         self.assert_api_headers(resp)
+        cl = [v for k, v in resp["raw_headers"] if k.lower() == "content-length"]
+        self.assertEqual(cl, [str(len(resp["body"]))])
 
     def test_bad_json_array_unknown_event_illegal_target_are_400(self):
         cases = [
@@ -329,6 +341,8 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             resp = self.post_event(body)
             self.assertEqual(resp["status"], 400, body)
             self.assert_api_headers(resp)
+            cl = [v for k, v in resp["raw_headers"] if k.lower() == "content-length"]
+            self.assertEqual(cl, [str(len(resp["body"]))], body)
         self.assertEqual(self.read_events(), [])
 
     def test_extra_pii_fields_are_not_written(self):
@@ -730,6 +744,39 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             self.assertEqual(resp["status"], 204, host)
             row = self.read_events()[-1]
             self.assertNotIn("referrer_host", row, host)
+
+        for host in ("news.example.com", "www.google.com", "news2.example.com"):
+            resp = self.post_event(
+                {
+                    "event": "tool_view",
+                    "target": "json-formatter",
+                    "path": "/",
+                    "referrer_host": host,
+                }
+            )
+            self.assertEqual(resp["status"], 204, host)
+            self.assertEqual(self.read_events()[-1].get("referrer_host"), host, host)
+
+    def test_referrer_host_embedded_ipv4_form_is_dropped(self):
+        dropped = [
+            "192-168-1-1.sslip.io",
+            "http://192-168-1-1.sslip.io/path",
+            "ip-203-0-113-42.example.com",
+            "10-0-0-1.nip.io",
+            "192.168.1.1.sslip.io",
+            "host-1.2.3.4.example.com",
+            "192-168.1-1.example.com",
+        ]
+        for host in dropped:
+            resp = self.post_event(
+                {"event": "tool_view", "target": "json-formatter", "path": "/", "referrer_host": host}
+            )
+            self.assertEqual(resp["status"], 204, host)
+            row = self.read_events()[-1]
+            self.assertNotIn("referrer_host", row, host)
+            dumped = json.dumps(row)
+            self.assertNotIn("192-168-1-1", dumped, host)
+            self.assertNotIn("203-0-113-42", dumped, host)
 
         for host in ("news.example.com", "www.google.com", "news2.example.com"):
             resp = self.post_event(
@@ -1641,7 +1688,7 @@ advance(1500);
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
         self.assertIn("ok", proc.stdout)
 
-    def test_track_js_records_plain_enter_on_tool_input(self):
+    def test_track_js_records_plain_enter_on_errcodes_search_input(self):
         script = r"""
 const fs = require("fs");
 const vm = require("vm");
@@ -1753,6 +1800,124 @@ function uses() {
   }
   console.log("ok");
 })().catch(err => { console.error(err); process.exit(7); });
+"""
+        proc = subprocess.run(
+            ["node", "-e", script, str(ROOT / "static" / "track.js")],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertIn("ok", proc.stdout)
+
+    def test_track_js_plain_enter_only_records_errcodes_search(self):
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+const sent = [];
+const listeners = {};
+let now = 3000000;
+function matches(el, sel) {
+  if (!el || el.nodeType !== 1) return false;
+  return sel.split(",").map(s => s.trim()).some(part => matchOne(el, part));
+}
+function matchOne(el, sel) {
+  const attr = /^\[([^=\]]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]+)))?\]$/.exec(sel);
+  if (attr) {
+    const name = attr[1];
+    if (el.attrs[name] == null) return false;
+    const want = attr[2] || attr[3] || attr[4];
+    return want == null || String(el.attrs[name]) === want;
+  }
+  return el.tagName === String(sel).toUpperCase();
+}
+function el(tag, attrs, parent) {
+  return {
+    nodeType: 1,
+    tagName: String(tag).toUpperCase(),
+    id: (attrs && attrs.id) || "",
+    attrs: Object.assign({}, attrs || {}),
+    parentElement: parent || null,
+    getAttribute(name) { return this.attrs[name] != null ? String(this.attrs[name]) : null; },
+    closest(sel) {
+      let n = this;
+      while (n) {
+        if (matches(n, sel)) return n;
+        n = n.parentElement;
+      }
+      return null;
+    }
+  };
+}
+const errTool = el("div", { "data-tool": "errcodes" });
+const errInput = el("input", { id: "err-q", type: "search" }, errTool);
+const taxidTool = el("div", { "data-tool": "taxid" });
+const taxidInput = el("input", { id: "twid-single" }, taxidTool);
+const jsonTool = el("div", { "data-tool": "jsonfmt" });
+const jsonInput = el("input", { id: "json-q" }, jsonTool);
+const jsonArea = el("textarea", { id: "json-in" }, jsonTool);
+const document = {
+  referrer: "",
+  addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+  querySelector(sel) { return sel === "[data-tool]" ? errTool : null; }
+};
+const windowObj = {
+  location: { pathname: "/tools/api-error-codes/", href: "https://einvoice.tmfdesk.com/tools/api-error-codes/", search: "", origin: "https://einvoice.tmfdesk.com" },
+  localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} }
+};
+const context = {
+  document,
+  window: windowObj,
+  location: windowObj.location,
+  localStorage: windowObj.localStorage,
+  navigator: { sendBeacon(url, blob) { sent.push({ url, blob }); return true; } },
+  Blob, URL, Date: { now() { return now; } }, JSON,
+  decodeURIComponent, encodeURIComponent, setTimeout, clearTimeout
+};
+context.window = context;
+context.document = document;
+vm.createContext(context);
+vm.runInContext(src, context);
+function key(target, extra) {
+  const ev = Object.assign({ target, key: "Enter", ctrlKey: false, metaKey: false, shiftKey: false }, extra || {});
+  (listeners.keydown || []).forEach(fn => fn(ev));
+}
+function uses() {
+  return Promise.all(sent.map(item => item.blob.text())).then(texts => texts.map(t => JSON.parse(String(t))).filter(p => p.event === "tool_use"));
+}
+(async function () {
+  sent.length = 0;
+  key(taxidInput);
+  key(jsonInput);
+  key(jsonArea);
+  if ((await uses()).length) {
+    console.error("plain Enter on non-errcodes tool recorded tool_use", await uses());
+    process.exit(2);
+  }
+  key(errInput);
+  let got = await uses();
+  if (got.length !== 1 || got[0].target !== "api-error-codes") {
+    console.error("plain Enter on #err-q did not record", got);
+    process.exit(3);
+  }
+  now += 2100;
+  key(taxidInput, { ctrlKey: true });
+  got = await uses();
+  if (got.length !== 2) {
+    console.error("Ctrl+Enter on other tool input should record", got);
+    process.exit(4);
+  }
+  now += 2100;
+  key(jsonArea, { metaKey: true });
+  got = await uses();
+  if (got.length !== 3) {
+    console.error("Meta+Enter on textarea should still record", got);
+    process.exit(5);
+  }
+  console.log("ok");
+})().catch(err => { console.error(err); process.exit(6); });
 """
         proc = subprocess.run(
             ["node", "-e", script, str(ROOT / "static" / "track.js")],
