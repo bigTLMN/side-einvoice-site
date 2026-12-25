@@ -8,7 +8,18 @@
     var LIVE_DEBOUNCE_MS = 1500;
     var lastToolUse = { slug: "", at: 0 };
     var liveTimer = 0;
-    var TOOL_SLUGS = {
+    function allowMap(src) {
+      var out = Object.create(null);
+      var key;
+      for (key in src) {
+        if (Object.prototype.hasOwnProperty.call(src, key)) out[key] = src[key];
+      }
+      return out;
+    }
+    function isAllowlisted(map, key) {
+      return !!(key && Object.prototype.hasOwnProperty.call(map, key) && map[key]);
+    }
+    var TOOL_SLUGS = allowMap({
       "ecpay-checkmacvalue": 1,
       "ecpay-invoice-aes": 1,
       "ecpay-invoice-request": 1,
@@ -23,8 +34,8 @@
       "newebpay-mpg-crypto": 1,
       "ecpay-einvoice-crypto": 1,
       "taiwan-vat-calculator": 1
-    };
-    var TOOL_CODES = {
+    });
+    var TOOL_CODES = allowMap({
       "cmv": 1,
       "aes": 1,
       "tradeinfo": 1,
@@ -39,7 +50,7 @@
       "newebmpg": 1,
       "ecinv": 1,
       "vat": 1
-    };
+    });
 
     function safe(fn) {
       try { return fn(); } catch (e) { return undefined; }
@@ -76,13 +87,13 @@
     }
 
     function isAllowedToolTarget(target) {
-      return !!(target && (TOOL_SLUGS[target] || TOOL_CODES[target]));
+      return isAllowlisted(TOOL_SLUGS, target) || isAllowlisted(TOOL_CODES, target);
     }
 
     function toolSlugFromPath() {
       var p = loc.pathname || "";
       var m = /^\/tools\/([a-z0-9][a-z0-9_-]*)\/?$/.exec(p);
-      if (!m || !TOOL_SLUGS[m[1]]) return "";
+      if (!m || !isAllowlisted(TOOL_SLUGS, m[1])) return "";
       return m[1];
     }
 
@@ -91,7 +102,7 @@
       if (slug) return slug;
       var code = "";
       if (toolEl && toolEl.getAttribute) code = toolEl.getAttribute("data-tool") || "";
-      if (code && TOOL_CODES[code]) return code;
+      if (isAllowlisted(TOOL_CODES, code)) return code;
       return "";
     }
 
@@ -306,10 +317,14 @@
     function onKey(ev) {
       safe(function () {
         if (ev.key !== "Enter") return;
-        if (!(ev.ctrlKey || ev.metaKey)) return;
         var toolEl = closest(ev.target, "[data-tool]");
         if (!toolEl) return;
-        recordToolUse(toolEl);
+        var combo = ev.ctrlKey || ev.metaKey;
+        var tag = "";
+        if (ev.target && ev.target.tagName) tag = String(ev.target.tagName).toUpperCase();
+        /* textarea Enter is a newline unless the tool run combo (Ctrl/Meta) is used. */
+        if (tag === "TEXTAREA" && !combo) return;
+        if (combo || (tag === "INPUT" && !ev.shiftKey)) recordToolUse(toolEl);
       });
     }
 
@@ -317,7 +332,6 @@
     d.addEventListener("click", onClick, true);
     d.addEventListener("keydown", onKey, true);
     d.addEventListener("input", onLiveInput, true);
-    d.addEventListener("change", onLiveInput, true);
 
     safe(function () {
       var toolEl = d.querySelector("[data-tool]");

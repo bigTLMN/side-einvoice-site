@@ -714,6 +714,35 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         self.assertEqual(resp["status"], 204)
         self.assertEqual(self.read_events()[-1].get("referrer_host"), "news.example.com")
 
+    def test_referrer_host_any_numeric_or_hex_label_is_dropped(self):
+        dropped = [
+            "127.0.0.1.nip.io",
+            "http://127.0.0.1.nip.io/path",
+            "foo.123.bar.com",
+            "8.8.8.8.example.com",
+            "0x7f.example.com",
+            "0x.example.com",
+        ]
+        for host in dropped:
+            resp = self.post_event(
+                {"event": "tool_view", "target": "json-formatter", "path": "/", "referrer_host": host}
+            )
+            self.assertEqual(resp["status"], 204, host)
+            row = self.read_events()[-1]
+            self.assertNotIn("referrer_host", row, host)
+
+        for host in ("news.example.com", "www.google.com", "news2.example.com"):
+            resp = self.post_event(
+                {
+                    "event": "tool_view",
+                    "target": "json-formatter",
+                    "path": "/",
+                    "referrer_host": host,
+                }
+            )
+            self.assertEqual(resp["status"], 204, host)
+            self.assertEqual(self.read_events()[-1].get("referrer_host"), host, host)
+
     def test_omitted_null_empty_or_unknown_target_is_400(self):
         cases = [
             {"event": "tool_view", "path": "/"},
@@ -1479,6 +1508,354 @@ function payloadOf(item) {
   }
   console.log("ok");
 })().catch(err => { console.error(err); process.exit(9); });
+"""
+        proc = subprocess.run(
+            ["node", "-e", script, str(ROOT / "static" / "track.js")],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertIn("ok", proc.stdout)
+
+    def test_track_js_live_tools_listen_input_not_change(self):
+        text = (ROOT / "static" / "track.js").read_text(encoding="utf-8")
+        self.assertIn('d.addEventListener("input", onLiveInput, true);', text)
+        self.assertNotIn('d.addEventListener("change", onLiveInput, true);', text)
+
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+const sent = [];
+const listeners = {};
+let now = 1000000;
+const timers = [];
+function setTimeoutFake(fn, ms) {
+  const id = timers.length + 1;
+  timers.push({ id, fn, at: now + (ms || 0) });
+  return id;
+}
+function clearTimeoutFake(id) {
+  const i = timers.findIndex(t => t.id === id);
+  if (i >= 0) timers.splice(i, 1);
+}
+function advance(ms) {
+  now += ms;
+  const due = timers.filter(t => t.at <= now).sort((a, b) => a.at - b.at);
+  for (let i = timers.length - 1; i >= 0; i--) {
+    if (timers[i].at <= now) timers.splice(i, 1);
+  }
+  due.forEach(t => t.fn());
+}
+function matches(el, sel) {
+  if (!el || el.nodeType !== 1) return false;
+  return sel.split(",").map(s => s.trim()).some(part => matchOne(el, part));
+}
+function matchOne(el, sel) {
+  const attr = /^\[([^=\]]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]+)))?\]$/.exec(sel);
+  if (attr) {
+    const name = attr[1];
+    if (el.attrs[name] == null) return false;
+    const want = attr[2] || attr[3] || attr[4];
+    return want == null || String(el.attrs[name]) === want;
+  }
+  return el.tagName === String(sel).toUpperCase();
+}
+function el(tag, attrs, parent) {
+  const node = {
+    nodeType: 1,
+    tagName: String(tag).toUpperCase(),
+    attrs: Object.assign({}, attrs || {}),
+    parentElement: parent || null,
+    getAttribute(name) { return this.attrs[name] != null ? String(this.attrs[name]) : null; },
+    closest(sel) {
+      let n = this;
+      while (n) {
+        if (matches(n, sel)) return n;
+        n = n.parentElement;
+      }
+      return null;
+    }
+  };
+  return node;
+}
+const toolEl = el("div", { "data-tool": "taxid" });
+const inputEl = el("input", { id: "twid-single" }, toolEl);
+const document = {
+  referrer: "",
+  addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+  querySelector(sel) { return sel === "[data-tool]" ? toolEl : null; }
+};
+const windowObj = {
+  location: { pathname: "/tools/taiwan-taxid-carrier/", href: "https://einvoice.tmfdesk.com/tools/taiwan-taxid-carrier/", search: "", origin: "https://einvoice.tmfdesk.com" },
+  localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} }
+};
+const context = {
+  document,
+  window: windowObj,
+  location: windowObj.location,
+  localStorage: windowObj.localStorage,
+  navigator: { sendBeacon(url, blob) { sent.push({ url, blob }); return true; } },
+  Blob, URL, Date: { now() { return now; } }, JSON,
+  decodeURIComponent, encodeURIComponent,
+  setTimeout: setTimeoutFake, clearTimeout: clearTimeoutFake
+};
+context.window = context;
+context.document = document;
+vm.createContext(context);
+vm.runInContext(src, context);
+if ((listeners.change || []).length) {
+  console.error("live tracker still listens to change", listeners.change.length);
+  process.exit(2);
+}
+(listeners.input || []).forEach(fn => fn({ target: inputEl, type: "input" }));
+advance(1500);
+(async function () {
+  const afterInput = await Promise.all(sent.map(item => item.blob.text()));
+  const uses = afterInput.map(t => JSON.parse(String(t))).filter(p => p.event === "tool_use");
+  if (uses.length !== 1) {
+    console.error("expected one tool_use after input debounce", uses);
+    process.exit(3);
+  }
+  advance(2100);
+  (listeners.change || []).forEach(fn => fn({ target: inputEl, type: "change" }));
+  advance(1500);
+  const afterChange = await Promise.all(sent.map(item => item.blob.text()));
+  const uses2 = afterChange.map(t => JSON.parse(String(t))).filter(p => p.event === "tool_use");
+  if (uses2.length !== 1) {
+    console.error("change after blur duplicated tool_use", uses2);
+    process.exit(4);
+  }
+  console.log("ok");
+})().catch(err => { console.error(err); process.exit(5); });
+"""
+        proc = subprocess.run(
+            ["node", "-e", script, str(ROOT / "static" / "track.js")],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertIn("ok", proc.stdout)
+
+    def test_track_js_records_plain_enter_on_tool_input(self):
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+const sent = [];
+const listeners = {};
+let now = 2000000;
+function matches(el, sel) {
+  if (!el || el.nodeType !== 1) return false;
+  return sel.split(",").map(s => s.trim()).some(part => matchOne(el, part));
+}
+function matchOne(el, sel) {
+  const attr = /^\[([^=\]]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]+)))?\]$/.exec(sel);
+  if (attr) {
+    const name = attr[1];
+    if (el.attrs[name] == null) return false;
+    const want = attr[2] || attr[3] || attr[4];
+    return want == null || String(el.attrs[name]) === want;
+  }
+  return el.tagName === String(sel).toUpperCase();
+}
+function el(tag, attrs, parent) {
+  return {
+    nodeType: 1,
+    tagName: String(tag).toUpperCase(),
+    attrs: Object.assign({}, attrs || {}),
+    parentElement: parent || null,
+    getAttribute(name) { return this.attrs[name] != null ? String(this.attrs[name]) : null; },
+    closest(sel) {
+      let n = this;
+      while (n) {
+        if (matches(n, sel)) return n;
+        n = n.parentElement;
+      }
+      return null;
+    },
+    contains(other) {
+      let n = other;
+      while (n) {
+        if (n === this) return true;
+        n = n.parentElement;
+      }
+      return false;
+    }
+  };
+}
+const toolEl = el("div", { "data-tool": "errcodes" });
+const inputEl = el("input", { id: "err-q", type: "search" }, toolEl);
+const areaEl = el("textarea", { id: "json-in" }, toolEl);
+const document = {
+  referrer: "",
+  addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+  querySelector(sel) { return sel === "[data-tool]" ? toolEl : null; }
+};
+const windowObj = {
+  location: { pathname: "/tools/api-error-codes/", href: "https://einvoice.tmfdesk.com/tools/api-error-codes/", search: "", origin: "https://einvoice.tmfdesk.com" },
+  localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} }
+};
+const context = {
+  document,
+  window: windowObj,
+  location: windowObj.location,
+  localStorage: windowObj.localStorage,
+  navigator: { sendBeacon(url, blob) { sent.push({ url, blob }); return true; } },
+  Blob, URL, Date: { now() { return now; } }, JSON,
+  decodeURIComponent, encodeURIComponent, setTimeout, clearTimeout
+};
+context.window = context;
+context.document = document;
+vm.createContext(context);
+vm.runInContext(src, context);
+function key(target, extra) {
+  const ev = Object.assign({ target, key: "Enter", ctrlKey: false, metaKey: false, shiftKey: false }, extra || {});
+  (listeners.keydown || []).forEach(fn => fn(ev));
+}
+function uses() {
+  return Promise.all(sent.map(item => item.blob.text())).then(texts => texts.map(t => JSON.parse(String(t))).filter(p => p.event === "tool_use"));
+}
+(async function () {
+  sent.length = 0;
+  key(areaEl);
+  if ((await uses()).length) {
+    console.error("textarea Enter recorded tool_use");
+    process.exit(2);
+  }
+  key(inputEl, { shiftKey: true });
+  if ((await uses()).length) {
+    console.error("Shift+Enter on input recorded tool_use");
+    process.exit(3);
+  }
+  key(inputEl);
+  let got = await uses();
+  if (got.length !== 1 || got[0].target !== "api-error-codes") {
+    console.error("plain Enter on tool input did not record", got);
+    process.exit(4);
+  }
+  key(inputEl);
+  got = await uses();
+  if (got.length !== 1) {
+    console.error("same-tool 2s cooldown missed", got);
+    process.exit(5);
+  }
+  now += 2100;
+  key(areaEl, { ctrlKey: true });
+  got = await uses();
+  if (got.length !== 2) {
+    console.error("Ctrl+Enter on textarea should still record", got);
+    process.exit(6);
+  }
+  console.log("ok");
+})().catch(err => { console.error(err); process.exit(7); });
+"""
+        proc = subprocess.run(
+            ["node", "-e", script, str(ROOT / "static" / "track.js")],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertIn("ok", proc.stdout)
+
+    def test_track_js_allowlist_rejects_inherited_object_keys(self):
+        text = (ROOT / "static" / "track.js").read_text(encoding="utf-8")
+        self.assertTrue(
+            "Object.create(null)" in text
+            or "Object.prototype.hasOwnProperty.call" in text,
+            "allowlist must not use inherited object property lookup",
+        )
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+
+function matches(el, sel) {
+  if (!el || el.nodeType !== 1) return false;
+  return sel.split(",").map(s => s.trim()).some(part => matchOne(el, part));
+}
+function matchOne(el, sel) {
+  const attr = /^\[([^=\]]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]+)))?\]$/.exec(sel);
+  if (attr) {
+    const name = attr[1];
+    if (el.attrs[name] == null) return false;
+    const want = attr[2] || attr[3] || attr[4];
+    return want == null || String(el.attrs[name]) === want;
+  }
+  return false;
+}
+function el(tag, attrs, parent) {
+  const node = {
+    nodeType: 1,
+    tagName: String(tag).toUpperCase(),
+    attrs: Object.assign({}, attrs || {}),
+    parentElement: parent || null,
+    getAttribute(name) { return this.attrs[name] != null ? String(this.attrs[name]) : null; },
+    closest(sel) {
+      let n = this;
+      while (n) {
+        if (matches(n, sel)) return n;
+        n = n.parentElement;
+      }
+      return null;
+    },
+    contains(other) {
+      let n = other;
+      while (n) {
+        if (n === this) return true;
+        n = n.parentElement;
+      }
+      return false;
+    }
+  };
+  return node;
+}
+
+function runCase(pathname, dataTool) {
+  const sent = [];
+  const listeners = { click: [] };
+  const toolEl = dataTool ? el("div", { "data-tool": dataTool }) : null;
+  const runBtn = toolEl ? el("button", { "data-run": "" }, toolEl) : null;
+  const document = {
+    referrer: "",
+    addEventListener(type, fn) { if (type === "click") listeners.click.push(fn); },
+    querySelector(sel) { return sel === "[data-tool]" ? toolEl : null; }
+  };
+  const windowObj = {
+    location: { pathname, href: "https://einvoice.tmfdesk.com" + pathname, search: "", origin: "https://einvoice.tmfdesk.com" },
+    localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} }
+  };
+  const context = {
+    document, window: windowObj, location: windowObj.location, localStorage: windowObj.localStorage,
+    navigator: { sendBeacon(url, blob) { sent.push({ url, blob }); return true; } },
+    Blob, URL, Date, JSON, decodeURIComponent, encodeURIComponent, setTimeout, clearTimeout
+  };
+  context.window = context;
+  context.document = document;
+  vm.createContext(context);
+  vm.runInContext(src, context);
+  if (runBtn) listeners.click.forEach(fn => fn({ target: runBtn, key: "" }));
+  return sent;
+}
+
+(async function () {
+  for (const bad of ["constructor", "toString", "valueOf", "hasOwnProperty"]) {
+    const sent = runCase("/tools/" + bad + "/", bad);
+    const payloads = await Promise.all(sent.map(item => item.blob.text()));
+    const parsed = payloads.map(text => JSON.parse(String(text)));
+    if (parsed.some(p => p.event === "tool_view" || p.event === "tool_use")) {
+      console.error("inherited key accepted", bad, parsed);
+      process.exit(2);
+    }
+  }
+  console.log("ok");
+})().catch(err => { console.error(err); process.exit(3); });
 """
         proc = subprocess.run(
             ["node", "-e", script, str(ROOT / "static" / "track.js")],

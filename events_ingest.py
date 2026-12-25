@@ -338,13 +338,9 @@ def _referrer_host_is_ip_or_numeric(host):
     except ValueError:
         pass
     labels = [part for part in candidate.split(".") if part != ""]
-    if labels and labels[-1].isdigit():
-        return True
     for label in labels:
-        if _label_is_hex_ip_form(label):
+        if label.isdigit() or _label_is_hex_ip_form(label):
             return True
-    if labels and all(label.isdigit() or _label_is_hex_ip_form(label) for label in labels):
-        return True
     return False
 
 
