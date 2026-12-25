@@ -594,7 +594,6 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             {"event": "starter_kit_click", "target": "starter_kit_anchor", "path": "/"},
             {"event": "service_cta_click", "target": "offers_anchor", "path": "/services/"},
             {"event": "contact_click", "target": "inquiry_mail", "path": "/services/"},
-            {"event": "tool_view", "target": "", "path": "/"},
             {"event": "tool_view", "path": "/"},
         ]
         for payload in allowed:
@@ -602,7 +601,6 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             self.assertEqual(resp["status"], 204, payload)
         rows = self.read_events()
         self.assertEqual(len(rows), len(allowed))
-        self.assertEqual(rows[-2]["target"], "")
         self.assertEqual(rows[-1]["target"], "")
 
     def test_referrer_host_ip_or_numeric_is_dropped(self):
@@ -635,6 +633,90 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         )
         self.assertEqual(resp["status"], 204)
         self.assertEqual(self.read_events()[-1].get("referrer_host"), "news.example.com")
+
+    def test_referrer_host_nonstandard_ipv4_is_dropped(self):
+        cases = [
+            "127.1",
+            "0177.0.0.1",
+            "0x7f000001",
+            "2130706433",
+            "0x7f.1",
+            "http://127.1/path",
+            "0x7f.0x0.0x0.0x1",
+        ]
+        for host in cases:
+            resp = self.post_event(
+                {"event": "tool_view", "target": "json-formatter", "path": "/", "referrer_host": host}
+            )
+            self.assertEqual(resp["status"], 204, host)
+            row = self.read_events()[-1]
+            self.assertNotIn("referrer_host", row, host)
+            dumped = json.dumps(row)
+            self.assertNotIn("127.1", dumped, host)
+            self.assertNotIn("0177.0.0.1", dumped, host)
+            self.assertNotIn("0x7f000001", dumped, host)
+            self.assertNotIn("2130706433", dumped, host)
+            self.assertNotIn("0x7f.1", dumped, host)
+
+        resp = self.post_event(
+            {
+                "event": "tool_view",
+                "target": "json-formatter",
+                "path": "/",
+                "referrer_host": "news.example.com",
+            }
+        )
+        self.assertEqual(resp["status"], 204)
+        self.assertEqual(self.read_events()[-1].get("referrer_host"), "news.example.com")
+
+    def test_null_or_empty_target_is_400_omitted_target_ok(self):
+        cases = [
+            {"event": "tool_view", "target": None, "path": "/"},
+            {"event": "tool_view", "target": "", "path": "/"},
+            {"event": "hero_cta_click", "target": None, "path": "/"},
+            {"event": "hero_cta_click", "target": "", "path": "/"},
+        ]
+        for payload in cases:
+            resp = self.post_event(payload)
+            self.assertEqual(resp["status"], 400, payload)
+            self.assert_api_headers(resp)
+        self.assertEqual(self.read_events(), [])
+
+        resp = self.post_event({"event": "tool_view", "path": "/"})
+        self.assertEqual(resp["status"], 204)
+        self.assertEqual(self.read_events()[-1]["target"], "")
+
+    def test_named_crawler_uas_are_bot_and_chrome_is_public(self):
+        import events_ingest
+
+        bot_uas = (
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)",
+            "Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)",
+            "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+        )
+        for ua in bot_uas:
+            traffic, is_internal, reason = events_ingest.classify_traffic(
+                headers={"User-Agent": ua, "CF-Connecting-IP": "198.51.100.1"},
+                peer="127.0.0.1",
+                client_internal=False,
+            )
+            self.assertEqual((traffic, is_internal, reason), ("bot", True, "bot_ua"), ua)
+            self.assertTrue(events_ingest.is_bot_ua(ua), ua)
+
+        browser_uas = (
+            BROWSER_UA,
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+        )
+        for ua in browser_uas:
+            self.assertFalse(events_ingest.is_bot_ua(ua), ua)
+            traffic, is_internal, reason = events_ingest.classify_traffic(
+                headers={"User-Agent": ua, "CF-Connecting-IP": "198.51.100.1"},
+                peer="127.0.0.1",
+                client_internal=False,
+            )
+            self.assertEqual((traffic, is_internal, reason), ("public", False, None), ua)
 
     def test_event_array_or_object_is_400_and_connection_stays_up(self):
         for event in (["tool_view"], {"name": "tool_view"}, 1, True, None):
@@ -865,6 +947,82 @@ class EventsBuildTests(unittest.TestCase):
             self.assertNotIn("toolHasText", text, str(path))
             self.assertIn("LIVE_DEBOUNCE_MS", text)
             self.assertIn('kind !== "taxid" && kind !== "vat"', text)
+
+    def test_track_js_sendbeacon_has_own_try_catch(self):
+        text = (ROOT / "static" / "track.js").read_text(encoding="utf-8")
+        send_fn = text.split("function send(", 1)[1].split("function recordToolUse", 1)[0]
+        call = 'navigator.sendBeacon("/api/events"'
+        self.assertIn(call, send_fn)
+        beacon_idx = send_fn.index(call)
+        before = send_fn[:beacon_idx]
+        after = send_fn[beacon_idx:]
+        self.assertIn("try", before)
+        self.assertRegex(before[before.rfind("try"):], r"try\s*\{")
+        self.assertRegex(after, r"catch\s*\(")
+        self.assertLess(after.index("catch"), after.index("fetch("))
+        self.assertIn("fetch(", send_fn)
+        self.assertIn("if (target) payload.target = target;", send_fn)
+
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+const fetches = [];
+const listeners = [];
+const document = {
+  referrer: "",
+  addEventListener(type, fn) { if (type === "click") listeners.push(fn); },
+  querySelector() { return { getAttribute() { return "json-formatter"; } }; }
+};
+const windowObj = {
+  location: { pathname: "/tools/json-formatter/", href: "https://einvoice.tmfdesk.com/tools/json-formatter/", search: "", origin: "https://einvoice.tmfdesk.com" },
+  localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} }
+};
+const context = {
+  document,
+  window: windowObj,
+  location: windowObj.location,
+  localStorage: windowObj.localStorage,
+  navigator: { sendBeacon() { throw new Error("beacon exploded"); } },
+  fetch(url, opts) { fetches.push({ url, opts }); return Promise.resolve(); },
+  Blob,
+  URL,
+  Date,
+  JSON,
+  decodeURIComponent,
+  encodeURIComponent,
+  setTimeout,
+  clearTimeout
+};
+context.window = context;
+context.document = document;
+vm.createContext(context);
+vm.runInContext(src, context);
+if (!fetches.length) { console.error("fetch fallback missing"); process.exit(2); }
+const body = JSON.parse(fetches[0].opts.body);
+if (Object.prototype.hasOwnProperty.call(body, "target") && body.target === "") {
+  console.error("empty target sent", body);
+  process.exit(3);
+}
+if (body.target !== "json-formatter") {
+  console.error("unexpected target", body);
+  process.exit(4);
+}
+if (fetches[0].opts.keepalive !== true) {
+  console.error("keepalive missing", fetches[0].opts);
+  process.exit(5);
+}
+console.log("ok");
+"""
+        proc = subprocess.run(
+            ["node", "-e", script, str(ROOT / "static" / "track.js")],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertIn("ok", proc.stdout)
 
     def test_track_js_does_not_parse_mailto_body(self):
         for path in (ROOT / "static" / "track.js", ROOT / "public" / "assets" / "track.js"):

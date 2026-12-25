@@ -94,10 +94,14 @@ BOT_SUBSTRINGS = (
     "go-http-client",
     "googlebot",
     "bingbot",
+    "bot",
     "spider",
     "crawler",
+    "slurp",
+    "externalhit",
+    "preview",
+    "scan",
 )
-BOT_WORD_RE = re.compile(r"\bbot\b", re.I)
 
 _LOCK = threading.Lock()
 _RATE_TIMES = []
@@ -157,12 +161,11 @@ def _header_value(headers, name):
 
 
 def is_bot_ua(ua):
-    text = ua or ""
-    lowered = text.lower()
+    lowered = (ua or "").lower()
     for token in BOT_SUBSTRINGS:
         if token in lowered:
             return True
-    return bool(BOT_WORD_RE.search(text))
+    return False
 
 
 def _peer_scope(peer):
@@ -310,17 +313,31 @@ def normalize_referrer_host(raw):
     return host
 
 
+def _label_is_hex_ip_form(label):
+    if len(label) < 3 or not label.startswith("0x"):
+        return False
+    rest = label[2:]
+    return bool(rest) and all(ch in "0123456789abcdef" for ch in rest)
+
+
 def _referrer_host_is_ip_or_numeric(host):
     candidate = host
     if candidate.startswith("[") and candidate.endswith("]") and len(candidate) > 2:
         candidate = candidate[1:-1]
-    if candidate.isdigit():
+    if candidate.isdigit() or _label_is_hex_ip_form(candidate):
         return True
     try:
         ipaddress.ip_address(candidate)
         return True
     except ValueError:
-        return False
+        pass
+    labels = [part for part in candidate.split(".") if part != ""]
+    if labels and labels[-1].isdigit():
+        return True
+    for label in labels:
+        if _label_is_hex_ip_form(label):
+            return True
+    return False
 
 
 def _json_exceeds_depth(obj, limit=MAX_JSON_DEPTH):
@@ -362,11 +379,11 @@ def parse_event_body(body):
         if not isinstance(event, str) or event not in ALLOWED_EVENTS:
             return None
         target = ""
-        if "target" in data and data.get("target") is not None:
+        if "target" in data:
             target = data.get("target")
-            if not isinstance(target, str):
+            if not isinstance(target, str) or not target:
                 return None
-            if target and target not in ALLOWED_TARGETS.get(event, ()):
+            if target not in ALLOWED_TARGETS.get(event, ()):
                 return None
         if "path" in data:
             path = normalize_path(data.get("path"))

@@ -70,7 +70,11 @@
         var json = JSON.stringify(payload);
         var sent = false;
         if (typeof navigator.sendBeacon === "function") {
-          sent = navigator.sendBeacon("/api/events", new Blob([json], { type: "text/plain;charset=UTF-8" }));
+          try {
+            sent = navigator.sendBeacon("/api/events", new Blob([json], { type: "text/plain;charset=UTF-8" }));
+          } catch (beaconErr) {
+            sent = false;
+          }
         }
         if (!sent && typeof fetch === "function") {
           fetch("/api/events", {
