@@ -307,7 +307,7 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
 
     def test_wrong_content_type_is_415(self):
         resp = self.post_event(
-            {"event": "tool_view", "path": "/"},
+            {"event": "tool_view", "target": "json-formatter", "path": "/"},
             content_type="application/xml",
         )
         self.assertEqual(resp["status"], 415)
@@ -363,16 +363,16 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
 
     def test_invalid_path_normalizes_to_other(self):
         # Unknown or unsafe paths are stored as "/other".
-        resp = self.post_event({"event": "tool_view", "path": "not-a-path"})
+        resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "not-a-path"})
         self.assertEqual(resp["status"], 204)
         self.assertEqual(self.read_events()[-1]["path"], "/other")
-        resp = self.post_event({"event": "tool_view", "path": "/ok/" + ("a" * 250)})
+        resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/ok/" + ("a" * 250)})
         self.assertEqual(resp["status"], 204)
         self.assertEqual(self.read_events()[-1]["path"], "/other")
 
     def test_unknown_path_is_stored_as_other(self):
         for path in ("/0912345678", "/404.html", "/no-such-page/", "/articles/x/"):
-            resp = self.post_event({"event": "tool_view", "path": path})
+            resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": path})
             self.assertEqual(resp["status"], 204, path)
             self.assertEqual(self.read_events()[-1]["path"], "/other", path)
             self.assertNotIn("0912345678", json.dumps(self.read_events()[-1]))
@@ -387,13 +387,23 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             ("/about/", "/about/"),
         )
         for raw, expected in cases:
-            resp = self.post_event({"event": "tool_view", "path": raw})
+            resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": raw})
             self.assertEqual(resp["status"], 204, raw)
             self.assertEqual(self.read_events()[-1]["path"], expected, raw)
 
+    def test_missing_path_is_stored_as_other(self):
+        resp = self.post_event({"event": "tool_view", "target": "json-formatter"})
+        self.assertEqual(resp["status"], 204)
+        self.assertEqual(self.read_events()[-1]["path"], "/other")
+        self.assertNotEqual(self.read_events()[-1]["path"], "/")
+
+        resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": None})
+        self.assertEqual(resp["status"], 204)
+        self.assertEqual(self.read_events()[-1]["path"], "/other")
+
     def test_referrer_unparseable_is_dropped(self):
         resp = self.post_event(
-            {"event": "tool_view", "path": "/", "referrer_host": "not a host!!"}
+            {"event": "tool_view", "target": "json-formatter", "path": "/", "referrer_host": "not a host!!"}
         )
         self.assertEqual(resp["status"], 204)
         self.assertNotIn("referrer_host", self.read_events()[-1])
@@ -471,7 +481,7 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         self.assertEqual(traffic, "bot")
 
     def test_log_permissions_and_utc_filename(self):
-        resp = self.post_event({"event": "tool_view", "path": "/"})
+        resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
         self.assertEqual(resp["status"], 204)
         directory = Path(self.events_dir)
         log = self.today_log()
@@ -488,7 +498,7 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             raise OSError("disk full")
 
         with patch.object(events_ingest, "append_event", side_effect=boom):
-            resp = self.post_event({"event": "tool_view", "path": "/"})
+            resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
         self.assertEqual(resp["status"], 204)
         self.assertEqual(resp["body"], b"")
 
@@ -554,7 +564,7 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             f.write(b"x" * (events_ingest.MAX_DAILY_BYTES))
         os.chmod(log, 0o600)
         before = log.stat().st_size
-        resp = self.post_event({"event": "tool_view", "path": "/"})
+        resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
         self.assertEqual(resp["status"], 204)
         self.assertEqual(log.stat().st_size, before)
 
@@ -565,7 +575,7 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         with patch.object(events_ingest, "RATE_LIMIT_PER_MIN", 3):
             statuses = []
             for _ in range(5):
-                statuses.append(self.post_event({"event": "tool_view", "path": "/"})["status"])
+                statuses.append(self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})["status"])
         self.assertEqual(statuses, [204, 204, 204, 204, 204])
         self.assertEqual(len(self.read_events()), 3)
 
@@ -594,14 +604,14 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             {"event": "starter_kit_click", "target": "starter_kit_anchor", "path": "/"},
             {"event": "service_cta_click", "target": "offers_anchor", "path": "/services/"},
             {"event": "contact_click", "target": "inquiry_mail", "path": "/services/"},
-            {"event": "tool_view", "path": "/"},
+            {"event": "tool_view", "target": "json-formatter", "path": "/"},
         ]
         for payload in allowed:
             resp = self.post_event(payload)
             self.assertEqual(resp["status"], 204, payload)
         rows = self.read_events()
         self.assertEqual(len(rows), len(allowed))
-        self.assertEqual(rows[-1]["target"], "")
+        self.assertEqual(rows[-1]["target"], "json-formatter")
 
     def test_referrer_host_ip_or_numeric_is_dropped(self):
         cases = [
@@ -621,7 +631,8 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             self.assertEqual(resp["status"], 204, host)
             row = self.read_events()[-1]
             self.assertNotIn("referrer_host", row, host)
-            self.assertNotIn(host.strip("[]"), json.dumps(row), host)
+            dumped = json.dumps({k: v for k, v in row.items() if k != "ts"})
+            self.assertNotIn(host.strip("[]"), dumped, host)
 
         resp = self.post_event(
             {
@@ -669,12 +680,47 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         self.assertEqual(resp["status"], 204)
         self.assertEqual(self.read_events()[-1].get("referrer_host"), "news.example.com")
 
-    def test_null_or_empty_target_is_400_omitted_target_ok(self):
+    def test_referrer_host_empty_hex_or_all_numeric_labels_dropped(self):
         cases = [
+            "127.0.0.0x",
+            "0x",
+            "http://127.0.0.0x/path",
+            "1.2.3.0x",
+            "0.0.0.0x",
+            "0x7f.0x0.0x0.0x",
+            "0x.0x.0x",
+        ]
+        for host in cases:
+            resp = self.post_event(
+                {"event": "tool_view", "target": "json-formatter", "path": "/", "referrer_host": host}
+            )
+            self.assertEqual(resp["status"], 204, host)
+            row = self.read_events()[-1]
+            self.assertNotIn("referrer_host", row, host)
+            dumped = json.dumps(row)
+            self.assertNotIn("127.0.0.0x", dumped, host)
+            self.assertNotIn('"0x"', dumped, host)
+
+        resp = self.post_event(
+            {
+                "event": "tool_view",
+                "target": "json-formatter",
+                "path": "/",
+                "referrer_host": "news.example.com",
+            }
+        )
+        self.assertEqual(resp["status"], 204)
+        self.assertEqual(self.read_events()[-1].get("referrer_host"), "news.example.com")
+
+    def test_omitted_null_empty_or_unknown_target_is_400(self):
+        cases = [
+            {"event": "tool_view", "path": "/"},
             {"event": "tool_view", "target": None, "path": "/"},
             {"event": "tool_view", "target": "", "path": "/"},
+            {"event": "hero_cta_click", "path": "/"},
             {"event": "hero_cta_click", "target": None, "path": "/"},
             {"event": "hero_cta_click", "target": "", "path": "/"},
+            {"event": "hero_cta_click", "target": "json-formatter", "path": "/"},
         ]
         for payload in cases:
             resp = self.post_event(payload)
@@ -682,9 +728,9 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             self.assert_api_headers(resp)
         self.assertEqual(self.read_events(), [])
 
-        resp = self.post_event({"event": "tool_view", "path": "/"})
+        resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
         self.assertEqual(resp["status"], 204)
-        self.assertEqual(self.read_events()[-1]["target"], "")
+        self.assertEqual(self.read_events()[-1]["target"], "json-formatter")
 
     def test_named_crawler_uas_are_bot_and_chrome_is_public(self):
         import events_ingest
@@ -724,14 +770,14 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             self.assertEqual(resp["status"], 400, event)
             self.assert_api_headers(resp)
         self.assertEqual(self.read_events(), [])
-        resp = self.post_event({"event": "tool_view", "path": "/"})
+        resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
         self.assertEqual(resp["status"], 204)
 
     def test_deeply_nested_json_is_400_and_not_written(self):
         import events_ingest
 
         nested = "[" * 990 + "]" * 990
-        body = '{"event":"tool_view","path":"/","x":' + nested + "}"
+        body = '{"event":"tool_view","target":"json-formatter","path":"/","x":' + nested + "}"
         self.assertLessEqual(len(body.encode("utf-8")), events_ingest.MAX_BODY_BYTES)
         resp = self.post_event(body)
         self.assertEqual(resp["status"], 400)
@@ -742,11 +788,11 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             raise RecursionError("maximum recursion depth exceeded while decoding a JSON object")
 
         with patch.object(events_ingest.json, "loads", side_effect=boom):
-            resp = self.post_event({"event": "tool_view", "path": "/"})
+            resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
         self.assertEqual(resp["status"], 400)
         self.assertEqual(self.read_events(), [])
 
-        follow = self.post_event({"event": "tool_view", "path": "/"})
+        follow = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
         self.assertEqual(follow["status"], 204)
 
     def test_parse_exceptions_in_handler_return_400(self):
@@ -756,11 +802,11 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
             raise RuntimeError("parse exploded")
 
         with patch.object(events_ingest, "parse_event_body", side_effect=boom):
-            resp = self.post_event({"event": "tool_view", "path": "/"})
+            resp = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
         self.assertEqual(resp["status"], 400)
         self.assertEqual(resp["body"], b"Bad Request")
         self.assertEqual(self.read_events(), [])
-        follow = self.post_event({"event": "tool_view", "path": "/"})
+        follow = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
         self.assertEqual(follow["status"], 204)
 
     def test_raw_double_slash_api_events_does_not_write(self):
@@ -827,16 +873,16 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
 
     def test_nan_and_infinity_json_are_400_and_not_written(self):
         cases = [
-            b'{"event":"tool_view","path":"/","x":NaN}',
-            b'{"event":"tool_view","path":"/","x":Infinity}',
-            b'{"event":"tool_view","path":"/","x":-Infinity}',
+            b'{"event":"tool_view","target":"json-formatter","path":"/","x":NaN}',
+            b'{"event":"tool_view","target":"json-formatter","path":"/","x":Infinity}',
+            b'{"event":"tool_view","target":"json-formatter","path":"/","x":-Infinity}',
         ]
         for body in cases:
             resp = self.post_event(body)
             self.assertEqual(resp["status"], 400, body)
             self.assert_api_headers(resp)
         self.assertEqual(self.read_events(), [])
-        follow = self.post_event({"event": "tool_view", "path": "/"})
+        follow = self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})
         self.assertEqual(follow["status"], 204)
 
 
@@ -961,7 +1007,8 @@ class EventsBuildTests(unittest.TestCase):
         self.assertRegex(after, r"catch\s*\(")
         self.assertLess(after.index("catch"), after.index("fetch("))
         self.assertIn("fetch(", send_fn)
-        self.assertIn("if (target) payload.target = target;", send_fn)
+        self.assertIn("target: target", send_fn)
+        self.assertNotIn("if (target) payload.target = target;", send_fn)
 
         script = r"""
 const fs = require("fs");
@@ -1000,8 +1047,8 @@ vm.createContext(context);
 vm.runInContext(src, context);
 if (!fetches.length) { console.error("fetch fallback missing"); process.exit(2); }
 const body = JSON.parse(fetches[0].opts.body);
-if (Object.prototype.hasOwnProperty.call(body, "target") && body.target === "") {
-  console.error("empty target sent", body);
+if (!Object.prototype.hasOwnProperty.call(body, "target") || body.target === "" || body.target == null) {
+  console.error("missing or empty target sent", body);
   process.exit(3);
 }
 if (body.target !== "json-formatter") {

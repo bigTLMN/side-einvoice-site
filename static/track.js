@@ -58,12 +58,12 @@
 
     function send(event, target) {
       safe(function () {
-        if (!event) return;
+        if (!event || !target) return;
         var payload = {
           event: event,
+          target: target,
           path: loc.pathname || "/"
         };
-        if (target) payload.target = target;
         var host = referrerHost();
         if (host) payload.referrer_host = host;
         if (isInternal()) payload.internal = true;

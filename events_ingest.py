@@ -314,10 +314,12 @@ def normalize_referrer_host(raw):
 
 
 def _label_is_hex_ip_form(label):
-    if len(label) < 3 or not label.startswith("0x"):
+    if not label.startswith("0x"):
         return False
     rest = label[2:]
-    return bool(rest) and all(ch in "0123456789abcdef" for ch in rest)
+    if not rest:
+        return True
+    return all(ch in "0123456789abcdef" for ch in rest)
 
 
 def _referrer_host_is_ip_or_numeric(host):
@@ -337,6 +339,8 @@ def _referrer_host_is_ip_or_numeric(host):
     for label in labels:
         if _label_is_hex_ip_form(label):
             return True
+    if labels and all(label.isdigit() or _label_is_hex_ip_form(label) for label in labels):
+        return True
     return False
 
 
@@ -378,17 +382,17 @@ def parse_event_body(body):
         event = data.get("event")
         if not isinstance(event, str) or event not in ALLOWED_EVENTS:
             return None
-        target = ""
-        if "target" in data:
-            target = data.get("target")
-            if not isinstance(target, str) or not target:
-                return None
-            if target not in ALLOWED_TARGETS.get(event, ()):
-                return None
+        if "target" not in data:
+            return None
+        target = data.get("target")
+        if not isinstance(target, str) or not target:
+            return None
+        if target not in ALLOWED_TARGETS.get(event, ()):
+            return None
         if "path" in data:
             path = normalize_path(data.get("path"))
         else:
-            path = normalize_path("/")
+            path = UNKNOWN_PATH
         referrer = None
         if "referrer_host" in data:
             referrer = normalize_referrer_host(data.get("referrer_host"))
