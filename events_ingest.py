@@ -101,6 +101,9 @@ BOT_WORD_RE = re.compile(r"\bbot\b", re.I)
 
 _LOCK = threading.Lock()
 _RATE_TIMES = []
+_PAGE_PATHS = None
+_PAGE_PATHS_LOCK = threading.Lock()
+UNKNOWN_PATH = "/other"
 
 
 def events_dir():
@@ -111,8 +114,11 @@ def events_dir():
 
 
 def reset_for_tests():
+    global _PAGE_PATHS
     with _LOCK:
         _RATE_TIMES[:] = []
+    with _PAGE_PATHS_LOCK:
+        _PAGE_PATHS = None
 
 
 def content_type_allowed(raw):
@@ -199,27 +205,83 @@ def classify_traffic(headers, peer, client_internal=False):
     return "public", False, None
 
 
-def normalize_path(raw):
-    """Unsafe or invalid paths are stored as '/' (frozen in tests)."""
+def public_root():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
+
+
+def _scan_site_page_paths(root=None):
+    """Collect real page paths from public/ directories that contain index.html."""
+    base = root if root is not None else public_root()
+    allowed = set()
+    if not os.path.isdir(base):
+        return frozenset(allowed)
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [name for name in dirnames if name not in (".", "..")]
+        if "index.html" not in filenames:
+            continue
+        rel = os.path.relpath(dirpath, base)
+        if rel in (".", ""):
+            allowed.add("/")
+            continue
+        url = "/" + rel.replace(os.sep, "/") + "/"
+        allowed.add(url)
+    return frozenset(allowed)
+
+
+def site_page_paths():
+    """Scan public/ once per process and cache the allowlist."""
+    global _PAGE_PATHS
+    cached = _PAGE_PATHS
+    if cached is not None:
+        return cached
+    with _PAGE_PATHS_LOCK:
+        if _PAGE_PATHS is None:
+            _PAGE_PATHS = _scan_site_page_paths()
+        return _PAGE_PATHS
+
+
+def _sanitize_path(raw):
     if not isinstance(raw, str) or not raw:
-        return "/"
+        return None
     text = raw.strip()
     if "://" in text or text.startswith("//"):
         try:
-            text = urlsplit(text).path or "/"
+            text = urlsplit(text).path or ""
         except ValueError:
-            return "/"
+            return None
     else:
         text = text.split("#", 1)[0].split("?", 1)[0]
     if not text.startswith("/"):
-        return "/"
+        return None
     if len(text) > MAX_PATH_LEN:
-        return "/"
+        return None
     if not SAFE_PATH_RE.match(text):
-        return "/"
+        return None
     if any(seg == ".." for seg in text.split("/")):
-        return "/"
-    return text or "/"
+        return None
+    return text or None
+
+
+def _canonical_site_page_path(text):
+    allowed = site_page_paths()
+    if text in allowed:
+        return text
+    if text != "/" and not text.endswith("/"):
+        with_slash = text + "/"
+        if with_slash in allowed:
+            return with_slash
+    return None
+
+
+def normalize_path(raw):
+    """Record a path only when it is a real site page; otherwise '/other'."""
+    text = _sanitize_path(raw)
+    if text is None:
+        return UNKNOWN_PATH
+    canonical = _canonical_site_page_path(text)
+    if canonical is None:
+        return UNKNOWN_PATH
+    return canonical
 
 
 def normalize_referrer_host(raw):
@@ -276,6 +338,10 @@ def _json_exceeds_depth(obj, limit=MAX_JSON_DEPTH):
     return False
 
 
+def _reject_json_constant(name):
+    raise ValueError("invalid JSON constant: %s" % name)
+
+
 def parse_event_body(body):
     if not isinstance(body, (bytes, bytearray)):
         return None
@@ -284,7 +350,7 @@ def parse_event_body(body):
     except UnicodeDecodeError:
         return None
     try:
-        data = json.loads(text)
+        data = json.loads(text, parse_constant=_reject_json_constant)
     except (RecursionError, ValueError, json.JSONDecodeError):
         return None
     try:
@@ -302,7 +368,10 @@ def parse_event_body(body):
                 return None
             if target and target not in ALLOWED_TARGETS.get(event, ()):
                 return None
-        path = normalize_path(data.get("path") if "path" in data else "/")
+        if "path" in data:
+            path = normalize_path(data.get("path"))
+        else:
+            path = normalize_path("/")
         referrer = None
         if "referrer_host" in data:
             referrer = normalize_referrer_host(data.get("referrer_host"))

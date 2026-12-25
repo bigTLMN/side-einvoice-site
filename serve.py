@@ -332,6 +332,21 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError:
             return ""
 
+    def _raw_events_path(self):
+        """Original request-target path, query stripped, no normalization."""
+        raw = self._raw_request_target() or ""
+        return raw.split("?", 1)[0]
+
+    def send_error(self, code, message=None, explain=None):
+        try:
+            code_int = int(code)
+        except (TypeError, ValueError):
+            code_int = None
+        if code_int == 501 and self._raw_events_path() == "/api/events":
+            self._handle_events()
+            return
+        super().send_error(code, message, explain)
+
     def _dispatch_proxy_or_api(self):
         """Route allowlisted proxy paths and lock /api* before static handling."""
         raw_path = self._raw_url_path()
@@ -340,7 +355,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return True
             self._send_proxy_error(400, "Bad Request")
             return True
-        if raw_path == "/api/events":
+        if self._raw_events_path() == "/api/events":
             self._handle_events()
             return True
         if _is_api_path(raw_path):

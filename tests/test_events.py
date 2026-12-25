@@ -361,14 +361,35 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         self.assertEqual(row.get("referrer_host"), "news.example.com")
         self.assertNotIn("203.0.113.10", blob)
 
-    def test_invalid_path_normalizes_to_slash(self):
-        # Frozen behaviour: unsafe/invalid path is stored as "/".
+    def test_invalid_path_normalizes_to_other(self):
+        # Unknown or unsafe paths are stored as "/other".
         resp = self.post_event({"event": "tool_view", "path": "not-a-path"})
         self.assertEqual(resp["status"], 204)
-        self.assertEqual(self.read_events()[-1]["path"], "/")
+        self.assertEqual(self.read_events()[-1]["path"], "/other")
         resp = self.post_event({"event": "tool_view", "path": "/ok/" + ("a" * 250)})
         self.assertEqual(resp["status"], 204)
-        self.assertEqual(self.read_events()[-1]["path"], "/")
+        self.assertEqual(self.read_events()[-1]["path"], "/other")
+
+    def test_unknown_path_is_stored_as_other(self):
+        for path in ("/0912345678", "/404.html", "/no-such-page/", "/articles/x/"):
+            resp = self.post_event({"event": "tool_view", "path": path})
+            self.assertEqual(resp["status"], 204, path)
+            self.assertEqual(self.read_events()[-1]["path"], "/other", path)
+            self.assertNotIn("0912345678", json.dumps(self.read_events()[-1]))
+
+    def test_real_page_path_is_kept(self):
+        cases = (
+            ("/", "/"),
+            ("/services/", "/services/"),
+            ("/services", "/services/"),
+            ("/tools/json-formatter/", "/tools/json-formatter/"),
+            ("/tools/json-formatter", "/tools/json-formatter/"),
+            ("/about/", "/about/"),
+        )
+        for raw, expected in cases:
+            resp = self.post_event({"event": "tool_view", "path": raw})
+            self.assertEqual(resp["status"], 204, raw)
+            self.assertEqual(self.read_events()[-1]["path"], expected, raw)
 
     def test_referrer_unparseable_is_dropped(self):
         resp = self.post_event(
@@ -660,6 +681,82 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         follow = self.post_event({"event": "tool_view", "path": "/"})
         self.assertEqual(follow["status"], 204)
 
+    def test_raw_double_slash_api_events_does_not_write(self):
+        body = json.dumps({"event": "tool_view", "path": "/", "target": "json-formatter"}).encode("utf-8")
+        raw = (
+            b"POST //api/events HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            b"(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\r\n"
+            b"CF-Connecting-IP: 203.0.113.10\r\n"
+            b"Content-Type: application/json\r\n"
+            + ("Content-Length: %d\r\n" % len(body)).encode("ascii")
+            + b"Connection: close\r\n"
+            b"\r\n"
+            + body
+        )
+        data = self.raw_request(raw)
+        status_line = data.split(b"\r\n", 1)[0]
+        self.assertNotIn(b" 204 ", status_line + b" ")
+        self.assertEqual(self.read_events(), [])
+
+        for target in (
+            "/api/events/",
+            "/./api/events",
+            "/api/%65vents",
+            "http://127.0.0.1/api/events",
+        ):
+            raw = (
+                ("POST %s HTTP/1.1\r\n" % target).encode("ascii")
+                + b"Host: 127.0.0.1\r\n"
+                b"User-Agent: Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36\r\n"
+                b"CF-Connecting-IP: 203.0.113.10\r\n"
+                b"Content-Type: application/json\r\n"
+                + ("Content-Length: %d\r\n" % len(body)).encode("ascii")
+                + b"Connection: close\r\n"
+                b"\r\n"
+                + body
+            )
+            self.raw_request(raw)
+            self.assertEqual(self.read_events(), [], target)
+
+    def test_trace_and_connect_api_events_are_405(self):
+        for method in (b"TRACE", b"CONNECT"):
+            raw = (
+                method
+                + b" /api/events HTTP/1.1\r\n"
+                b"Host: 127.0.0.1\r\n"
+                b"Connection: close\r\n"
+                b"\r\n"
+            )
+            data = self.raw_request(raw)
+            header_blob = data.split(b"\r\n\r\n", 1)[0]
+            status_line = header_blob.split(b"\r\n", 1)[0]
+            self.assertIn(b" 405 ", status_line + b" ", method)
+            self.assertIn(b"Allow: POST", header_blob)
+            self.assertIn(b"Cache-Control: no-store", header_blob)
+            self.assertIn(b"X-Robots-Tag: noindex, nofollow", header_blob)
+        self.assertEqual(self.read_events(), [])
+
+        other = self.raw_request(
+            b"TRACE / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+        )
+        self.assertIn(b" 501 ", other.split(b"\r\n", 1)[0] + b" ")
+
+    def test_nan_and_infinity_json_are_400_and_not_written(self):
+        cases = [
+            b'{"event":"tool_view","path":"/","x":NaN}',
+            b'{"event":"tool_view","path":"/","x":Infinity}',
+            b'{"event":"tool_view","path":"/","x":-Infinity}',
+        ]
+        for body in cases:
+            resp = self.post_event(body)
+            self.assertEqual(resp["status"], 400, body)
+            self.assert_api_headers(resp)
+        self.assertEqual(self.read_events(), [])
+        follow = self.post_event({"event": "tool_view", "path": "/"})
+        self.assertEqual(follow["status"], 204)
+
 
 class EventsSummaryCliTests(unittest.TestCase):
     def test_summary_separates_traffic_and_skips_bad_lines(self):
@@ -768,6 +865,147 @@ class EventsBuildTests(unittest.TestCase):
             self.assertNotIn("toolHasText", text, str(path))
             self.assertIn("LIVE_DEBOUNCE_MS", text)
             self.assertIn('kind !== "taxid" && kind !== "vat"', text)
+
+    def test_track_js_does_not_parse_mailto_body(self):
+        for path in (ROOT / "static" / "track.js", ROOT / "public" / "assets" / "track.js"):
+            text = path.read_text(encoding="utf-8")
+            lowered = text.lower()
+            self.assertNotIn('get("body")', lowered, str(path))
+            self.assertNotIn("get('body')", lowered, str(path))
+            self.assertNotIn("searchparams", lowered, str(path))
+            self.assertIn("data-inq-mail", text, str(path))
+            self.assertIn("inquiry_mail", text, str(path))
+            # Must not scan the whole mailto href (body lives after '?').
+            self.assertNotIn('indexOf("starter%20kit")', text, str(path))
+            self.assertNotIn("indexOf('starter%20kit')", text, str(path))
+
+    def test_track_js_inq_mail_click_records_inquiry_mail(self):
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+const sent = [];
+function matches(el, sel) {
+  if (!el || el.nodeType !== 1) return false;
+  return sel.split(",").map(s => s.trim()).some(part => matchOne(el, part));
+}
+function matchOne(el, sel) {
+  if (sel === "a[href]") return el.tagName === "A" && el.attrs.href != null;
+  if (sel.startsWith("#")) return el.attrs.id === sel.slice(1);
+  if (sel.startsWith(".")) return (" " + (el.attrs.class || "") + " ").indexOf(" " + sel.slice(1) + " ") >= 0;
+  const attr = /^\[([^=\]]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]+)))?\]$/.exec(sel);
+  if (attr) {
+    const name = attr[1];
+    if (el.attrs[name] == null) return false;
+    const want = attr[2] || attr[3] || attr[4];
+    return want == null || String(el.attrs[name]) === want;
+  }
+  const compound = sel.split(/(?=[.#\[])/);
+  return compound.every(bit => !bit || matchOne(el, bit) || (bit[0] !== "." && bit[0] !== "#" && bit[0] !== "[" && el.tagName === bit.toUpperCase()));
+}
+function el(tag, attrs, parent) {
+  const node = {
+    nodeType: 1,
+    tagName: String(tag).toUpperCase(),
+    attrs: Object.assign({}, attrs || {}),
+    parentElement: parent || null,
+    children: [],
+    getAttribute(name) { return this.attrs[name] != null ? String(this.attrs[name]) : null; },
+    closest(sel) {
+      let n = this;
+      while (n) {
+        if (matches(n, sel)) return n;
+        n = n.parentElement;
+      }
+      return null;
+    },
+    contains(other) {
+      let n = other;
+      while (n) {
+        if (n === this) return true;
+        n = n.parentElement;
+      }
+      return false;
+    }
+  };
+  if (parent) parent.children.push(node);
+  return node;
+}
+const listeners = [];
+const document = {
+  referrer: "",
+  addEventListener(type, fn) { if (type === "click") listeners.push(fn); },
+  querySelector() { return null; }
+};
+const windowObj = {
+  location: { pathname: "/services/", href: "https://einvoice.tmfdesk.com/services/", search: "", origin: "https://einvoice.tmfdesk.com" },
+  localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} }
+};
+const context = {
+  document,
+  window: windowObj,
+  location: windowObj.location,
+  localStorage: windowObj.localStorage,
+  navigator: { sendBeacon(url, blob) { sent.push({ url, blob }); return true; } },
+  Blob,
+  URL,
+  Date,
+  JSON,
+  decodeURIComponent,
+  encodeURIComponent,
+  setTimeout,
+  clearTimeout
+};
+context.window = context;
+context.document = document;
+vm.createContext(context);
+vm.runInContext(src, context);
+function click(target) {
+  const ev = { target, key: "" };
+  listeners.forEach(fn => fn(ev));
+}
+const secret = "USER-NOTE-SECRET-0912345678";
+const mail = el("a", {
+  href: "mailto:yixin0279@gmail.com?subject=" + encodeURIComponent("串接服務詢問") + "&body=" + encodeURIComponent("Starter Kit " + secret),
+  "data-inq-mail": ""
+});
+click(mail);
+if (!sent.length) { console.error("no beacon"); process.exit(2); }
+Promise.resolve(sent[0].blob.text ? sent[0].blob.text() : sent[0].blob).then(text => {
+  const payload = JSON.parse(String(text));
+  if (payload.event !== "contact_click" || payload.target !== "inquiry_mail") {
+    console.error("unexpected payload", payload);
+    process.exit(3);
+  }
+  if (JSON.stringify(payload).indexOf(secret) >= 0) {
+    console.error("secret leaked", payload);
+    process.exit(4);
+  }
+  sent.length = 0;
+  const kit = el("a", {
+    href: "mailto:yixin0279@gmail.com?subject=%E9%A0%90%E8%B3%BC%EF%BC%9A%E9%9B%BB%E5%AD%90%E7%99%BC%E7%A5%A8%20Starter%20Kit"
+  }, el("section", { id: "starter-kit" }));
+  click(kit);
+  if (!sent.length) { console.error("no starter kit beacon"); process.exit(5); }
+  return sent[0].blob.text();
+}).then(text => {
+  const payload = JSON.parse(String(text));
+  if (payload.event !== "starter_kit_click" || payload.target !== "starter_kit_mailto") {
+    console.error("unexpected starter payload", payload);
+    process.exit(6);
+  }
+  console.log("ok");
+}).catch(err => { console.error(err); process.exit(7); });
+"""
+        proc = subprocess.run(
+            ["node", "-e", script, str(ROOT / "static" / "track.js")],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertIn("ok", proc.stdout)
 
 
 if __name__ == "__main__":

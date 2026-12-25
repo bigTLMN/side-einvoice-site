@@ -109,11 +109,34 @@
       return safe(function () { return new URL(href, loc.href); });
     }
 
-    function isStarterKitMailto(href) {
+    var STARTER_KIT_SUBJECT = "預購：電子發票 Starter Kit";
+
+    function isMailtoHref(href) {
+      return String(href || "").toLowerCase().indexOf("mailto:") === 0;
+    }
+
+    function mailtoSubject(href) {
       var h = String(href || "");
-      if (h.toLowerCase().indexOf("mailto:") !== 0) return false;
-      var low = h.toLowerCase();
-      return low.indexOf("starter%20kit") >= 0 || low.indexOf("starter kit") >= 0;
+      var q = h.indexOf("?");
+      if (q < 0) return "";
+      var parts = h.slice(q + 1).split("&");
+      var i, part, eq, key, val;
+      for (i = 0; i < parts.length; i++) {
+        part = parts[i];
+        eq = part.indexOf("=");
+        key = eq < 0 ? part : part.slice(0, eq);
+        try { key = decodeURIComponent(String(key).replace(/\+/g, " ")); } catch (e1) {}
+        if (String(key).toLowerCase() !== "subject") continue;
+        val = eq < 0 ? "" : part.slice(eq + 1);
+        try { return decodeURIComponent(String(val).replace(/\+/g, " ")); } catch (e2) { return val; }
+      }
+      return "";
+    }
+
+    function isStarterKitMailto(link, href) {
+      if (!link || !isMailtoHref(href)) return false;
+      if (closest(link, "#starter-kit")) return true;
+      return mailtoSubject(href) === STARTER_KIT_SUBJECT;
     }
 
     function isStarterKitHref(href) {
@@ -170,7 +193,7 @@
        3. template_download（[data-tool] 外的程式碼複製）
        4. starter_kit_click（#starter-kit 或 Starter Kit mailto）
        5. service_cta_click（/services/、#offers；hero 服務卡除外）
-       6. contact_click（其餘 mailto、LINE @583fspad、[data-inq-copy]）
+       6. contact_click（[data-inq-mail]、其餘 mailto、LINE @583fspad、[data-inq-copy]）
     */
     function onClick(ev) {
       safe(function () {
@@ -199,9 +222,15 @@
 
         var link = closest(t, "a[href]");
         var href = link ? hrefOf(link) : "";
+        var inqMail = closest(t, "[data-inq-mail]");
 
-        if (link && (isStarterKitHref(href) || isStarterKitMailto(href))) {
-          send("starter_kit_click", isStarterKitMailto(href) ? "starter_kit_mailto" : "starter_kit_anchor");
+        if (inqMail) {
+          send("contact_click", "inquiry_mail");
+          return;
+        }
+
+        if (link && (isStarterKitHref(href) || isStarterKitMailto(link, href))) {
+          send("starter_kit_click", isStarterKitMailto(link, href) ? "starter_kit_mailto" : "starter_kit_anchor");
           return;
         }
 
@@ -224,7 +253,7 @@
           return;
         }
 
-        if (link && href.toLowerCase().indexOf("mailto:") === 0 && !isStarterKitMailto(href)) {
+        if (link && isMailtoHref(href)) {
           send("contact_click", "email");
         }
       });
