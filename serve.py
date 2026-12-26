@@ -450,12 +450,15 @@ class Handler(SimpleHTTPRequestHandler):
             peer = ""
             if self.client_address:
                 peer = self.client_address[0]
-            traffic, is_internal, reason = events_ingest.classify_traffic(
+            traffic, is_internal, reason, traffic_type = events_ingest.classify_traffic_details(
                 headers=self.headers,
                 peer=peer,
                 client_internal=parsed.get("internal") is True,
+                client_qa=parsed.get("qa") is True,
             )
-            record = events_ingest.build_log_record(parsed, traffic, is_internal, reason)
+            record = events_ingest.build_log_record(
+                parsed, traffic, is_internal, reason, traffic_type
+            )
             try:
                 events_ingest.append_event(record)
             except Exception:

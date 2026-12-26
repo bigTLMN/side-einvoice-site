@@ -16,7 +16,9 @@ from collections import defaultdict
 from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TRAFFIC_KEYS = ("public", "internal", "bot")
+TRAFFIC_KEYS = ("public", "qa", "internal", "bot")
+TRAFFIC_TYPE_KEYS = frozenset(TRAFFIC_KEYS)
+LEGACY_TRAFFIC_KEYS = frozenset(("public", "internal", "bot"))
 
 
 def events_dir():
@@ -28,6 +30,21 @@ def events_dir():
 
 def empty_bucket():
     return {"by_event": {}, "by_event_target": {}}
+
+
+def resolve_bucket(row):
+    """Pick public/qa/internal/bot. Old rows without traffic_type still parse."""
+    traffic_type = row.get("traffic_type")
+    if isinstance(traffic_type, str) and traffic_type in TRAFFIC_TYPE_KEYS:
+        bucket = traffic_type
+    else:
+        traffic = row.get("traffic")
+        if not isinstance(traffic, str) or traffic not in LEGACY_TRAFFIC_KEYS:
+            return None
+        bucket = traffic
+    if row.get("is_internal") is True and bucket == "public":
+        bucket = "internal"
+    return bucket
 
 
 def summarize(path):
@@ -57,8 +74,8 @@ def summarize(path):
             if not isinstance(row, dict):
                 bad += 1
                 continue
-            traffic = row.get("traffic")
             event = row.get("event")
+            traffic = resolve_bucket(row)
             if traffic not in TRAFFIC_KEYS or not isinstance(event, str) or not event:
                 bad += 1
                 continue
@@ -87,8 +104,15 @@ def render_text(day, data):
         "count %d" % data["count"],
         "bad_lines %d" % data["bad_lines"],
         "public %d" % data["totals"]["public"],
+        "qa %d" % data["totals"]["qa"],
         "internal %d" % data["totals"]["internal"],
         "bot %d" % data["totals"]["bot"],
+        "excluded %d (qa/internal/bot)"
+        % (
+            data["totals"]["qa"]
+            + data["totals"]["internal"]
+            + data["totals"]["bot"]
+        ),
     ]
     for traffic in TRAFFIC_KEYS:
         bucket = data["by_traffic"][traffic]

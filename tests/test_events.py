@@ -39,8 +39,24 @@ ALLOWED_LOG_KEYS = {
     "path",
     "referrer_host",
     "traffic",
+    "traffic_type",
     "is_internal",
     "internal_reason",
+    "qa_source",
+}
+QA_SOURCE_ALLOWLIST = {"qa_param", "session", "stored", "webdriver", "headless_ua"}
+PII_LOG_KEYS = {
+    "ua",
+    "user_agent",
+    "user-agent",
+    "ip",
+    "client_ip",
+    "peer",
+    "cookie",
+    "cookies",
+    "query",
+    "query_string",
+    "email",
 }
 CSP_HOME = (
     "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
@@ -1168,7 +1184,8 @@ class EventsSummaryCliTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             data = json.loads(proc.stdout)
-            self.assertEqual(data["totals"], {"public": 0, "internal": 0, "bot": 0})
+            # Spec now requires a qa total, including when the log file is missing.
+            self.assertEqual(data["totals"], {"public": 0, "qa": 0, "internal": 0, "bot": 0})
             self.assertEqual(data.get("count", 0), 0)
 
 
@@ -2031,6 +2048,729 @@ function runCase(pathname, dataTool) {
         )
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
         self.assertIn("ok", proc.stdout)
+
+
+def _assert_no_pii(test, row):
+    test.assertTrue(set(row) <= ALLOWED_LOG_KEYS, row)
+    lowered = {str(k).lower() for k in row}
+    test.assertFalse(lowered & PII_LOG_KEYS, row)
+    blob = json.dumps(row)
+    test.assertNotIn("203.0.113.10", blob)
+    test.assertNotIn(BROWSER_UA, blob)
+    test.assertNotIn("curl/8.5.0", blob)
+
+
+class EventsQaIsolationTests(EventServerMixin, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._tmpdir = tempfile.TemporaryDirectory(dir="/tmp")
+        cls._start_server(cls._tmpdir.name)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._stop_server()
+        cls._tmpdir.cleanup()
+        os.environ.pop("EINVOICE_EVENTS_DIR", None)
+
+    def setUp(self):
+        import events_ingest
+
+        events_ingest.reset_for_tests()
+        log = self.today_log()
+        if log.exists():
+            log.unlink()
+
+    def test_x_qa_traffic_header_variants_mark_qa(self):
+        payload = {"event": "tool_view", "target": "json-formatter", "path": "/"}
+        cases = (
+            {"X-QA-Traffic": "1"},
+            {"X-QA-Traffic": "true"},
+            {"X-QA-Traffic": "TRUE"},
+            {"X-QA-Traffic": " True "},
+            {"x-qa-traffic": "1"},
+            {"X-Qa-Traffic": "  True"},
+        )
+        for headers in cases:
+            resp = self.post_event(payload, headers=headers)
+            self.assertEqual(resp["status"], 204, headers)
+            row = self.read_events()[-1]
+            self.assertEqual(row["traffic_type"], "qa", headers)
+            self.assertEqual(row["traffic"], "internal", headers)
+            self.assertTrue(row["is_internal"], headers)
+            self.assertEqual(row["internal_reason"], "qa_header", headers)
+            _assert_no_pii(self, row)
+
+    def test_payload_qa_true_marks_qa_and_keeps_allowlisted_source(self):
+        resp = self.post_event(
+            {
+                "event": "tool_view",
+                "target": "json-formatter",
+                "path": "/",
+                "qa": True,
+                "internal": True,
+                "qa_source": "session",
+            }
+        )
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["traffic_type"], "qa")
+        self.assertEqual(row["traffic"], "internal")
+        self.assertTrue(row["is_internal"])
+        self.assertEqual(row["internal_reason"], "qa_client")
+        self.assertEqual(row.get("qa_source"), "session")
+        _assert_no_pii(self, row)
+
+        resp = self.post_event(
+            {
+                "event": "tool_view",
+                "target": "json-formatter",
+                "path": "/",
+                "qa": True,
+                "qa_source": "not-allowed",
+                "user_agent": BROWSER_UA,
+            }
+        )
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["traffic_type"], "qa")
+        self.assertNotIn("qa_source", row)
+        self.assertNotIn("user_agent", row)
+        _assert_no_pii(self, row)
+
+    def test_qa_and_other_bot_user_agents_set_traffic_type(self):
+        payload = {"event": "tool_view", "target": "cmv", "path": "/"}
+        qa_uas = (
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/120.0.0.0 Safari/537.36",
+            "Mozilla/5.0 Playwright",
+            "Mozilla/5.0 Puppeteer",
+            "curl/8.5.0",
+        )
+        for ua in qa_uas:
+            resp = self.post_event(payload, headers={"User-Agent": ua})
+            self.assertEqual(resp["status"], 204, ua)
+            row = self.read_events()[-1]
+            self.assertEqual(row["traffic_type"], "qa", ua)
+            self.assertEqual(row["traffic"], "bot", ua)
+            self.assertTrue(row["is_internal"], ua)
+            self.assertEqual(row["internal_reason"], "bot_ua", ua)
+            _assert_no_pii(self, row)
+
+        resp = self.post_event(
+            payload,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"},
+        )
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["traffic_type"], "bot")
+        self.assertEqual(row["traffic"], "bot")
+        self.assertTrue(row["is_internal"])
+        _assert_no_pii(self, row)
+
+    def test_real_visitor_is_public_and_not_internal(self):
+        resp = self.post_event({"event": "hero_cta_click", "target": "tools", "path": "/"})
+        self.assertEqual(resp["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["traffic"], "public")
+        self.assertEqual(row["traffic_type"], "public")
+        self.assertFalse(row["is_internal"])
+        self.assertIsNone(row["internal_reason"])
+        self.assertEqual((row["traffic_type"] == "public"), (row["is_internal"] is False))
+        _assert_no_pii(self, row)
+
+    def test_classify_traffic_remains_three_tuple_and_adds_type(self):
+        import events_ingest
+
+        traffic, is_internal, reason = events_ingest.classify_traffic(
+            headers={"User-Agent": "curl/8.5.0", "CF-Connecting-IP": "198.51.100.1"},
+            peer="203.0.113.9",
+            client_internal=False,
+        )
+        self.assertEqual((traffic, is_internal, reason), ("bot", True, "bot_ua"))
+
+        details = events_ingest.classify_traffic_details(
+            headers={"User-Agent": "curl/8.5.0", "CF-Connecting-IP": "198.51.100.1"},
+            peer="203.0.113.9",
+            client_internal=False,
+        )
+        self.assertEqual(details[0], "bot")
+        self.assertEqual(details[3], "qa")
+
+        details = events_ingest.classify_traffic_details(
+            headers={"User-Agent": BROWSER_UA, "CF-Connecting-IP": "198.51.100.1", "X-QA-Traffic": "true"},
+            peer="203.0.113.9",
+        )
+        self.assertEqual(details[3], "qa")
+        self.assertTrue(details[1])
+
+        parsed = events_ingest.parse_event_body(
+            json.dumps(
+                {
+                    "event": "tool_view",
+                    "target": "json-formatter",
+                    "path": "/",
+                    "qa": True,
+                    "qa_source": "webdriver",
+                    "ua": "secret-ua",
+                }
+            ).encode("utf-8")
+        )
+        self.assertTrue(parsed["qa"])
+        self.assertEqual(parsed["qa_source"], "webdriver")
+        self.assertNotIn("ua", parsed)
+
+    def test_non_public_rows_are_internal_and_public_is_not(self):
+        payload = {"event": "tool_view", "target": "json-formatter", "path": "/"}
+        cases = (
+            ({}, None, "public", False),
+            ({"X-Internal-Test": "1"}, None, "internal", True),
+            ({"X-QA-Traffic": "1"}, None, "qa", True),
+            ({"User-Agent": "curl/8.5.0"}, None, "qa", True),
+            ({"User-Agent": "Googlebot/2.1"}, None, "bot", True),
+        )
+        for headers, body_extra, expect_type, expect_internal in cases:
+            body = dict(payload)
+            if body_extra:
+                body.update(body_extra)
+            resp = self.post_event(body, headers=headers)
+            self.assertEqual(resp["status"], 204, headers)
+            row = self.read_events()[-1]
+            self.assertEqual(row["traffic_type"], expect_type, headers)
+            self.assertEqual(row["is_internal"], expect_internal, headers)
+            self.assertEqual(row["traffic_type"] == "public", row["is_internal"] is False, headers)
+
+    def test_curl_user_agent_variants_are_qa_and_internal(self):
+        payload = {"event": "tool_view", "target": "json-formatter", "path": "/"}
+        for ua in ("curl", "curl 8.5.0", "CURL/8"):
+            resp = self.post_event(payload, headers={"User-Agent": ua})
+            self.assertEqual(resp["status"], 204, ua)
+            row = self.read_events()[-1]
+            self.assertEqual(row["traffic_type"], "qa", ua)
+            self.assertTrue(row["is_internal"], ua)
+            self.assertNotEqual(row["traffic"], "public", ua)
+            self.assertEqual(row["traffic_type"] == "public", row["is_internal"] is False, ua)
+            _assert_no_pii(self, row)
+        curl_slash = self.post_event(payload, headers={"User-Agent": "curl/8.5.0"})
+        self.assertEqual(curl_slash["status"], 204)
+        row = self.read_events()[-1]
+        self.assertEqual(row["traffic_type"], "qa")
+        self.assertEqual(row["traffic"], "bot")
+        self.assertTrue(row["is_internal"])
+        self.assertEqual(row["traffic_type"] == "public", row["is_internal"] is False)
+
+
+class EventsQaSummaryTests(unittest.TestCase):
+    def test_summary_prefers_traffic_type_and_excludes_qa_from_public(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            day = "2026-12-24"
+            path = Path(tmp) / (day + ".jsonl")
+            rows = [
+                {
+                    "ts": "2026-12-24T01:00:00Z",
+                    "event": "hero_cta_click",
+                    "target": "tools",
+                    "path": "/",
+                    "traffic": "public",
+                    "traffic_type": "public",
+                    "is_internal": False,
+                    "internal_reason": None,
+                },
+                {
+                    "ts": "2026-12-24T01:00:01Z",
+                    "event": "hero_cta_click",
+                    "target": "tools",
+                    "path": "/",
+                    "traffic": "internal",
+                    "traffic_type": "qa",
+                    "is_internal": True,
+                    "internal_reason": "qa_client",
+                },
+                {
+                    "ts": "2026-12-24T01:00:02Z",
+                    "event": "tool_use",
+                    "target": "json-formatter",
+                    "path": "/tools/json-formatter/",
+                    "traffic": "bot",
+                    "is_internal": True,
+                    "internal_reason": "bot_ua",
+                },
+                {
+                    "ts": "2026-12-24T01:00:03Z",
+                    "event": "contact_click",
+                    "target": "line",
+                    "path": "/services/",
+                    "traffic": "public",
+                    "is_internal": True,
+                    "internal_reason": "client_flag",
+                },
+                {
+                    "ts": "2026-12-24T01:00:04Z",
+                    "event": "tool_view",
+                    "target": "cmv",
+                    "path": "/",
+                    "traffic": "mystery",
+                    "traffic_type": "unknown",
+                    "is_internal": False,
+                },
+            ]
+            with open(path, "w", encoding="utf-8") as f:
+                for row in rows:
+                    f.write(json.dumps(row) + "\n")
+            env = os.environ.copy()
+            env["EINVOICE_EVENTS_DIR"] = tmp
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "events_summary.py"), "--summary", "--date", day, "--json"],
+                cwd=str(ROOT),
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            data = json.loads(proc.stdout)
+            self.assertEqual(data["totals"]["public"], 1)
+            self.assertEqual(data["totals"]["qa"], 1)
+            self.assertEqual(data["totals"]["internal"], 1)
+            self.assertEqual(data["totals"]["bot"], 1)
+            self.assertEqual(data["bad_lines"], 1)
+            self.assertEqual(data["by_traffic"]["public"]["by_event"]["hero_cta_click"], 1)
+            self.assertNotIn("contact_click", data["by_traffic"]["public"]["by_event"])
+
+            text_proc = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "events_summary.py"), "--summary", "--date", day],
+                cwd=str(ROOT),
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(text_proc.returncode, 0, text_proc.stderr)
+            text = text_proc.stdout
+            self.assertIn("public 1", text)
+            self.assertIn("qa 1", text)
+            self.assertIn("internal 1", text)
+            self.assertIn("bot 1", text)
+            self.assertRegex(text, r"(?i)excluded")
+
+    def test_summary_survives_unhashable_traffic_fields(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            day = "2026-12-25"
+            path = Path(tmp) / (day + ".jsonl")
+            rows = [
+                {
+                    "ts": "2026-12-25T01:00:00Z",
+                    "event": "hero_cta_click",
+                    "target": "tools",
+                    "path": "/",
+                    "traffic": "public",
+                    "traffic_type": "public",
+                    "is_internal": False,
+                },
+                {
+                    "ts": "2026-12-25T01:00:01Z",
+                    "event": "tool_view",
+                    "target": "json-formatter",
+                    "path": "/",
+                    "traffic": "internal",
+                    "traffic_type": "qa",
+                    "is_internal": True,
+                },
+                {
+                    "ts": "2026-12-25T01:00:02Z",
+                    "event": "tool_use",
+                    "target": "json-formatter",
+                    "path": "/tools/json-formatter/",
+                    "traffic": "public",
+                    "traffic_type": [],
+                    "is_internal": False,
+                },
+                {
+                    "ts": "2026-12-25T01:00:03Z",
+                    "event": "contact_click",
+                    "target": "line",
+                    "path": "/services/",
+                    "traffic": "bot",
+                    "traffic_type": {},
+                    "is_internal": True,
+                },
+                {
+                    "ts": "2026-12-25T01:00:04Z",
+                    "event": "tool_view",
+                    "target": "cmv",
+                    "path": "/",
+                    "traffic": [],
+                    "is_internal": False,
+                },
+                {
+                    "ts": "2026-12-25T01:00:05Z",
+                    "event": "hero_cta_click",
+                    "target": "tools",
+                    "path": "/",
+                    "traffic": [],
+                    "traffic_type": [],
+                    "is_internal": False,
+                },
+            ]
+            with open(path, "w", encoding="utf-8") as f:
+                for row in rows:
+                    f.write(json.dumps(row) + "\n")
+            env = os.environ.copy()
+            env["EINVOICE_EVENTS_DIR"] = tmp
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "events_summary.py"), "--summary", "--date", day, "--json"],
+                cwd=str(ROOT),
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            data = json.loads(proc.stdout)
+            self.assertEqual(data["totals"]["public"], 2)
+            self.assertEqual(data["totals"]["qa"], 1)
+            self.assertEqual(data["totals"]["internal"], 0)
+            self.assertEqual(data["totals"]["bot"], 1)
+            self.assertEqual(data["count"], 4)
+            self.assertEqual(data["bad_lines"], 2)
+            self.assertEqual(data["by_traffic"]["public"]["by_event"]["hero_cta_click"], 1)
+            self.assertEqual(data["by_traffic"]["public"]["by_event"]["tool_use"], 1)
+            self.assertEqual(data["by_traffic"]["qa"]["by_event"]["tool_view"], 1)
+            self.assertEqual(data["by_traffic"]["bot"]["by_event"]["contact_click"], 1)
+
+
+class EventsQaTrackJsTests(unittest.TestCase):
+    def _run_track(self, script):
+        proc = subprocess.run(
+            ["node", "-e", script, str(ROOT / "static" / "track.js")],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertIn("ok", proc.stdout)
+
+    def test_qa_and_internal_query_flags_persist_and_clear(self):
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+
+function memoryStorage(seed) {
+  const data = Object.assign({}, seed || {});
+  return {
+    data,
+    getItem(k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
+    setItem(k, v) { data[k] = String(v); },
+    removeItem(k) { delete data[k]; }
+  };
+}
+
+function load(search, local, session, extraNav) {
+  const sent = [];
+  const consoleErrors = [];
+  const localStorage = local;
+  const sessionStorage = session;
+  const document = {
+    referrer: "",
+    addEventListener() {},
+    querySelector() { return { getAttribute() { return "json-formatter"; } }; }
+  };
+  const windowObj = {
+    location: {
+      pathname: "/tools/json-formatter/",
+      href: "https://einvoice.tmfdesk.com/tools/json-formatter/" + search,
+      search: search,
+      origin: "https://einvoice.tmfdesk.com"
+    },
+    localStorage,
+    sessionStorage
+  };
+  const navigator = Object.assign({
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    webdriver: false,
+    sendBeacon(url, blob) { sent.push({ url, blob }); return true; }
+  }, extraNav || {});
+  const context = {
+    document, window: windowObj, location: windowObj.location,
+    localStorage, sessionStorage, navigator, Blob, URL, Date, JSON,
+    decodeURIComponent, encodeURIComponent, setTimeout, clearTimeout,
+    console: { error() { consoleErrors.push(Array.prototype.slice.call(arguments)); }, log() {}, warn() {} }
+  };
+  context.window = context;
+  context.document = document;
+  vm.createContext(context);
+  vm.runInContext(src, context);
+  return { sent, consoleErrors, localStorage, sessionStorage };
+}
+
+function payloadOf(item) {
+  return item.blob.text ? item.blob.text() : Promise.resolve(String(item.blob));
+}
+
+(async function () {
+  const local = memoryStorage();
+  const session = memoryStorage();
+  let loaded = load("?qa=1", local, session);
+  if (loaded.consoleErrors.length) { console.error("console error on qa=1", loaded.consoleErrors); process.exit(2); }
+  if (session.getItem("tmf_qa_traffic") !== "1") { console.error("qa=1 did not set sessionStorage"); process.exit(3); }
+  let payloads = await Promise.all(loaded.sent.map(payloadOf));
+  let parsed = payloads.map(t => JSON.parse(String(t)));
+  if (!parsed.length || parsed.some(p => p.qa !== true || p.internal !== true)) {
+    console.error("qa=1 payload missing flags", parsed); process.exit(4);
+  }
+  if (parsed.some(p => p.qa_source && ["qa_param","session","stored","webdriver","headless_ua"].indexOf(p.qa_source) < 0)) {
+    console.error("qa_source not allowlisted", parsed); process.exit(5);
+  }
+  if (parsed.some(p => JSON.stringify(p).toLowerCase().indexOf("mozilla") >= 0)) {
+    console.error("raw UA leaked", parsed); process.exit(6);
+  }
+
+  loaded = load("", local, session);
+  payloads = await Promise.all(loaded.sent.map(payloadOf));
+  parsed = payloads.map(t => JSON.parse(String(t)));
+  if (!parsed.length || parsed.some(p => p.qa !== true || p.internal !== true)) {
+    console.error("sessionStorage did not persist QA across navigation", parsed); process.exit(7);
+  }
+
+  loaded = load("?qa=0", local, session);
+  if (session.getItem("tmf_qa_traffic") === "1") { console.error("qa=0 did not clear sessionStorage"); process.exit(8); }
+  payloads = await Promise.all(loaded.sent.map(payloadOf));
+  parsed = payloads.map(t => JSON.parse(String(t)));
+  if (parsed.some(p => p.qa === true || p.internal === true)) {
+    console.error("qa=0 still marked QA", parsed); process.exit(9);
+  }
+
+  loaded = load("?internal=1", local, session);
+  if (local.getItem("tmf_internal") !== "1") { console.error("internal=1 did not set localStorage"); process.exit(10); }
+  if (session.getItem("tmf_qa_traffic") !== "1") { console.error("internal=1 did not set sessionStorage"); process.exit(11); }
+  payloads = await Promise.all(loaded.sent.map(payloadOf));
+  parsed = payloads.map(t => JSON.parse(String(t)));
+  if (!parsed.length || parsed.some(p => p.qa !== true || p.internal !== true)) {
+    console.error("internal=1 payload missing flags", parsed); process.exit(12);
+  }
+
+  loaded = load("", local, session);
+  payloads = await Promise.all(loaded.sent.map(payloadOf));
+  parsed = payloads.map(t => JSON.parse(String(t)));
+  if (!parsed.length || parsed.some(p => p.qa !== true || p.internal !== true)) {
+    console.error("internal session did not persist", parsed); process.exit(13);
+  }
+
+  loaded = load("?internal=0", local, session);
+  if (local.getItem("tmf_internal") === "1") { console.error("internal=0 did not clear localStorage"); process.exit(14); }
+  if (session.getItem("tmf_qa_traffic") === "1") { console.error("internal=0 did not clear sessionStorage"); process.exit(15); }
+
+  local.setItem("tmf_internal", "1");
+  loaded = load("", local, session);
+  payloads = await Promise.all(loaded.sent.map(payloadOf));
+  parsed = payloads.map(t => JSON.parse(String(t)));
+  if (!parsed.length || parsed.some(p => p.qa !== true || p.internal !== true)) {
+    console.error("localStorage tmf_internal no longer marks traffic", parsed); process.exit(16);
+  }
+  console.log("ok");
+})().catch(err => { console.error(err); process.exit(17); });
+"""
+        self._run_track(script)
+
+    def test_storage_throwing_does_not_break_tracking(self):
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+const sent = [];
+function boomStorage() {
+  return {
+    getItem() { throw new Error("privacy"); },
+    setItem() { throw new Error("privacy"); },
+    removeItem() { throw new Error("privacy"); }
+  };
+}
+const document = {
+  referrer: "",
+  addEventListener() {},
+  querySelector() { return { getAttribute() { return "json-formatter"; } }; }
+};
+const windowObj = {
+  location: {
+    pathname: "/tools/json-formatter/",
+    href: "https://einvoice.tmfdesk.com/tools/json-formatter/?qa=1",
+    search: "?qa=1",
+    origin: "https://einvoice.tmfdesk.com"
+  },
+  localStorage: boomStorage(),
+  sessionStorage: boomStorage()
+};
+const context = {
+  document, window: windowObj, location: windowObj.location,
+  localStorage: windowObj.localStorage, sessionStorage: windowObj.sessionStorage,
+  navigator: {
+    userAgent: "Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36",
+    sendBeacon(url, blob) { sent.push({ url, blob }); return true; }
+  },
+  Blob, URL, Date, JSON, decodeURIComponent, encodeURIComponent, setTimeout, clearTimeout,
+  console: { error() { console.error("tracker logged"); process.exit(2); }, log() {}, warn() {} }
+};
+context.window = context;
+context.document = document;
+vm.createContext(context);
+try { vm.runInContext(src, context); } catch (e) { console.error("threw", e); process.exit(3); }
+if (!sent.length) { console.error("privacy mode blocked event send"); process.exit(4); }
+console.log("ok");
+"""
+        self._run_track(script)
+
+    def test_webdriver_and_headless_user_agents_mark_qa(self):
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+
+function memoryStorage() {
+  const data = {};
+  return {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
+    setItem(k, v) { data[k] = String(v); },
+    removeItem(k) { delete data[k]; }
+  };
+}
+
+function load(nav) {
+  const sent = [];
+  const document = {
+    referrer: "",
+    addEventListener() {},
+    querySelector() { return { getAttribute() { return "json-formatter"; } }; }
+  };
+  const windowObj = {
+    location: {
+      pathname: "/tools/json-formatter/",
+      href: "https://einvoice.tmfdesk.com/tools/json-formatter/",
+      search: "",
+      origin: "https://einvoice.tmfdesk.com"
+    },
+    localStorage: memoryStorage(),
+    sessionStorage: memoryStorage()
+  };
+  const context = {
+    document, window: windowObj, location: windowObj.location,
+    localStorage: windowObj.localStorage, sessionStorage: windowObj.sessionStorage,
+    navigator: Object.assign({ sendBeacon(url, blob) { sent.push({ url, blob }); return true; } }, nav),
+    Blob, URL, Date, JSON, decodeURIComponent, encodeURIComponent, setTimeout, clearTimeout
+  };
+  context.window = context;
+  context.document = document;
+  vm.createContext(context);
+  vm.runInContext(src, context);
+  return sent;
+}
+
+function payloadOf(item) {
+  return item.blob.text ? item.blob.text() : Promise.resolve(String(item.blob));
+}
+
+(async function () {
+  const cases = [
+    { webdriver: true, userAgent: "Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36" },
+    { userAgent: "Mozilla/5.0 HeadlessChrome/120.0.0.0" },
+    { userAgent: "Mozilla/5.0 Playwright" },
+    { userAgent: "Mozilla/5.0 Puppeteer" },
+    { userAgent: "curl/8.5.0" }
+  ];
+  for (const nav of cases) {
+    const sent = load(nav);
+    const payloads = await Promise.all(sent.map(payloadOf));
+    const parsed = payloads.map(t => JSON.parse(String(t)));
+    if (!parsed.length || parsed.some(p => p.qa !== true || p.internal !== true)) {
+      console.error("client QA detection failed", nav, parsed); process.exit(2);
+    }
+    if (parsed.some(p => p.userAgent || p.ua)) {
+      console.error("raw UA field sent", parsed); process.exit(3);
+    }
+  }
+  const normal = load({ userAgent: "Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36", webdriver: false });
+  const payloads = await Promise.all(normal.map(payloadOf));
+  const parsed = payloads.map(t => JSON.parse(String(t)));
+  if (parsed.some(p => p.qa === true || p.internal === true)) {
+    console.error("normal browser marked QA", parsed); process.exit(4);
+  }
+  console.log("ok");
+})().catch(err => { console.error(err); process.exit(5); });
+"""
+        self._run_track(script)
+
+    def test_fetch_fallback_sends_qa_header_only_when_qa(self):
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const src = fs.readFileSync(process.argv[1], "utf8");
+
+function memoryStorage(seed) {
+  const data = Object.assign({}, seed || {});
+  return {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
+    setItem(k, v) { data[k] = String(v); },
+    removeItem(k) { delete data[k]; }
+  };
+}
+
+function load(search, sessionSeed) {
+  const fetches = [];
+  const document = {
+    referrer: "",
+    addEventListener() {},
+    querySelector() { return { getAttribute() { return "json-formatter"; } }; }
+  };
+  const windowObj = {
+    location: {
+      pathname: "/tools/json-formatter/",
+      href: "https://einvoice.tmfdesk.com/tools/json-formatter/" + search,
+      search: search,
+      origin: "https://einvoice.tmfdesk.com"
+    },
+    localStorage: memoryStorage(),
+    sessionStorage: memoryStorage(sessionSeed)
+  };
+  const context = {
+    document, window: windowObj, location: windowObj.location,
+    localStorage: windowObj.localStorage, sessionStorage: windowObj.sessionStorage,
+    navigator: {
+      userAgent: "Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36",
+      sendBeacon() { return false; }
+    },
+    fetch(url, opts) { fetches.push({ url, opts }); return Promise.resolve(); },
+    Blob, URL, Date, JSON, decodeURIComponent, encodeURIComponent, setTimeout, clearTimeout
+  };
+  context.window = context;
+  context.document = document;
+  vm.createContext(context);
+  vm.runInContext(src, context);
+  return fetches;
+}
+
+const qaFetches = load("?qa=1");
+if (!qaFetches.length) { console.error("QA fetch fallback missing"); process.exit(2); }
+const qaHeaders = qaFetches[0].opts.headers || {};
+if (qaHeaders["X-QA-Traffic"] !== "1" && qaHeaders["x-qa-traffic"] !== "1") {
+  console.error("QA fetch missing X-QA-Traffic", qaHeaders); process.exit(3);
+}
+const qaBody = JSON.parse(qaFetches[0].opts.body);
+if (qaBody.qa !== true || qaBody.internal !== true) {
+  console.error("QA fetch payload missing flags", qaBody); process.exit(4);
+}
+
+const publicFetches = load("");
+if (!publicFetches.length) { console.error("public fetch fallback missing"); process.exit(5); }
+const publicHeaders = publicFetches[0].opts.headers || {};
+if (publicHeaders["X-QA-Traffic"] || publicHeaders["x-qa-traffic"]) {
+  console.error("public fetch sent QA header", publicHeaders); process.exit(6);
+}
+const publicBody = JSON.parse(publicFetches[0].opts.body);
+if (publicBody.qa === true || publicBody.internal === true) {
+  console.error("public fetch marked QA", publicBody); process.exit(7);
+}
+console.log("ok");
+"""
+        self._run_track(script)
 
 
 if __name__ == "__main__":

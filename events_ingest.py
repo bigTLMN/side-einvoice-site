@@ -105,6 +105,16 @@ BOT_SUBSTRINGS = (
     "preview",
     "scan",
 )
+QA_UA_SUBSTRINGS = (
+    "headlesschrome",
+    "playwright",
+    "puppeteer",
+    "curl",
+)
+QA_SOURCE_ALLOWLIST = frozenset(
+    {"qa_param", "session", "stored", "webdriver", "headless_ua"}
+)
+TRAFFIC_TYPES = frozenset({"public", "qa", "internal", "bot"})
 
 _LOCK = threading.Lock()
 _RATE_TIMES = []
@@ -173,6 +183,20 @@ def is_bot_ua(ua):
     return False
 
 
+def is_qa_ua(ua):
+    lowered = (ua or "").lower()
+    for token in QA_UA_SUBSTRINGS:
+        if token in lowered:
+            return True
+    return False
+
+
+def is_qa_header(headers):
+    """X-QA-Traffic trimmed/lowercased '1' or 'true' marks QA. Never reads Cookie."""
+    val = _header_value(headers, "X-QA-Traffic").strip().lower()
+    return val in ("1", "true")
+
+
 def _peer_scope(peer):
     if not peer:
         return None
@@ -194,23 +218,76 @@ def _peer_scope(peer):
     return None
 
 
-def classify_traffic(headers, peer, client_internal=False):
-    """Return (traffic, is_internal, internal_reason). Never reads Cookie."""
-    internal_test = _header_value(headers, "X-Internal-Test").strip()
-    if internal_test == "1":
-        return "internal", True, "explicit_test"
-    if client_internal is True:
-        return "internal", True, "client_flag"
-    if is_bot_ua(_header_value(headers, "User-Agent")):
-        return "bot", True, "bot_ua"
-    has_cf = _header_present(headers, "CF-Connecting-IP")
-    if not has_cf:
-        scope = _peer_scope(peer)
+def classify_traffic_details(headers, peer, client_internal=False, client_qa=False):
+    """Return (traffic, is_internal, internal_reason, traffic_type).
+
+    Legacy ``traffic`` stays in public/internal/bot for old readers:
+    current classification is unchanged, except X-QA-Traffic and client
+    ``qa`` map to internal. Headless/curl UAs keep legacy traffic ``bot``
+    so existing bot tests still see ``traffic == "bot"``.
+    ``traffic_type`` is public/qa/internal/bot and is public iff
+    ``is_internal`` is False.
+    Never reads Cookie.
+    """
+    ua = _header_value(headers, "User-Agent")
+    qa_header = is_qa_header(headers)
+    internal_test = _header_value(headers, "X-Internal-Test").strip() == "1"
+    bot_ua = is_bot_ua(ua)
+    qa_ua = is_qa_ua(ua)
+
+    if qa_header:
+        traffic_type, is_internal, reason = "qa", True, "qa_header"
+    elif internal_test:
+        traffic_type, is_internal, reason = "internal", True, "explicit_test"
+    elif client_qa is True:
+        traffic_type, is_internal, reason = "qa", True, "qa_client"
+    elif client_internal is True:
+        traffic_type, is_internal, reason = "internal", True, "client_flag"
+    elif qa_ua:
+        traffic_type, is_internal, reason = "qa", True, "bot_ua"
+    elif bot_ua:
+        traffic_type, is_internal, reason = "bot", True, "bot_ua"
+    else:
+        has_cf = _header_present(headers, "CF-Connecting-IP")
+        scope = None if has_cf else _peer_scope(peer)
         if scope == "loopback":
-            return "internal", True, "loopback"
-        if scope == "lan":
-            return "internal", True, "lan"
-    return "public", False, None
+            traffic_type, is_internal, reason = "internal", True, "loopback"
+        elif scope == "lan":
+            traffic_type, is_internal, reason = "internal", True, "lan"
+        else:
+            traffic_type, is_internal, reason = "public", False, None
+
+    # Legacy traffic: original rules, plus QA header/client qa -> internal.
+    # Bot UA still wins over a missing explicit internal/QA flag.
+    if internal_test:
+        traffic = "internal"
+    elif client_internal is True or client_qa is True or qa_header:
+        traffic = "internal"
+    elif bot_ua:
+        traffic = "bot"
+    elif traffic_type == "internal":
+        traffic = "internal"
+    else:
+        traffic = "public"
+
+    if traffic_type == "public":
+        is_internal = False
+        reason = None
+        traffic = "public"
+    else:
+        is_internal = True
+        if traffic == "public":
+            traffic = "internal"
+
+    return traffic, is_internal, reason, traffic_type
+
+
+def classify_traffic(headers, peer, client_internal=False, client_qa=False):
+    """Return (traffic, is_internal, internal_reason). Never reads Cookie."""
+    traffic, is_internal, reason, _traffic_type = classify_traffic_details(
+        headers, peer, client_internal=client_internal, client_qa=client_qa
+    )
+    return traffic, is_internal, reason
 
 
 def public_root():
@@ -400,30 +477,41 @@ def parse_event_body(body):
         if "referrer_host" in data:
             referrer = normalize_referrer_host(data.get("referrer_host"))
         internal = data.get("internal") is True
-        return {
+        parsed = {
             "event": event,
             "target": target,
             "path": path,
             "referrer_host": referrer,
             "internal": internal,
+            "qa": data.get("qa") is True,
         }
+        qa_source = data.get("qa_source")
+        if isinstance(qa_source, str) and qa_source in QA_SOURCE_ALLOWLIST:
+            parsed["qa_source"] = qa_source
+        return parsed
     except (RecursionError, ValueError, TypeError):
         return None
 
 
-def build_log_record(parsed, traffic, is_internal, reason):
+def build_log_record(parsed, traffic, is_internal, reason, traffic_type=None):
     rec = {
         "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "event": parsed["event"],
         "target": parsed.get("target") or "",
         "path": parsed.get("path") or "/",
         "traffic": traffic,
+        "traffic_type": traffic_type if traffic_type in TRAFFIC_TYPES else (
+            "public" if not is_internal else (traffic if traffic in ("internal", "bot") else "internal")
+        ),
         "is_internal": bool(is_internal),
         "internal_reason": reason,
     }
     host = parsed.get("referrer_host")
     if host:
         rec["referrer_host"] = host
+    qa_source = parsed.get("qa_source")
+    if isinstance(qa_source, str) and qa_source in QA_SOURCE_ALLOWLIST:
+        rec["qa_source"] = qa_source
     return rec
 
 

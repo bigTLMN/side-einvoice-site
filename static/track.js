@@ -56,7 +56,9 @@
       try { return fn(); } catch (e) { return undefined; }
     }
 
-    function applyInternalFlag() {
+    var qaFromParam = false;
+
+    function applyTrafficFlags() {
       safe(function () {
         var q = loc.search || "";
         if (q.charAt(0) === "?") q = q.slice(1);
@@ -66,16 +68,55 @@
           kv = parts[i].split("=");
           key = decodeURIComponent(kv[0] || "");
           val = decodeURIComponent(kv[1] || "");
+          if (key === "qa" || key === "internal") {
+            if (val === "1") {
+              qaFromParam = true;
+              safe(function () { sessionStorage.setItem("tmf_qa_traffic", "1"); });
+            } else if (val === "0") {
+              safe(function () { sessionStorage.removeItem("tmf_qa_traffic"); });
+            }
+          }
           if (key === "internal") {
-            if (val === "1") localStorage.setItem("tmf_internal", "1");
-            else if (val === "0") localStorage.removeItem("tmf_internal");
+            if (val === "1") safe(function () { localStorage.setItem("tmf_internal", "1"); });
+            else if (val === "0") safe(function () { localStorage.removeItem("tmf_internal"); });
           }
         }
       });
     }
 
-    function isInternal() {
+    function sessionQa() {
+      return safe(function () { return sessionStorage.getItem("tmf_qa_traffic") === "1"; }) === true;
+    }
+
+    function storedInternal() {
       return safe(function () { return localStorage.getItem("tmf_internal") === "1"; }) === true;
+    }
+
+    function webdriverQa() {
+      return safe(function () { return navigator.webdriver === true; }) === true;
+    }
+
+    function headlessUaQa() {
+      return safe(function () {
+        return /HeadlessChrome|Playwright|Puppeteer|curl/i.test(navigator.userAgent || "");
+      }) === true;
+    }
+
+    function qaSource() {
+      if (qaFromParam) return "qa_param";
+      if (sessionQa()) return "session";
+      if (storedInternal()) return "stored";
+      if (webdriverQa()) return "webdriver";
+      if (headlessUaQa()) return "headless_ua";
+      return "";
+    }
+
+    function isQa() {
+      return qaFromParam || sessionQa() || storedInternal() || webdriverQa() || headlessUaQa();
+    }
+
+    function isInternal() {
+      return storedInternal();
     }
 
     function referrerHost() {
@@ -117,7 +158,15 @@
         };
         var host = referrerHost();
         if (host) payload.referrer_host = host;
-        if (isInternal()) payload.internal = true;
+        var qaOn = isQa();
+        if (qaOn) {
+          payload.qa = true;
+          payload.internal = true;
+          var src = qaSource();
+          if (src) payload.qa_source = src;
+        } else if (isInternal()) {
+          payload.internal = true;
+        }
         var json = JSON.stringify(payload);
         var sent = false;
         if (typeof navigator.sendBeacon === "function") {
@@ -128,10 +177,12 @@
           }
         }
         if (!sent && typeof fetch === "function") {
+          var headers = { "Content-Type": "text/plain;charset=UTF-8" };
+          if (qaOn) headers["X-QA-Traffic"] = "1";
           fetch("/api/events", {
             method: "POST",
             body: json,
-            headers: { "Content-Type": "text/plain;charset=UTF-8" },
+            headers: headers,
             keepalive: true,
             credentials: "omit"
           }).catch(function () {});
@@ -346,7 +397,7 @@
       });
     }
 
-    applyInternalFlag();
+    applyTrafficFlags();
     d.addEventListener("click", onClick, true);
     d.addEventListener("keydown", onKey, true);
     d.addEventListener("input", onLiveInput, true);
