@@ -560,7 +560,9 @@ a:hover .acard-go .ic{transform:translateX(3px)}
   .code pre{padding:12px 14px}
   .code pre,.code code{white-space:pre-wrap;overflow-wrap:anywhere}
   .code code{min-width:0}
-  .code.show-ln .line{display:block}
+  .code.show-ln code{font-size:0}
+  .code.show-ln .line{display:block;font-size:12.5px;padding-left:calc(3.2em + 4px)}
+  .code.show-ln .line::before{margin-left:calc(-3.2em - 4px)}
   .acard-meta{gap:4px 10px}
   .kb-search{height:48px}
   .sd{padding:0}

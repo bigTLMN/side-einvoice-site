@@ -255,6 +255,85 @@ class UxSeoHumanTests(unittest.TestCase):
                 tw_alt = html.unescape(metas["twitter:image:alt"])
                 self.assertEqual(tw_alt, og_title, str(path.relative_to(ROOT)))
 
+    def test_mobile_show_ln_no_double_spacing_and_hanging_indent(self):
+        article = ROOT / "public" / "articles" / "einvoice-webhook-idempotency" / "index.html"
+        html_text = article.read_text(encoding="utf-8")
+        self.assertIn('<span class="line">', html_text)
+        self.assertRegex(
+            html_text,
+            r'</span>\n<span class="line">',
+            "highlight.py joins .line spans with literal newlines",
+        )
+
+        style_m = _media_blocks(self.style, "@media (max-width:640px)")
+        self.assertTrue(style_m, "style.css needs max-width:640px rules")
+        compact = _compact(style_m)
+
+        line_display_block = bool(
+            re.search(
+                r"\.code\.show-ln\.line\{[^}]*display:block",
+                compact,
+            )
+        )
+        if not line_display_block:
+            # Alternate layout is fine if mobile line-number rows are not blockified.
+            return
+
+        code_rules = [
+            body
+            for sel, body in _rules_for(style_m, ".code.show-ln")
+            if re.search(r"\.code\.show-ln\s+code\b", sel)
+            and ".line" not in sel
+        ]
+        self.assertTrue(
+            code_rules,
+            "mobile .code.show-ln code rule required to suppress inter-line newlines",
+        )
+        code_c = _compact(" ".join(code_rules))
+        self.assertTrue(
+            "font-size:0" in code_c or "line-height:0" in code_c,
+            "mobile .code.show-ln code must suppress newline text (font-size:0 or equivalent): %s"
+            % code_rules,
+        )
+
+        line_rules = [
+            body
+            for sel, body in _rules_for(style_m, ".code.show-ln")
+            if re.search(r"\.code\.show-ln\s+\.line\b", sel) and "::before" not in sel
+        ]
+        self.assertTrue(line_rules, "missing mobile .code.show-ln .line rules")
+        line_c = _compact(" ".join(line_rules))
+        fs = re.search(r"font-size:([0-9.]+)(px|em|rem)", line_c)
+        self.assertIsNotNone(
+            fs,
+            "mobile .code.show-ln .line must restore a non-zero font-size: %s" % line_rules,
+        )
+        self.assertGreater(float(fs.group(1)), 0)
+
+        self.assertRegex(
+            line_c,
+            r"padding-left:",
+            "mobile .code.show-ln .line needs padding-left hanging indent",
+        )
+        before_rules = [
+            body
+            for sel, body in _rules_for(style_m, ".code.show-ln")
+            if ".line::before" in sel.replace(" ", "") or ".line:before" in sel.replace(" ", "")
+        ]
+        before_c = _compact(" ".join(before_rules))
+        has_neg_margin = bool(re.search(r"margin-left:-", before_c) or re.search(r"margin-left:calc\(-", before_c))
+        has_neg_indent = bool(re.search(r"text-indent:-", line_c) or re.search(r"text-indent:calc\(-", line_c))
+        self.assertTrue(
+            has_neg_margin or has_neg_indent,
+            "hanging indent needs compensating negative margin-left on ::before or text-indent on .line; line=%s before=%s"
+            % (line_rules, before_rules),
+        )
+
+        # Desktop / unscoped show-ln rules must keep inline lines.
+        desktop_line = _rules_for(self.style, ".code .line")
+        self.assertTrue(desktop_line)
+        self.assertIn("display:inline", _compact(desktop_line[0][1]))
+
     def test_line_id_still_present(self):
         self.assertEqual(self.site["contact"]["line_id"], LINE_ID)
         pages_with_line = 0
