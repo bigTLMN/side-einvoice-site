@@ -1,8 +1,8 @@
 ---
-title: 綠界超商取貨物流 API 串接教學：電子地圖、建立訂單、CheckMacValue 與狀態回傳
+title: 綠界物流超商取貨教學｜7-ELEVEN／全家貨態代碼、電子地圖與 API 串接
 short: 綠界超商取貨物流 API 串接教學
 slug: ecpay-logistics-cvs-tutorial
-description: 綠界國內物流超商取貨（B2C／C2C）串接教學：測試環境資訊、門市電子地圖（/Express/map）、建立門市訂單（/Express/Create）、MD5 CheckMacValue 計算與 ServerReplyURL 貨態通知驗證，附 Node.js 與 Python 範例。
+description: 綠界物流超商取貨（7-ELEVEN、全家、萊爾富 B2C／C2C）串接教學：整理常用貨態代碼（RtnCode）對照表、門市電子地圖（/Express/map）、建單（/Express/Create）、MD5 CheckMacValue 與 ServerReplyURL 通知驗證，附 Node.js、Python 範例。
 date: 2026-12-18
 updated: 2026-12-18
 tags: 綠界, 物流, 超商取貨, 電子地圖, CheckMacValue

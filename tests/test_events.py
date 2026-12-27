@@ -86,6 +86,28 @@ def _utc_today():
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+class _FakeHeaderMap:
+    """Minimal header mapping for mocked upstream proxy responses."""
+
+    def __init__(self, pairs):
+        self._pairs = list(pairs)
+
+    def items(self):
+        return list(self._pairs)
+
+    def get(self, name, default=None):
+        target = name.lower()
+        for key, val in self._pairs:
+            if key.lower() == target:
+                return val
+        return default
+
+    def get_all(self, name):
+        target = name.lower()
+        values = [val for key, val in self._pairs if key.lower() == target]
+        return values or None
+
+
 class EventServerMixin:
     events_dir = None
     port = None
@@ -604,12 +626,313 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         import events_ingest
 
         events_ingest.reset_for_tests()
+        payload = {"event": "tool_view", "target": "json-formatter", "path": "/"}
         with patch.object(events_ingest, "RATE_LIMIT_PER_MIN", 3):
-            statuses = []
-            for _ in range(5):
-                statuses.append(self.post_event({"event": "tool_view", "target": "json-formatter", "path": "/"})["status"])
-        self.assertEqual(statuses, [204, 204, 204, 204, 204])
+            results = [self.post_event(payload) for _ in range(5)]
+        statuses = [item["status"] for item in results]
+        self.assertEqual(statuses, [204, 204, 204, 429, 429])
+        for item in results[3:]:
+            retry = [v for k, v in item["raw_headers"] if k.lower() == "retry-after"]
+            self.assertEqual(retry, ["60"])
+            self.assert_api_headers(item)
         self.assertEqual(len(self.read_events()), 3)
+
+    def _install_fake_upstream(self, fake_resp):
+        import serve
+
+        class FakeHTTPSConnection:
+            def __init__(self, *args, **kwargs):
+                self.resp = fake_resp
+
+            def request(self, *args, **kwargs):
+                return None
+
+            def getresponse(self):
+                return self.resp
+
+            def close(self):
+                return None
+
+        return patch.object(serve.http.client, "HTTPSConnection", FakeHTTPSConnection)
+
+    def test_proxy_declared_content_length_over_cap_returns_502_without_reading(self):
+        import serve
+
+        cap = 64
+
+        class FakeResp:
+            status = 200
+            reason = "OK"
+            version = 11
+
+            def __init__(self):
+                self.read_calls = []
+                self.headers = _FakeHeaderMap(
+                    [("Content-Type", "text/plain"), ("Content-Length", str(cap + 1))]
+                )
+
+            def getheaders(self):
+                return list(self.headers.items())
+
+            def getheader(self, name, default=None):
+                return self.headers.get(name, default)
+
+            def read(self, n=-1):
+                self.read_calls.append(n)
+                raise AssertionError("upstream body must not be read when Content-Length exceeds cap")
+
+        fake = FakeResp()
+        with patch.object(serve, "MAX_PROXY_RESPONSE_BODY", cap):
+            with self._install_fake_upstream(fake):
+                resp = self.request("GET", "/member")
+        self.assertEqual(resp["status"], 502)
+        self.assertEqual(fake.read_calls, [])
+        self.assertNotIn(b"x" * 8, resp["body"])
+
+    def test_proxy_streamed_body_over_cap_returns_502_and_stops_at_cap_plus_one(self):
+        import serve
+
+        cap = 64
+        oversized = b"A" * (cap + 40)
+
+        class FakeResp:
+            status = 200
+            reason = "OK"
+            version = 11
+
+            def __init__(self):
+                self.read_calls = []
+                self._buf = oversized
+                # Missing Content-Length so the handler must bound the stream read.
+                self.headers = _FakeHeaderMap([("Content-Type", "text/plain")])
+
+            def getheaders(self):
+                return list(self.headers.items())
+
+            def getheader(self, name, default=None):
+                return self.headers.get(name, default)
+
+            def read(self, n=-1):
+                self.read_calls.append(n)
+                if n is None or n < 0:
+                    data = self._buf
+                    self._buf = b""
+                    return data
+                data = self._buf[:n]
+                self._buf = self._buf[n:]
+                return data
+
+        fake = FakeResp()
+        with patch.object(serve, "MAX_PROXY_RESPONSE_BODY", cap):
+            with self._install_fake_upstream(fake):
+                resp = self.request("GET", "/member")
+        self.assertEqual(resp["status"], 502)
+        self.assertEqual(fake.read_calls, [cap + 1])
+        self.assertNotIn(b"A" * 8, resp["body"])
+        self.assertLess(len(resp["body"]), cap)
+
+        # Understated Content-Length must also stop at cap+1.
+        class FakeUnderstated(FakeResp):
+            def __init__(self):
+                super().__init__()
+                self.headers = _FakeHeaderMap(
+                    [("Content-Type", "text/plain"), ("Content-Length", "10")]
+                )
+
+        fake2 = FakeUnderstated()
+        with patch.object(serve, "MAX_PROXY_RESPONSE_BODY", cap):
+            with self._install_fake_upstream(fake2):
+                resp2 = self.request("GET", "/member")
+        self.assertEqual(resp2["status"], 502)
+        self.assertEqual(fake2.read_calls, [cap + 1])
+        self.assertNotIn(b"A" * 8, resp2["body"])
+
+    def test_proxy_body_exactly_at_cap_succeeds(self):
+        import serve
+
+        cap = 64
+        body = b"B" * cap
+
+        class FakeResp:
+            status = 200
+            reason = "OK"
+            version = 11
+
+            def __init__(self):
+                self.read_calls = []
+                self._buf = body
+                self.headers = _FakeHeaderMap(
+                    [("Content-Type", "text/plain"), ("Content-Length", str(cap))]
+                )
+
+            def getheaders(self):
+                return list(self.headers.items())
+
+            def getheader(self, name, default=None):
+                return self.headers.get(name, default)
+
+            def read(self, n=-1):
+                self.read_calls.append(n)
+                if n is None or n < 0:
+                    data = self._buf
+                    self._buf = b""
+                    return data
+                data = self._buf[:n]
+                self._buf = self._buf[n:]
+                return data
+
+        fake = FakeResp()
+        with patch.object(serve, "MAX_PROXY_RESPONSE_BODY", cap):
+            with self._install_fake_upstream(fake):
+                resp = self.request("GET", "/member")
+        self.assertEqual(resp["status"], 200)
+        self.assertEqual(resp["body"], body)
+        self.assertTrue(fake.read_calls)
+        self.assertEqual(fake.read_calls[0], cap + 1)
+
+    def test_proxy_truncated_content_length_returns_502(self):
+        """Upstream disconnect before Content-Length must not be forwarded."""
+
+        truncated = b"T" * 40
+
+        class FakeResp:
+            status = 200
+            reason = "OK"
+            version = 11
+            length = 60
+
+            def __init__(self):
+                self.read_calls = []
+                self._chunks = [truncated, b""]
+                self.headers = _FakeHeaderMap(
+                    [("Content-Type", "application/json"), ("Content-Length", "100")]
+                )
+
+            def getheaders(self):
+                return list(self.headers.items())
+
+            def getheader(self, name, default=None):
+                return self.headers.get(name, default)
+
+            def read(self, n=-1):
+                self.read_calls.append(n)
+                if self._chunks:
+                    return self._chunks.pop(0)
+                return b""
+
+        fake = FakeResp()
+        with self._install_fake_upstream(fake):
+            resp = self.request("GET", "/api/member/profile")
+        self.assertEqual(resp["status"], 502)
+        self.assertIn(b"Bad Gateway", resp["body"])
+        self.assertNotEqual(resp["body"], truncated)
+        self.assertNotIn(truncated, resp["body"])
+
+    def test_proxy_request_body_limits_and_malformed_length(self):
+        import serve
+
+        raw_over = (
+            b"POST /member HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Type: application/octet-stream\r\n"
+            + ("Content-Length: %d\r\n" % (serve.MAX_PROXY_BODY + 1)).encode("ascii")
+            + b"Connection: close\r\n"
+            b"\r\n"
+        )
+        data = self.raw_request(raw_over)
+        self.assertIn(b" 413 ", data.split(b"\r\n", 1)[0] + b" ")
+
+        raw_neg = (
+            b"POST /member HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Length: -1\r\n"
+            b"Connection: close\r\n"
+            b"\r\n"
+        )
+        data = self.raw_request(raw_neg)
+        self.assertIn(b" 400 ", data.split(b"\r\n", 1)[0] + b" ")
+
+        raw_dup = (
+            b"POST /member HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Length: 2\r\n"
+            b"Content-Length: 2\r\n"
+            b"Connection: close\r\n"
+            b"\r\n"
+            b"{}"
+        )
+        data = self.raw_request(raw_dup)
+        self.assertIn(b" 400 ", data.split(b"\r\n", 1)[0] + b" ")
+
+        raw_te = (
+            b"POST /member HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Transfer-Encoding: chunked\r\n"
+            b"Connection: close\r\n"
+            b"\r\n"
+            b"2\r\n{}\r\n0\r\n\r\n"
+        )
+        data = self.raw_request(raw_te)
+        first = data.split(b"\r\n", 1)[0]
+        self.assertTrue(b" 400 " in first + b" " or b" 411 " in first + b" ")
+
+        raw_events_neg = (
+            b"POST /api/events HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Length: -8\r\n"
+            b"Connection: close\r\n"
+            b"\r\n"
+        )
+        data = self.raw_request(raw_events_neg)
+        self.assertIn(b" 400 ", data.split(b"\r\n", 1)[0] + b" ")
+
+        raw_events_dup = (
+            b"POST /api/events HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Length: 2\r\n"
+            b"Content-Length: 2\r\n"
+            b"Connection: close\r\n"
+            b"\r\n"
+            b"{}"
+        )
+        data = self.raw_request(raw_events_dup)
+        self.assertIn(b" 400 ", data.split(b"\r\n", 1)[0] + b" ")
+
+    def test_non_public_rate_limit_does_not_block_public(self):
+        import events_ingest
+
+        events_ingest.reset_for_tests()
+        payload = {"event": "tool_view", "target": "json-formatter", "path": "/"}
+        qa_headers = {"X-QA-Traffic": "1"}
+        internal_headers = {"X-Internal-Test": "1"}
+        bot_headers = {"User-Agent": "Googlebot/2.1 (+http://www.google.com/bot.html)"}
+        with patch.object(events_ingest, "RATE_LIMIT_PER_MIN", 3):
+            qa_status = [
+                self.post_event(payload, headers=qa_headers)["status"] for _ in range(4)
+            ]
+            internal_status = [
+                self.post_event(payload, headers=internal_headers)["status"]
+                for _ in range(4)
+            ]
+            bot_status = [
+                self.post_event(payload, headers=bot_headers)["status"] for _ in range(4)
+            ]
+            public_status = [self.post_event(payload)["status"] for _ in range(3)]
+        self.assertEqual(qa_status, [204, 204, 204, 429])
+        self.assertEqual(internal_status, [204, 204, 204, 429])
+        self.assertEqual(bot_status, [204, 204, 204, 429])
+        self.assertEqual(public_status, [204, 204, 204])
+        rows = self.read_events()
+        self.assertEqual(len(rows), 12)
+        self.assertEqual(sum(1 for row in rows if row.get("traffic_type") == "public"), 3)
+        stats = events_ingest.get_drop_stats()
+        self.assertEqual(stats["rate_limited"], 3)
+        self.assertEqual(stats["rate_limited_qa"], 1)
+        self.assertEqual(stats["rate_limited_internal"], 1)
+        self.assertEqual(stats["rate_limited_bot"], 1)
+        self.assertEqual(stats.get("rate_limited_public", 0), 0)
 
     def test_non_whitelist_target_is_400_and_not_written(self):
         cases = [
@@ -1055,6 +1378,35 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         self.assertEqual(called["n"], 1)
         self.assertEqual(resp["status"], 204)
 
+    def test_server_handle_error_records_sanitized_stats(self):
+        stderr = io.StringIO()
+        secret = "leak-me-disk-full-token"
+        client = ("198.51.100.88", 43210)
+        before = self.httpd.get_error_stats()
+        try:
+            raise ValueError(secret)
+        except ValueError:
+            with patch("sys.stderr", stderr):
+                self.httpd.handle_error(None, client)
+        err = stderr.getvalue()
+        self.assertEqual(err, "")
+        stats = self.httpd.get_error_stats()
+        self.assertEqual(stats["count"], before["count"] + 1)
+        self.assertTrue(stats["recent"])
+        rec = stats["recent"][-1]
+        self.assertEqual(set(rec.keys()), {"ts", "type"})
+        self.assertEqual(rec["type"], "ValueError")
+        self.assertRegex(rec["ts"], r"^\d{4}-\d{2}-\d{2}T")
+        blob = json.dumps(stats)
+        self.assertNotIn(secret, blob)
+        self.assertNotIn("198.51.100.88", blob)
+        self.assertNotIn("43210", blob)
+        self.assertNotIn("Traceback", blob)
+        self.assertNotIn("Cookie", blob)
+        self.assertNotIn(secret, err)
+        self.assertNotIn("198.51.100.88", err)
+        self.assertNotIn("43210", err)
+
     def test_expired_event_logs_are_removed_on_write(self):
         import events_ingest
 
@@ -1212,6 +1564,42 @@ class EventsBuildTests(unittest.TestCase):
         blob = "\n".join(public_text)
         self.assertIn("@583fspad", blob)
         self.assertNotIn("D補充說明", blob)
+
+    def test_ecpay_logistics_seo_title_description_and_sitemap(self):
+        html_path = ROOT / "public" / "articles" / "ecpay-logistics-cvs-tutorial" / "index.html"
+        html = html_path.read_text(encoding="utf-8")
+        title = "綠界物流超商取貨教學｜7-ELEVEN／全家貨態代碼、電子地圖與 API 串接"
+        description = (
+            "綠界物流超商取貨（7-ELEVEN、全家、萊爾富 B2C／C2C）串接教學："
+            "整理常用貨態代碼（RtnCode）對照表、門市電子地圖（/Express/map）、"
+            "建單（/Express/Create）、MD5 CheckMacValue 與 ServerReplyURL 通知驗證，"
+            "附 Node.js、Python 範例。"
+        )
+        self.assertIn("<title>%s｜台灣發票金流串接筆記</title>" % title, html)
+        self.assertIn('<meta name="description" content="%s">' % description, html)
+        self.assertIn(
+            '<link rel="canonical" href="https://einvoice.tmfdesk.com/articles/ecpay-logistics-cvs-tutorial/">',
+            html,
+        )
+        self.assertIn("@583fspad", html)
+        ld_blocks = []
+        marker = '<script type="application/ld+json">'
+        rest = html
+        while marker in rest:
+            rest = rest.split(marker, 1)[1]
+            block, rest = rest.split("</script>", 1)
+            ld_blocks.append(json.loads(block))
+        self.assertGreaterEqual(len(ld_blocks), 2)
+        types = {item.get("@type") for item in ld_blocks}
+        self.assertIn("TechArticle", types)
+        self.assertIn("BreadcrumbList", types)
+        article = next(item for item in ld_blocks if item.get("@type") == "TechArticle")
+        self.assertEqual(
+            article.get("mainEntityOfPage"),
+            "https://einvoice.tmfdesk.com/articles/ecpay-logistics-cvs-tutorial/",
+        )
+        sitemap = (ROOT / "public" / "sitemap.xml").read_text(encoding="utf-8")
+        self.assertEqual(sitemap.count("<loc>"), 36)
 
     def test_track_js_does_not_read_field_values(self):
         for path in (ROOT / "static" / "track.js", ROOT / "public" / "assets" / "track.js"):

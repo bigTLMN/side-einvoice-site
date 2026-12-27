@@ -3,6 +3,7 @@
 """本機轉換事件寫入：驗證、流量分類、JSONL 日誌。"""
 from __future__ import annotations
 
+import collections
 import ipaddress
 import json
 import os
@@ -117,7 +118,22 @@ QA_SOURCE_ALLOWLIST = frozenset(
 TRAFFIC_TYPES = frozenset({"public", "qa", "internal", "bot"})
 
 _LOCK = threading.Lock()
-_RATE_TIMES = []
+_RATE_BUCKETS = {
+    "public": collections.deque(),
+    "internal": collections.deque(),
+    "qa": collections.deque(),
+    "bot": collections.deque(),
+}
+_DROP_COUNTS = {
+    "rate_limited": 0,
+    "daily_cap": 0,
+    "write_error": 0,
+    "rate_limited_public": 0,
+    "rate_limited_internal": 0,
+    "rate_limited_qa": 0,
+    "rate_limited_bot": 0,
+}
+_LAST_DROP = threading.local()
 _PAGE_PATHS = None
 _PAGE_PATHS_LOCK = threading.Lock()
 _LAST_CLEANUP_DAY = None
@@ -134,10 +150,23 @@ def events_dir():
 def reset_for_tests():
     global _PAGE_PATHS, _LAST_CLEANUP_DAY
     with _LOCK:
-        _RATE_TIMES[:] = []
+        for bucket in _RATE_BUCKETS.values():
+            bucket.clear()
+        for key in _DROP_COUNTS:
+            _DROP_COUNTS[key] = 0
         _LAST_CLEANUP_DAY = None
+    _LAST_DROP.reason = None
     with _PAGE_PATHS_LOCK:
         _PAGE_PATHS = None
+
+
+def get_drop_stats():
+    with _LOCK:
+        return dict(_DROP_COUNTS)
+
+
+def last_drop_reason():
+    return getattr(_LAST_DROP, "reason", None)
 
 
 def content_type_allowed(raw):
@@ -523,15 +552,41 @@ def _ensure_dir(path):
         pass
 
 
-def _rate_allow():
+def _rate_bucket(record):
+    if not isinstance(record, dict):
+        return "public"
+    for key in ("traffic_type", "traffic"):
+        raw = record.get(key)
+        if isinstance(raw, str):
+            token = raw.strip().lower()
+            if token in TRAFFIC_TYPES:
+                return token
+    if record.get("is_internal"):
+        return "internal"
+    return "public"
+
+
+def _rate_allow(bucket):
     now = time.monotonic()
     cutoff = now - 60.0
-    while _RATE_TIMES and _RATE_TIMES[0] < cutoff:
-        _RATE_TIMES.pop(0)
-    if len(_RATE_TIMES) >= RATE_LIMIT_PER_MIN:
+    times = _RATE_BUCKETS.get(bucket)
+    if times is None:
+        times = _RATE_BUCKETS["public"]
+        bucket = "public"
+    while times and times[0] < cutoff:
+        times.popleft()
+    if len(times) >= RATE_LIMIT_PER_MIN:
         return False
-    _RATE_TIMES.append(now)
+    times.append(now)
     return True
+
+
+def _note_drop(kind, bucket=None):
+    _DROP_COUNTS[kind] = _DROP_COUNTS.get(kind, 0) + 1
+    if kind == "rate_limited" and bucket in TRAFFIC_TYPES:
+        key = "rate_limited_" + bucket
+        _DROP_COUNTS[key] = _DROP_COUNTS.get(key, 0) + 1
+    _LAST_DROP.reason = kind
 
 
 def _cleanup_expired_event_logs(directory):
@@ -564,16 +619,19 @@ def _cleanup_expired_event_logs(directory):
         pass
 
 
-def append_event(record):
-    """Append one JSONL row. Over-limit or size-capped writes are dropped."""
+def append_event_with_status(record):
+    """Append one JSONL row. Return 'ok', 'rate_limited', or 'daily_cap'."""
+    _LAST_DROP.reason = None
     directory = events_dir()
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     path = os.path.join(directory, day + ".jsonl")
     line = json.dumps(record, ensure_ascii=True, separators=(",", ":")) + "\n"
     encoded = line.encode("utf-8")
+    bucket = _rate_bucket(record)
     with _LOCK:
-        if not _rate_allow():
-            return False
+        if not _rate_allow(bucket):
+            _note_drop("rate_limited", bucket)
+            return "rate_limited"
         _ensure_dir(directory)
         try:
             _cleanup_expired_event_logs(directory)
@@ -584,15 +642,26 @@ def append_event(record):
         except OSError:
             size = 0
         if size >= MAX_DAILY_BYTES or size + len(encoded) > MAX_DAILY_BYTES:
-            return False
+            _note_drop("daily_cap")
+            return "daily_cap"
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
-        fd = os.open(path, flags, 0o600)
         try:
-            os.write(fd, encoded)
-        finally:
-            os.close(fd)
+            fd = os.open(path, flags, 0o600)
+            try:
+                os.write(fd, encoded)
+            finally:
+                os.close(fd)
+        except OSError:
+            _DROP_COUNTS["write_error"] = _DROP_COUNTS.get("write_error", 0) + 1
+            raise
         try:
             os.chmod(path, 0o600)
         except OSError:
             pass
-        return True
+        _LAST_DROP.reason = None
+        return "ok"
+
+
+def append_event(record):
+    """Append one JSONL row. Over-limit or size-capped writes are dropped."""
+    return append_event_with_status(record) == "ok"

@@ -6,11 +6,14 @@
 會員／帳務路徑以同源反向代理轉到 https://auth.tmfdesk.com，
 靜態頁的方法、標頭與 CSP 維持不變。
 """
+import collections
 import http.client
 import os
 import posixpath
 import socket
 import sys
+import threading
+from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
@@ -26,6 +29,7 @@ AUTH_PORT = 443
 AUTH_TIMEOUT = 15
 PROXY_BODY_READ_TIMEOUT = 15
 MAX_PROXY_BODY = 1_048_576
+MAX_PROXY_RESPONSE_BODY = 5 * 1024 * 1024
 SITE_CODE = "einvoice"
 FORWARDED_HOST = "einvoice.tmfdesk.com"
 
@@ -460,7 +464,19 @@ class Handler(SimpleHTTPRequestHandler):
                 parsed, traffic, is_internal, reason, traffic_type
             )
             try:
-                events_ingest.append_event(record)
+                wrote = events_ingest.append_event(record)
+                if not wrote:
+                    reason = None
+                    getter = getattr(events_ingest, "last_drop_reason", None)
+                    if callable(getter):
+                        reason = getter()
+                    if reason == "rate_limited":
+                        self._send_events_status(
+                            429,
+                            "Too Many Requests",
+                            extra_headers=(("Retry-After", "60"),),
+                        )
+                        return
             except Exception:
                 pass
             self._send_events_status(204)
@@ -584,7 +600,46 @@ class Handler(SimpleHTTPRequestHandler):
             upstream_method = "GET" if self.command == "HEAD" else self.command
             conn.request(upstream_method, upstream_path, body=body if body else None, headers=headers)
             resp = conn.getresponse()
-            resp_body = resp.read()
+            declared = None
+            if hasattr(resp, "getheader"):
+                declared = resp.getheader("Content-Length")
+            elif getattr(resp, "headers", None) is not None:
+                declared = resp.headers.get("Content-Length")
+            declared_length = None
+            if declared is not None:
+                token = str(declared).strip()
+                if token.isdigit():
+                    declared_length = int(token)
+                    if declared_length > MAX_PROXY_RESPONSE_BODY:
+                        self._send_proxy_error(502, "Bad Gateway")
+                        return
+            chunks = []
+            total = 0
+            while total <= MAX_PROXY_RESPONSE_BODY:
+                remaining = (MAX_PROXY_RESPONSE_BODY + 1) - total
+                chunk = resp.read(min(65536, remaining))
+                if chunk is None:
+                    chunk = b""
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            if total > MAX_PROXY_RESPONSE_BODY:
+                self._send_proxy_error(502, "Bad Gateway")
+                return
+            resp_body = b"".join(chunks)
+            status = getattr(resp, "status", None)
+            has_body = not (
+                status in (204, 304)
+                or (isinstance(status, int) and 100 <= status < 200)
+            )
+            if has_body and declared_length is not None and len(resp_body) < declared_length:
+                self._send_proxy_error(502, "Bad Gateway")
+                return
+            remaining_unread = getattr(resp, "length", None)
+            if isinstance(remaining_unread, int) and remaining_unread > 0:
+                self._send_proxy_error(502, "Bad Gateway")
+                return
             self._send_proxy_response(parsed.path or "/", resp, resp_body)
         except (socket.timeout, TimeoutError):
             self._send_proxy_error(504, "Gateway Timeout")
@@ -672,8 +727,29 @@ class Handler(SimpleHTTPRequestHandler):
 class QuietThreadingHTTPServer(ThreadingHTTPServer):
     """Drop default stderr traceback and client address on handler errors."""
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._error_lock = threading.Lock()
+        self.error_count = 0
+        self.recent_errors = collections.deque(maxlen=100)
+
     def handle_error(self, request, client_address):
-        return
+        exc_type = sys.exc_info()[0]
+        type_name = exc_type.__name__ if exc_type is not None else "Exception"
+        record = {
+            "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "type": type_name,
+        }
+        with self._error_lock:
+            self.error_count += 1
+            self.recent_errors.append(record)
+
+    def get_error_stats(self):
+        with self._error_lock:
+            return {
+                "count": self.error_count,
+                "recent": [dict(item) for item in self.recent_errors],
+            }
 
 
 if __name__ == "__main__":
