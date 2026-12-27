@@ -310,7 +310,7 @@ def cover_svg(motif, uid, title="", bento=False):
                 '<rect width="%s" height="320" fill="url(#cv%xb)"/><rect width="%s" height="320" fill="url(#cv%xp)"/><rect width="%s" height="320" fill="url(#cv%xg)"/>'
                 '%s%s</svg>') % (tone, vb, lab, _esc(title.replace('"', "'")), h, h, h, gx, h, int(vw), h, int(vw), h, int(vw), h, body,
                                  t(30, 302, lab, "cv-lab", 12, 700))
-    return ('<svg class="cover-svg cv-%s" viewBox="0 0 640 320" preserveAspectRatio="xMidYMid slice" role="img" aria-label="%s 主題插圖：%s" focusable="false">'
+    return ('<svg class="cover-svg cv-%s" viewBox="0 0 640 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="%s 主題插圖：%s" focusable="false">'
             '<defs><linearGradient id="cv%xb" x1="0" y1="0" x2="1" y2="1"><stop class="cv-s1" offset="0"/><stop class="cv-s2" offset="1"/></linearGradient>'
             '<linearGradient id="cv%xc" x1="0" y1="0" x2="1" y2="1"><stop class="cv-c1" offset="0"/><stop class="cv-c2" offset="1"/></linearGradient>'
             '<radialGradient id="cv%xg" cx="%d" cy="20" r="300" gradientUnits="userSpaceOnUse"><stop class="cv-g" offset="0"/><stop class="cv-g0" offset="1"/></radialGradient>'

@@ -494,9 +494,10 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta property="og:image" content="{base}/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="{site}">
+<meta property="og:image:alt" content="{ft}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="{base}/og.png">
+<meta name="twitter:image:alt" content="{ft}">
 <meta name="twitter:title" content="{ft}">
 <meta name="twitter:description" content="{desc}">
 <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)">

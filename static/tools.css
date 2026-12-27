@@ -255,6 +255,9 @@ select.tk-input{height:42px;cursor:pointer}
   .tk-actions .btn-primary{width:100%;justify-content:center}
   .tk-actions .btn-sm{flex:1 1 auto;justify-content:center}
   .tk-docwrap{margin-top:28px}
+  .tk-pre,.tk-pre-tall{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}
+  .tk-ta{white-space:pre-wrap;overflow-wrap:anywhere}
+  .tk-input,.tk-ta,select.tk-input,.tk-input.tk-mono{font-size:16px}
 }
 
 /* 工具首頁：常用工具專區與雙層方案（限定選擇器） */
