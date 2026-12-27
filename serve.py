@@ -7,7 +7,10 @@
 靜態頁的方法、標頭與 CSP 維持不變。
 """
 import collections
+import email.utils
+import gzip
 import http.client
+import io
 import os
 import posixpath
 import socket
@@ -157,8 +160,222 @@ def _is_api_path(path):
     return path == "/api" or (path or "").startswith("/api/")
 
 
+def normalize_url_path(path):
+    """Decode and collapse a URL path for sensitive-route checks."""
+    raw = path or ""
+    try:
+        raw = urlsplit(raw).path or raw
+    except ValueError:
+        raw = raw.split("?", 1)[0]
+    raw = unquote(raw.split("?", 1)[0])
+    if not raw.startswith("/"):
+        raw = "/" + raw
+    parts = []
+    for seg in raw.split("/"):
+        if seg in ("", "."):
+            continue
+        if seg == "..":
+            if parts:
+                parts.pop()
+            continue
+        parts.append(seg)
+    trailing = raw.endswith("/") and raw != "/"
+    norm = "/" + "/".join(parts)
+    if trailing and norm != "/":
+        norm += "/"
+    return norm or "/"
+
+
+def _path_core(path):
+    norm = normalize_url_path(path)
+    if norm != "/" and norm.endswith("/"):
+        return norm[:-1]
+    return norm
+
+
+def _request_path_only(path):
+    raw = path or ""
+    try:
+        parsed = urlsplit(raw)
+        if parsed.path:
+            return parsed.path
+    except ValueError:
+        pass
+    return raw.split("?", 1)[0]
+
+
+def _is_sensitive_prefix(path):
+    p = path or ""
+    return _is_api_path(p) or p.startswith("/member") or p.startswith("/_member")
+
+
+def _is_sensitive_path(path):
+    raw_path = _request_path_only(path)
+    decoded = unquote(raw_path)
+    candidates = (
+        raw_path,
+        decoded,
+        posixpath.normpath(decoded),
+        _path_core(path),
+    )
+    return any(_is_sensitive_prefix(c) for c in candidates)
+
+
 def _force_no_store(path):
-    return path == "/member" or path.startswith("/member/") or _is_api_path(path)
+    return _is_sensitive_path(path)
+
+
+COMPRESSIBLE_MIME = frozenset({
+    "text/html",
+    "text/css",
+    "application/javascript",
+    "text/javascript",
+    "application/json",
+    "application/xml",
+    "text/xml",
+    "image/svg+xml",
+    "text/plain",
+    "application/manifest+json",
+})
+GZIP_MIN_BYTES = 512
+
+
+def mime_base(content_type):
+    return (content_type or "").split(";", 1)[0].strip().lower()
+
+
+def is_compressible_type(content_type):
+    return mime_base(content_type) in COMPRESSIBLE_MIME
+
+
+def weak_etag(st):
+    mtime_ns = getattr(st, "st_mtime_ns", int(st.st_mtime * 1_000_000_000))
+    return 'W/"%d-%d"' % (st.st_size, mtime_ns)
+
+
+def _etag_opaque(token):
+    text = (token or "").strip()
+    if text[:2].upper() == "W/":
+        text = text[2:].strip()
+    if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
+        return text[1:-1]
+    return text
+
+
+def _split_etags(header):
+    items = []
+    buf = []
+    in_quote = False
+    for ch in header or "":
+        if ch == '"':
+            in_quote = not in_quote
+            buf.append(ch)
+        elif ch == "," and not in_quote:
+            items.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        items.append(tail)
+    return items
+
+
+def if_none_match_hits(header, etag):
+    if not header or not etag:
+        return False
+    text = header.strip()
+    if text == "*":
+        return True
+    want = _etag_opaque(etag)
+    for item in _split_etags(text):
+        if item == "*":
+            return True
+        if _etag_opaque(item) == want:
+            return True
+    return False
+
+
+def if_modified_since_hits(header, mtime):
+    """True when If-Modified-Since is valid and mtime (whole seconds) is not newer."""
+    if not header or mtime is None:
+        return False
+    try:
+        ims = email.utils.parsedate_to_datetime(header)
+    except (TypeError, IndexError, OverflowError, ValueError):
+        return False
+    if ims is None:
+        return False
+    if ims.tzinfo is None:
+        ims = ims.replace(tzinfo=timezone.utc)
+    if ims.tzinfo is not timezone.utc:
+        return False
+    last_modif = datetime.fromtimestamp(mtime, timezone.utc).replace(microsecond=0)
+    return last_modif <= ims
+
+
+def _accept_encoding_items(header):
+    items = []
+    if not header:
+        return items
+    for part in str(header).split(","):
+        item = part.strip()
+        if not item:
+            continue
+        bits = [b.strip() for b in item.split(";")]
+        name = bits[0].lower()
+        q = 1.0
+        for bit in bits[1:]:
+            if bit.lower().startswith("q="):
+                try:
+                    q = float(bit[2:].strip())
+                except ValueError:
+                    q = 0.0
+        items.append((name, q))
+    return items
+
+
+def accepts_gzip(header):
+    """True when gzip/x-gzip is listed with q > 0, or * with q > 0 if gzip is unspecified."""
+    gzip_seen = False
+    gzip_allowed = False
+    star_q = None
+    for name, q in _accept_encoding_items(header):
+        if name in ("gzip", "x-gzip"):
+            gzip_seen = True
+            if q > 0:
+                gzip_allowed = True
+        elif name == "*":
+            star_q = q
+    if gzip_seen:
+        return gzip_allowed
+    return star_q is not None and star_q > 0
+
+
+def identity_forbidden(header):
+    """True when Accept-Encoding explicitly rejects the identity representation."""
+    if header is None or str(header).strip() == "":
+        return False
+    identity_seen = False
+    identity_allowed = False
+    star_q0 = False
+    for name, q in _accept_encoding_items(header):
+        if name == "identity":
+            identity_seen = True
+            if q > 0:
+                identity_allowed = True
+        elif name == "*" and q <= 0:
+            star_q0 = True
+    if identity_seen:
+        return not identity_allowed
+    return star_q0
+
+
+def public_cache_control(path):
+    core = normalize_url_path(path)
+    if core.startswith("/assets/"):
+        return "public, max-age=86400"
+    return "public, max-age=300, stale-while-revalidate=60"
 
 
 def _safe_dir_redirect_location(path):
@@ -221,7 +438,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Strict-Transport-Security", "max-age=31536000")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        p = urlsplit(self.path).path
+        p = self._raw_url_path()
         # 與工具頁 meta CSP 對齊（HTTP 另含 frame-ancestors）；全站送出
         if p.startswith("/tools"):
             img_src = "img-src 'self' data:"
@@ -234,13 +451,16 @@ class Handler(SimpleHTTPRequestHandler):
             "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; worker-src 'none'; "
             "manifest-src 'self'; media-src 'none'" % img_src,
         )
-        if _is_api_path(p):
+        override = getattr(self, "_override_cache_control", None)
+        if override is not None:
+            self.send_header("Cache-Control", override)
+            if _is_sensitive_path(p) or getattr(self, "_force_no_store_response", False):
+                self.send_header("X-Robots-Tag", "noindex, nofollow")
+        elif _is_sensitive_path(p) or getattr(self, "_force_no_store_response", False):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Robots-Tag", "noindex, nofollow")
-        elif p.startswith("/assets/"):
-            self.send_header("Cache-Control", "public, max-age=86400")
         else:
-            self.send_header("Cache-Control", "public, max-age=300")
+            self.send_header("Cache-Control", public_cache_control(p))
         super().end_headers()
 
     def _resolve(self):
@@ -271,14 +491,116 @@ class Handler(SimpleHTTPRequestHandler):
             if os.path.isfile(nf):
                 with open(nf, "rb") as f:
                     body = f.read()
-            self.send_response(404)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            if self.command != "HEAD":
-                self.wfile.write(body)
+            return self._send_static_bytes(
+                body,
+                "text/html; charset=utf-8",
+                status=404,
+                etag=None,
+                compressible=True,
+            )
+        return self._send_static_file(val)
+
+    def _send_static_file(self, path):
+        try:
+            st = os.stat(path)
+            with open(path, "rb") as fh:
+                raw = fh.read()
+        except OSError:
+            self.send_error(404)
             return None
-        return super().send_head()
+        ctype = self.guess_type(path)
+        etag = weak_etag(st)
+        return self._send_static_bytes(
+            raw,
+            ctype,
+            status=200,
+            etag=etag,
+            compressible=is_compressible_type(ctype),
+            last_modified=st.st_mtime,
+        )
+
+    def _send_not_modified(self, etag, last_modified, compressible):
+        self.send_response(304)
+        if etag:
+            self.send_header("ETag", etag)
+        if last_modified is not None:
+            self.send_header("Last-Modified", self.date_time_string(last_modified))
+        self.send_header("Vary", "Accept-Encoding")
+        self.end_headers()
+        return None
+
+    def _send_static_bytes(self, raw, ctype, status=200, etag=None, compressible=False, last_modified=None):
+        headers = self.headers if hasattr(self.headers, "get") else None
+        has_range = self.command == "GET" and bool(
+            self.headers.get("Range") if hasattr(self.headers, "get") else None
+        )
+        if hasattr(self.headers, "get_all"):
+            accept_encoding = ", ".join(self.headers.get_all("Accept-Encoding") or [])
+        else:
+            accept_encoding = self.headers.get("Accept-Encoding") if hasattr(self.headers, "get") else None
+        will_gzip = (
+            compressible
+            and status == 200
+            and len(raw) >= GZIP_MIN_BYTES
+            and not has_range
+            and accepts_gzip(accept_encoding)
+        )
+        # Identity would be sent whenever gzip is not used; reject it before 304.
+        if (not will_gzip) and identity_forbidden(accept_encoding):
+            return self._send_not_acceptable()
+        if headers is not None and hasattr(headers, "get_all"):
+            inm = ", ".join(headers.get_all("If-None-Match") or [])
+        else:
+            inm = headers.get("If-None-Match") if headers is not None else None
+        if etag and status == 200 and if_none_match_hits(inm, etag):
+            return self._send_not_modified(etag, last_modified, compressible)
+        has_inm = False
+        if headers is not None:
+            has_inm = "If-None-Match" in headers
+        if (
+            status == 200
+            and last_modified is not None
+            and not has_inm
+            and if_modified_since_hits(
+                headers.get("If-Modified-Since") if headers is not None else None,
+                last_modified,
+            )
+        ):
+            return self._send_not_modified(etag, last_modified, compressible)
+        body = raw
+        encoding = None
+        if will_gzip:
+            body = gzip.compress(raw)
+            encoding = "gzip"
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        if last_modified is not None:
+            self.send_header("Last-Modified", self.date_time_string(last_modified))
+        if etag:
+            self.send_header("ETag", etag)
+        self.send_header("Vary", "Accept-Encoding")
+        if encoding:
+            self.send_header("Content-Encoding", encoding)
+        self.end_headers()
+        if self.command == "HEAD":
+            return None
+        return io.BytesIO(body)
+
+    def _send_not_acceptable(self):
+        body = b"Not Acceptable"
+        self._override_cache_control = "no-store"
+        self.send_response(406)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Vary", "Accept-Encoding")
+        try:
+            self.end_headers()
+        finally:
+            self._override_cache_control = None
+        if self.command == "HEAD":
+            return None
+        return io.BytesIO(body)
 
     def guess_type(self, path):
         if path.lower().endswith(".webmanifest"):
@@ -668,7 +990,8 @@ class Handler(SimpleHTTPRequestHandler):
         skip = set(HOP_BY_HOP)
         response_hop_by_hop = self._connection_tokens(resp)
         skip.update(response_hop_by_hop)
-        force_no_store = _force_no_store(path)
+        cookies = resp.headers.get_all("Set-Cookie") if hasattr(resp.headers, "get_all") else None
+        force_no_store = _force_no_store(path) or bool(cookies)
         if force_no_store:
             skip.add("cache-control")
             skip.add("x-robots-tag")
@@ -686,7 +1009,6 @@ class Handler(SimpleHTTPRequestHandler):
                     continue
                 self.send_header(key, val)
                 seen.add(lk)
-            cookies = resp.headers.get_all("Set-Cookie") if hasattr(resp.headers, "get_all") else None
             if cookies and "set-cookie" not in response_hop_by_hop:
                 for cookie in cookies:
                     self.send_header("Set-Cookie", cookie)

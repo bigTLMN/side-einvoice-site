@@ -30,6 +30,7 @@ ALLOWED_EVENTS = frozenset(
         "starter_kit_click",
         "service_cta_click",
         "contact_click",
+        "article_tool_cta",
     }
 )
 TOOL_SLUGS = frozenset(
@@ -77,6 +78,7 @@ ALLOWED_TARGETS = {
     "starter_kit_click": frozenset({"starter_kit_anchor", "starter_kit_mailto"}),
     "service_cta_click": frozenset({"services_link", "offers_anchor"}),
     "contact_click": frozenset({"email", "line", "inquiry_copy", "inquiry_mail"}),
+    "article_tool_cta": TOOL_SLUGS,
 }
 MAX_JSON_DEPTH = 8
 SAFE_PATH_RE = re.compile(r"^/[A-Za-z0-9._~/-]*$")

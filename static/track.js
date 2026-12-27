@@ -306,11 +306,12 @@
 
     /* 單次點擊只產生一個事件，優先順序：
        1. hero_cta_click（.hero-cta a.hero-cta-card）
-       2. tool_use（[data-tool] 內的執行／複製等）
-       3. template_download（[data-tool] 外的程式碼複製）
-       4. starter_kit_click（#starter-kit 或 Starter Kit mailto）
-       5. service_cta_click（/services/、#offers；hero 服務卡除外）
-       6. contact_click（[data-inq-mail]、其餘 mailto、LINE @583fspad、[data-inq-copy]）
+       2. article_tool_cta（[data-track="article_tool_cta"]）
+       3. tool_use（[data-tool] 內的執行／複製等）
+       4. template_download（[data-tool] 外的程式碼複製）
+       5. starter_kit_click（#starter-kit 或 Starter Kit mailto）
+       6. service_cta_click（/services/、#offers；hero 服務卡除外）
+       7. contact_click（[data-inq-mail]、其餘 mailto、LINE @583fspad、[data-inq-copy]）
     */
     function onClick(ev) {
       safe(function () {
@@ -319,6 +320,13 @@
         if (hero) {
           var ht = heroTarget(hrefOf(hero));
           if (ht) send("hero_cta_click", ht);
+          return;
+        }
+
+        var articleTool = closest(t, '[data-track="article_tool_cta"]');
+        if (articleTool) {
+          var articleSlug = articleTool.getAttribute("data-tool") || "";
+          if (isAllowlisted(TOOL_SLUGS, articleSlug)) send("article_tool_cta", articleSlug);
           return;
         }
 

@@ -2,7 +2,7 @@
   "name": "台灣發票金流串接筆記",
   "base_url": "https://einvoice.tmfdesk.com",
   "description": "自架網站的電子發票、金流、物流串接教學與代串接服務：綠界、藍新、ezPay、Amego 等台灣服務商的 API 實作筆記，以及從測試環境到上線維護的完整協助。",
-  "asset_version": "14",
+  "asset_version": "15",
   "nav": [
     [
       "/articles/",
@@ -260,7 +260,7 @@
       "purpose": "checksum",
       "chips": ["SHA256／MD5", "本機運算", "官方範例"],
       "widget": "cmv",
-      "articles": ["ecpay-checkmacvalue-guide"],
+      "articles": ["ecpay-checkmacvalue-guide", "ecpay-checkmacvalue-sha256-debug", "ecpay-logistics-cvs-tutorial", "woocommerce-ecpay-faq", "woocommerce-taiwan-einvoice-checklist"],
       "related_tools": ["url-encode-decode", "webhook-inspector", "api-error-codes"],
       "docs": [
         ["檢查碼機制說明", "https://developers.ecpay.com.tw/2902/", "全方位金流 CheckMacValue 計算步驟"],
@@ -281,7 +281,7 @@
       "purpose": "crypto",
       "chips": ["AES-128-CBC", "PKCS7", "本機運算"],
       "widget": "aes",
-      "articles": ["ecpay-einvoice-api-tutorial"],
+      "articles": ["ecpay-einvoice-api-tutorial", "ecpay-einvoice-aes-cbc-guide"],
       "related_tools": ["ecpay-invoice-request", "json-formatter", "url-encode-decode", "api-error-codes"],
       "docs": [
         ["參數加密方式說明", "https://developers.ecpay.com.tw/7958/", "AES-128-CBC 與官方測試向量"],
@@ -301,7 +301,7 @@
       "purpose": "packet",
       "chips": ["B2C Issue", "AES Data", "本機運算"],
       "widget": "invreq",
-      "articles": ["ecpay-einvoice-api-tutorial"],
+      "articles": ["ecpay-einvoice-api-tutorial", "ecpay-einvoice-aes-cbc-guide"],
       "related_tools": ["ecpay-invoice-aes", "json-formatter", "api-error-codes"],
       "docs": [
         ["一般開立發票", "https://developers.ecpay.com.tw/7896/", "B2C Invoice Issue 參數"],
@@ -321,7 +321,7 @@
       "purpose": "packet",
       "chips": ["Issue／作廢／折讓", "JSON Data", "本機運算"],
       "widget": "invpayload",
-      "articles": ["ecpay-einvoice-api-tutorial"],
+      "articles": ["ecpay-einvoice-api-tutorial", "taiwan-einvoice-allowance-void-flow"],
       "related_tools": ["ecpay-invoice-aes", "ecpay-invoice-request", "json-formatter"],
       "docs": [
         ["一般開立發票", "https://developers.ecpay.com.tw/49890/", "B2C Issue Data 欄位"],
@@ -342,7 +342,7 @@
       "purpose": "crypto",
       "chips": ["AES-256-CBC", "Hex", "MPG 1.6"],
       "widget": "tradeinfo",
-      "articles": ["newebpay-mpg-tutorial"],
+      "articles": ["newebpay-mpg-tutorial", "newebpay-mpg-aes256-tradesha-guide"],
       "related_tools": ["newebpay-tradesha", "url-encode-decode", "api-error-codes"],
       "docs": [
         ["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新官方 API 文件區"],
@@ -362,7 +362,7 @@
       "purpose": "checksum",
       "chips": ["SHA-256", "TradeSha", "本機運算"],
       "widget": "tradesha",
-      "articles": ["newebpay-mpg-tutorial"],
+      "articles": ["newebpay-mpg-tutorial", "newebpay-mpg-aes256-tradesha-guide"],
       "related_tools": ["newebpay-tradeinfo", "webhook-inspector", "api-error-codes"],
       "docs": [
         ["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新官方 API 文件區"]
@@ -381,7 +381,7 @@
       "purpose": "debug",
       "chips": ["JSON／表單", "CheckMacValue", "TradeSha"],
       "widget": "webhook",
-      "articles": ["ecpay-checkmacvalue-guide", "woocommerce-ecpay-faq"],
+      "articles": ["ecpay-checkmacvalue-guide", "woocommerce-ecpay-faq", "einvoice-webhook-idempotency", "newebpay-mpg-tutorial", "ecpay-logistics-cvs-tutorial", "newebpay-mpg-aes256-tradesha-guide", "woocommerce-taiwan-einvoice-checklist"],
       "related_tools": ["json-formatter", "ecpay-checkmacvalue", "newebpay-tradesha", "api-error-codes"],
       "docs": [
         ["檢查碼機制說明", "https://developers.ecpay.com.tw/2902/", "綠界 ReturnURL 檢查碼"],
@@ -401,7 +401,7 @@
       "purpose": "lookup",
       "chips": ["錯誤代碼", "本機搜尋", "官方來源"],
       "widget": "errcodes",
-      "articles": ["ecpay-checkmacvalue-guide", "ecpay-einvoice-api-tutorial", "woocommerce-ecpay-faq"],
+      "articles": ["ecpay-checkmacvalue-guide", "ecpay-einvoice-api-tutorial", "woocommerce-ecpay-faq", "ecpay-checkmacvalue-sha256-debug", "ecpay-einvoice-aes-cbc-guide", "newebpay-mpg-tutorial", "newebpay-mpg-aes256-tradesha-guide"],
       "related_tools": ["ecpay-checkmacvalue", "ecpay-invoice-aes", "newebpay-tradeinfo", "webhook-inspector"],
       "docs": [
         ["綠界開發者文件", "https://developers.ecpay.com.tw/", "公開技術文件入口"],
@@ -421,7 +421,7 @@
       "purpose": "format",
       "chips": ["Pretty／Minify", "Token 保留", "本機運算"],
       "widget": "jsonfmt",
-      "articles": ["ecpay-einvoice-api-tutorial"],
+      "articles": ["ecpay-einvoice-api-tutorial", "ecpay-einvoice-aes-cbc-guide"],
       "related_tools": ["ecpay-invoice-aes", "ecpay-invoice-request", "webhook-inspector"],
       "docs": [
         ["B2C 電子發票 API", "https://developers.ecpay.com.tw/7896/", "常見 JSON 封包情境"]
@@ -440,7 +440,7 @@
       "purpose": "format",
       "chips": ["多規格", "綠界 Encode", "本機運算"],
       "widget": "urlcodec",
-      "articles": ["ecpay-checkmacvalue-guide", "ecpay-einvoice-api-tutorial"],
+      "articles": ["ecpay-checkmacvalue-guide", "ecpay-einvoice-api-tutorial", "ecpay-checkmacvalue-sha256-debug", "ecpay-einvoice-aes-cbc-guide", "ecpay-logistics-cvs-tutorial"],
       "related_tools": ["ecpay-checkmacvalue", "ecpay-invoice-aes", "newebpay-tradeinfo"],
       "docs": [
         ["檢查碼機制說明", "https://developers.ecpay.com.tw/2902/", "綠界 .NET URL Encode"],
@@ -460,7 +460,7 @@
       "purpose": "lookup",
       "chips": ["統一編號", "載具條碼", "批次驗證"],
       "widget": "taxid",
-      "articles": ["ecpay-einvoice-api-tutorial"],
+      "articles": ["ecpay-einvoice-api-tutorial", "taiwan-carrier-barcode-taxid-validation", "woocommerce-taiwan-einvoice-checklist", "self-hosted-site-einvoice-guide"],
       "related_tools": ["ecpay-invoice-request", "json-formatter", "api-error-codes"],
       "docs": [["電子發票整合服務平台", "https://www.einvoice.nat.gov.tw/", "財政部電子發票相關規範與載具說明"]],
       "updated": "2026-12-24"
@@ -477,7 +477,7 @@
       "purpose": "crypto",
       "chips": ["AES-256-CBC", "SHA-256", "MPG"],
       "widget": "newebmpg",
-      "articles": ["newebpay-mpg-tutorial"],
+      "articles": ["newebpay-mpg-tutorial", "newebpay-mpg-aes256-tradesha-guide"],
       "related_tools": ["newebpay-tradeinfo", "newebpay-tradesha", "url-encode-decode"],
       "docs": [["API 文件下載", "https://www.newebpay.com/website/Page/content/download_api", "藍新官方 API 文件區"]],
       "updated": "2026-12-24"
@@ -499,7 +499,8 @@
       ],
       "widget": "ecinv",
       "articles": [
-        "ecpay-einvoice-api-tutorial"
+        "ecpay-einvoice-api-tutorial",
+        "ecpay-einvoice-aes-cbc-guide"
       ],
       "related_tools": [
         "ecpay-invoice-aes",
@@ -538,7 +539,9 @@
       ],
       "widget": "vat",
       "articles": [
-        "ecpay-einvoice-api-tutorial"
+        "ecpay-einvoice-api-tutorial",
+        "taiwan-einvoice-allowance-void-flow",
+        "woocommerce-taiwan-einvoice-checklist"
       ],
       "related_tools": [
         "ecpay-invoice-request",

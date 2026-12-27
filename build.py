@@ -118,6 +118,56 @@ def esc(s):
     return html.escape(s, quote=True)
 
 
+def dumps_ld(obj):
+    """JSON-LD 安全序列化：避免 </script> 提前結束標籤。"""
+    return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
+
+
+def ld_script(obj):
+    return '<script type="application/ld+json">%s</script>' % dumps_ld(obj)
+
+
+def collection_page_ld(name, description, path, items):
+    """CollectionPage + ItemList；items 為 (name, absolute_url) 清單。"""
+    return {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "name": name,
+        "description": description,
+        "url": BASE + path,
+        "inLanguage": "zh-Hant-TW",
+        "mainEntity": {
+            "@type": "ItemList",
+            "numberOfItems": len(items),
+            "itemListElement": [
+                {"@type": "ListItem", "position": i + 1, "name": item_name, "url": item_url}
+                for i, (item_name, item_url) in enumerate(items)
+            ],
+        },
+    }
+
+
+def breadcrumb_ld(crumbs):
+    """crumbs 為 (name, path) 清單，path 為站內相對路徑。"""
+    return {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": i + 1, "name": name, "item": BASE + path}
+            for i, (name, path) in enumerate(crumbs)
+        ],
+    }
+
+
+def organization_ld():
+    return {
+        "@type": "Organization",
+        "name": SITE["name"],
+        "url": BASE + "/",
+        "logo": BASE + "/assets/favicon.svg",
+    }
+
+
 # ---------------------------------------------------------------- Markdown 與文件元件
 
 def md_to_html(body):
@@ -704,9 +754,9 @@ def article_page(a, articles, i_order):
         {"@type": "ListItem", "position": 3, "name": a["title"], "item": BASE + path}]}
     extra = ('<meta property="article:published_time" content="%s">\n'
              '<meta property="article:modified_time" content="%s">\n'
-             '<script type="application/ld+json">%s</script>\n'
-             '<script type="application/ld+json">%s</script>') % (
-        a["date"], a["updated"], json.dumps(ld, ensure_ascii=False), json.dumps(bl, ensure_ascii=False))
+             '%s\n'
+             '%s') % (
+        a["date"], a["updated"], ld_script(ld), ld_script(bl))
     seq = sorted(articles, key=lambda x: x["order"])
     k = seq.index(a)
     prev_a = seq[k - 1] if k > 0 else None
@@ -736,15 +786,27 @@ def article_page(a, articles, i_order):
             lang_heads.append((mm.group(1), t["id"]))
     lang_html = ('<nav class="lang-jump" aria-label="範例程式語言"><span class="lang-jump-k">%s範例語言</span>%s</nav>' % (
         icon("code"), "".join('<a href="#%s">%s</a>' % (hid, esc(n)) for n, hid in lang_heads))) if len(lang_heads) >= 2 else ""
+    matched_tools = [t for t in live_tools() if a["slug"] in t.get("articles", [])][:3]
     tool_entry = ""
-    for t in live_tools():
-        if a["slug"] in t.get("articles", []):
-            tool_entry = (
-                '<aside class="tool-entry" aria-label="相關開發者工具">'
-                '<p>需要快速驗證時，可用本站<strong>%s</strong>（瀏覽器本機運算，不上傳金鑰）。</p>'
-                '<a class="btn btn-primary btn-sm" href="/tools/%s/">開啟工具</a></aside>'
-            ) % (esc(t["title"]), esc(t["slug"]))
-            break
+    if len(matched_tools) == 1:
+        t = matched_tools[0]
+        tool_entry = (
+            '<aside class="tool-entry" aria-label="相關開發者工具">'
+            '<p>需要快速驗證時，可用本站<strong>%s</strong>（瀏覽器本機運算，不上傳金鑰）。</p>'
+            '<a class="btn btn-primary btn-sm" href="/tools/%s/" data-track="article_tool_cta" data-tool="%s">開啟工具</a></aside>'
+        ) % (esc(t["title"]), esc(t["slug"]), esc(t["slug"]))
+    elif len(matched_tools) >= 2:
+        items = "".join(
+            '<li><span class="tool-entry-name">%s</span>'
+            '<a class="btn btn-primary btn-sm" href="/tools/%s/" data-track="article_tool_cta" data-tool="%s">開啟工具</a></li>'
+            % (esc(t["title"]), esc(t["slug"]), esc(t["slug"]))
+            for t in matched_tools
+        )
+        tool_entry = (
+            '<aside class="tool-entry tool-entry-multi" aria-label="相關開發者工具">'
+            '<p>需要快速驗證時，可用下列本站工具（瀏覽器本機運算，不上傳金鑰）。</p>'
+            '<ul class="tool-entry-list">%s</ul></aside>'
+        ) % items
     body = """<div class="doc-bar"><button type="button" class="doc-bar-btn" data-drawer="doc-nav" aria-controls="doc-nav" aria-expanded="false">{ilayers}文章導覽</button><button type="button" class="doc-bar-btn" data-drawer="doc-toc" aria-controls="doc-toc" aria-expanded="false">{ilist}本頁目錄</button></div>
 <div class="doc">
 <aside class="doc-side drawer" id="doc-nav" aria-label="技術文件導覽"><div class="drawer-hd"><span>文章導覽</span><button type="button" class="icon-btn" data-drawer-close aria-label="關閉">{iclose}</button></div>{side}</aside>
@@ -964,20 +1026,47 @@ def main():
         {"@context": "https://schema.org", "@type": "Organization", "name": SITE["name"], "url": BASE + "/",
          "logo": BASE + "/assets/favicon.svg"},
     ]
-    home_extra = "\n".join('<script type="application/ld+json">%s</script>' % json.dumps(x, ensure_ascii=False).replace("</", "<" + "/")
-                             for x in home_ld)
+    home_extra = "\n".join(ld_script(x) for x in home_ld)
     write("/", layout(SITE["name"], SITE["description"], "/", home, extra_head=home_extra, page="home"))
     for key in ("services", "about"):
         pm = pagemeta[key]
         pg = pages[key]
         for k, v in rep.items():
             pg = pg.replace(k, v)
-        write(pm["path"], layout(pm["title"], pm["description"], pm["path"], pg, page=key))
+        extra = ""
+        if key == "services":
+            svc_ld = {
+                "@context": "https://schema.org",
+                "@type": "Service",
+                "name": pm["title"],
+                "description": (
+                    "為 WordPress、WooCommerce、Laravel、Node.js、Next.js 等自架網站"
+                    "代為串接台灣電子發票、金流與物流 API，並提供上線後的維護。"
+                ),
+                "url": BASE + pm["path"],
+                "areaServed": "TW",
+                "provider": organization_ld(),
+                "serviceType": "台灣電子發票、金流、物流 API 串接與維護",
+            }
+            extra = "\n".join((
+                ld_script(svc_ld),
+                ld_script(breadcrumb_ld([("首頁", "/"), ("服務說明", "/services/")])),
+            ))
+        write(pm["path"], layout(pm["title"], pm["description"], pm["path"], pg, extra_head=extra, page=key))
     # 文章列表
     feat_html = ('<ul class="kb-feat-list">%s</ul>' % card(featured, "acard acard-feat", "h2")) if featured else ""
     topic_paths = {t["id"]: topic_path_html(t["id"], bys, heads) for t in TOPICS}
     lst = list_page(articles, feat_html, topic_paths, featured["slug"] if featured else None).replace("{{path}}", learning_path_html(bys, heads, compact=True))
-    write("/articles/", layout(pagemeta["articles"]["title"], pagemeta["articles"]["description"], "/articles/", lst, page="articles"))
+    articles_extra = "\n".join((
+        ld_script(collection_page_ld(
+            pagemeta["articles"]["title"],
+            pagemeta["articles"]["description"],
+            "/articles/",
+            [(a["title"], BASE + aurl(a)) for a in articles],
+        )),
+        ld_script(breadcrumb_ld([("首頁", "/"), ("教學文章", "/articles/")])),
+    ))
+    write("/articles/", layout(pagemeta["articles"]["title"], pagemeta["articles"]["description"], "/articles/", lst, extra_head=articles_extra, page="articles"))
     # 文章頁
     index = []
     for a in articles:
@@ -1090,7 +1179,7 @@ def main():
                 widget = widget_fn.get(w, toolpages.aes_widget)()
             crumbs = ('<li><a href="/">首頁</a></li><li><a href="/tools/">開發者工具</a></li>'
                       '<li><a href="%s" aria-current="page">%s</a></li>' % (path, esc(t.get("short") or t["title"])))
-            aside = tooldocs.tool_aside(t, arts, aurl, [(x[0], x[1], x[2]) for x in t.get("docs", [])], tools_by_slug)
+            aside = tooldocs.tool_aside(t, arts, aurl, [(x[0], x[1], x[2]) for x in t.get("docs", [])], tools_by_slug, CONTACT)
             body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
             ld = {
@@ -1108,8 +1197,7 @@ def main():
             faq_q = faq_by_widget.get(w, faq_by_widget["aes"])
             faq = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
                 {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq_q]}
-            extra = ("\n".join('<script type="application/ld+json">%s</script>' % json.dumps(x, ensure_ascii=False)
-                               for x in (ld, bl, faq)))
+            extra = "\n".join(ld_script(x) for x in (ld, bl, faq))
             write(path, layout(t["title"], t["description"], path, body, extra_head=extra, page="tool"))
             prov = {"ecpay": "綠界", "newebpay": "藍新"}.get(t.get("provider") or "", "開發者工具")
             index.append({
@@ -1123,8 +1211,17 @@ def main():
         tools_meta = SITE["pages"].get("tools", {})
         idx_body = tooldocs.index_body(tools, aurl, bys_tools)
         check_simplified(idx_body, "tools-index")
+        tools_extra = "\n".join((
+            ld_script(collection_page_ld(
+                tools_meta.get("title", "開發者工具"),
+                tools_meta.get("description", ""),
+                "/tools/",
+                [(x["title"], BASE + "/tools/%s/" % x["slug"]) for x in tools],
+            )),
+            ld_script(breadcrumb_ld([("首頁", "/"), ("開發者工具", "/tools/")])),
+        ))
         write("/tools/", layout(tools_meta.get("title", "開發者工具"), tools_meta.get("description", ""),
-                                "/tools/", idx_body, page="tools"))
+                                "/tools/", idx_body, extra_head=tools_extra, page="tools"))
         index.append({
             "x": "tool", "t": tools_meta.get("title", "開發者工具"), "u": "/tools/",
             "d": tools_meta.get("description", ""), "c": "開發者工具",

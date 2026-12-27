@@ -622,18 +622,26 @@ def related_tools_html(tool, tools_by_slug, heading="相關開發者工具", hid
             '<ul class="tk-rel-list">%s</ul></section>' % (hid, hid, esc(heading), "".join(items)))
 
 
-def tool_aside(tool, arts, aurl_fn, docs_links, tools_by_slug=None):
+def tool_aside(tool, arts, aurl_fn, docs_links, tools_by_slug=None, contact=None):
     from sitekit.toolkit import official_docs, related_articles
     cta = (
         '<aside class="tk-cta" aria-labelledby="tk-cta-h"><h2 id="tk-cta-h">需要代為串接？</h2>'
         '<p>若網站需要代串電子發票或金流，可參考<a href="/services/">串接服務</a>說明。</p>'
         '<a class="btn btn-ghost btn-sm" href="/services/#contact">聯絡諮詢</a></aside>'
     )
-    return '<aside class="tk-aside">%s%s%s%s</aside>' % (
+    line_cta = ""
+    if contact and contact.get("line_url") and contact.get("line_id"):
+        line_cta = (
+            '<aside class="tk-cta tk-line" aria-labelledby="tk-line-h"><h2 id="tk-line-h">LINE 官方帳號</h2>'
+            '<p>串接卡關時，可直接加入 LINE 官方帳號詢問。</p>'
+            '<a class="btn btn-ghost btn-sm" href="%s" target="_blank" rel="noopener">%s</a></aside>'
+        ) % (esc(contact["line_url"]), esc(contact["line_id"]))
+    return '<aside class="tk-aside">%s%s%s%s%s</aside>' % (
         related_articles(arts, aurl_fn),
         related_tools_html(tool, tools_by_slug or {}),
         official_docs(docs_links),
         cta,
+        line_cta,
     )
 
 
