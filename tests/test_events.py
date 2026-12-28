@@ -86,6 +86,22 @@ def _utc_today():
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+def _ensure_public_build():
+    """CI 與乾淨 checkout 沒有 public/；事件測試需要先產出靜態站。"""
+    marker = ROOT / "public" / "index.html"
+    if marker.is_file() and (ROOT / "public" / "sitemap.xml").is_file():
+        return
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "build.py")],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stdout + proc.stderr)
+
+
 class _FakeHeaderMap:
     """Minimal header mapping for mocked upstream proxy responses."""
 
@@ -118,6 +134,7 @@ class EventServerMixin:
     def _start_server(cls, events_dir):
         import serve
 
+        _ensure_public_build()
         cls.events_dir = events_dir
         os.environ["EINVOICE_EVENTS_DIR"] = events_dir
         cls.port = _free_port()
@@ -1542,6 +1559,10 @@ class EventsSummaryCliTests(unittest.TestCase):
 
 
 class EventsBuildTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        _ensure_public_build()
+
     def test_public_has_track_js_and_no_event_logs(self):
         public = ROOT / "public"
         self.assertTrue((public / "assets" / "track.js").is_file())
