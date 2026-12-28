@@ -19,8 +19,8 @@
       "score": 9.0,
       "score_reason": "官方手冊版本異動，且補充付款結果判定依據",
       "tags": ["金流", "加密"],
-      "summary": "藍新金流《線上交易─幕前支付技術串接手冊》目前公開版本為 NDNF-1.2.6，版本異動表記載日期 2026/10/01。該版補充付款結果以 NotifyURL 為準、ReturnURL 與 NotifyURL 的說明，以及 BNPL 轉人工審核時的 Status／Notify 說明。串接 MPG 時應下載這份手冊，核對 TradeInfo、TradeSha 與通知處理。",
-      "background": "同一份手冊的前一版 NDNF-1.2.5 記載日期為 2026/09/01，異動內容為請求參數新增 OPPAY。NDNF-1.2.6 則把文件中的 BitoPay 名稱調整為 BitoPro，並補上交易結果判定依據。",
+      "summary": "藍新金流《線上交易─幕前支付技術串接手冊》目前公開版本為 NDNF-1.2.6，版本異動表記載日期 2026/10/01。該版在回應參數補充 BNPL 轉人工審核時的 Status 說明與 TradeStatus 回傳參數，回應參數 PaymentType 新增 BITOPRO，並在常見問題新增 BNPL 轉人工審核的 Notify 說明，以及 ReturnURL 與 NotifyURL 判定依據的問答。串接 MPG 時應下載這份手冊，核對 TradeInfo、TradeSha 與通知處理。",
+      "background": "同一份手冊的前一版 NDNF-1.2.5 記載日期為 2026/09/01，異動內容除了請求參數新增 OPPAY，也把全文件的 BitoPay 名稱調整為 BitoPro，並補充付款結果以 NotifyURL 為準、ReturnURL 與 NotifyURL 的說明，以及交易結果判定依據。",
       "impact": "若商店以導回頁 ReturnURL 當作付款成功的唯一依據，應改依手冊對 NotifyURL 的說明重新核對後端通知、TradeSha 與訂單金額。",
       "pitfall": "藍新 MPG 的付款結果通知需驗證 TradeSha，並確認 Status、金額與商店訂單編號；前端導回成功頁不能取代後端驗證。",
       "history": [

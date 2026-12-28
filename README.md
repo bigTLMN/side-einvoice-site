@@ -51,7 +51,7 @@ python -m unittest tests.test_radar
 
 選擇性 LLM 摘要：設定環境變數 `RADAR_LLM=1` 與 `RADAR_LLM_API_KEY`（可再加 `RADAR_LLM_BASE_URL`、`RADAR_LLM_MODEL`）。未設定或呼叫失敗時自動退回確定性產出。不要把金鑰寫進程式或設定檔。
 
-GitHub Actions 範例見 `.github/workflows/radar.yml`：PR 與每週排程會跑測試與 fixture；live 抓取失敗不會讓整個 workflow 因缺 secret 而中斷。
+GitHub Actions 範例見 `.github/workflows/radar.yml`：為節省 GitHub Actions 額度，只保留手動觸發（`workflow_dispatch`），PR、push 與每週排程不會自動執行；雷達管線改在本機或 Pi 上執行。手動執行時，live 抓取失敗不會讓整個 workflow 因缺 secret 而中斷。
 
 ## 新增一篇文章（例行發文流程）
 

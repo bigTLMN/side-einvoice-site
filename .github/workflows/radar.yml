@@ -1,13 +1,9 @@
 name: Radar pipeline
 
+# 只保留手動觸發：自動觸發（pull_request、push、schedule）已停用，
+# 以節省 GitHub Actions 額度；雷達管線改在本機或 Pi 上執行。
 on:
   workflow_dispatch:
-  schedule:
-    # 每週一 01:00 UTC，不依賴任何 secret。
-    - cron: "0 1 * * 1"
-  pull_request:
-  push:
-    branches: [master]
 
 jobs:
   radar:
