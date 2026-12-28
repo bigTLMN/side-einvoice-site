@@ -464,9 +464,10 @@ TOOL_CSP = ("default-src 'self'; base-uri 'none'; object-src 'none'; "
             "manifest-src 'self'; media-src 'none'")
 
 
-def layout(title, description, path, body, og_type="website", extra_head="", page="page"):
+def layout(title, description, path, body, og_type="website", extra_head="", page="page", exact_title=False):
     url = BASE + path
-    full_title = title if title == SITE["name"] else "%s｜%s" % (title, SITE["name"])
+    # exact_title：首頁使用 site.json 的 home_title 完整標題，不再附加站名
+    full_title = title if exact_title or title == SITE["name"] else "%s｜%s" % (title, SITE["name"])
     is_tool = page in ("tool", "tools")
     tool_assets = ""
     csp = ""
@@ -735,7 +736,98 @@ def toc_html(tokens):
     return walk(tokens, 2)
 
 
-def article_page(a, articles, i_order):
+# ---------------------------------------------------------------- 先看結論與常見問題（SEO P0）
+
+GUIDES_PATH = os.path.join(ROOT, "data", "article-guides.json")
+TLDR_ID = "先看結論"
+FAQ_ID = "常見問題"
+
+
+def _norm_text(s):
+    return re.sub(r"\s+", "", s.replace("**", "").replace("`", ""))
+
+
+def visible_text(fragment):
+    """取可見文字：行內標籤直接移除（不加空白），區塊結尾換成空白，結果與頁面顯示文字一致。"""
+    fragment = re.sub(r'<a class="anchor".*?</a>', "", fragment, flags=re.S)
+    fragment = re.sub(r"</?(?:strong|em|b|i|code|a|span|small|mark|kbd|sub|sup)(?:\s[^>]*)?/?>", "", fragment)
+    fragment = re.sub(r"<[^>]+>", " ", fragment)
+    return re.sub(r"\s+", " ", html.unescape(fragment)).strip()
+
+
+def extract_content_faq(content):
+    """從文章本文既有的「常見問題」段落取出 Q&A（### Q1：問題 + 其後內容），轉成純文字。"""
+    m = re.search(r'<h2 id="([^"]+)">常見問題', content)
+    if not m:
+        return None, []
+    start = m.end()
+    nxt = re.search(r"<h2 ", content[start:])
+    sec = content[start:start + nxt.start()] if nxt else content[start:]
+    faq = []
+    parts = re.split(r'<h3 id="[^"]+">(.*?)</h3>', sec, flags=re.S)
+    for i in range(1, len(parts) - 1, 2):
+        q = re.sub(r"^Q\d+\s*[：:]\s*", "", visible_text(parts[i]))
+        a = visible_text(parts[i + 1])
+        if q and a:
+            faq.append((q, a))
+    return m.group(1), faq
+
+
+def load_guides(articles, rendered):
+    """讀取 data/article-guides.json，回傳 slug -> {tldr, faq, faq_id, faq_existing}。
+    rendered: slug -> 文章本文 HTML（enhance 後），用來擷取既有常見問題並驗證內容出自本文。"""
+    if not os.path.isfile(GUIDES_PATH):
+        return {}
+    with open(GUIDES_PATH, encoding="utf-8") as f:
+        raw = json.load(f)
+    check_simplified(json.dumps(raw, ensure_ascii=False), GUIDES_PATH)
+    bys = {a["slug"]: a for a in articles}
+    out = {}
+    for slug, g in raw.get("articles", {}).items():
+        if slug not in bys:
+            raise SystemExit("article-guides.json 指向不存在的文章：" + slug)
+        tldr = [t.strip() for t in g.get("tldr", []) if t.strip()]
+        if len(tldr) < 2:
+            raise SystemExit("先看結論至少要 2 點：" + slug)
+        existing = bool(g.get("faq_from_content"))
+        if existing:
+            faq_id, faq = extract_content_faq(rendered[slug])
+            if not faq_id or len(faq) < 2:
+                raise SystemExit("文章本文找不到既有常見問題：" + slug)
+        else:
+            faq_id = FAQ_ID
+            faq = [(q.strip(), a.strip()) for q, a in g.get("faq", [])]
+            if len(faq) < 2:
+                raise SystemExit("常見問題至少要 2 題：" + slug)
+            if re.search(r'<h2 id="[^"]+">常見問題', rendered[slug]):
+                raise SystemExit("文章本文已有常見問題，請改用 faq_from_content：" + slug)
+            # 防呆：答案中的英數識別字、數字都必須出現在文章本文
+            body_txt = _norm_text(plain(rendered[slug]))
+            for q, a in faq:
+                for tok in re.findall(r"[A-Za-z_][A-Za-z0-9_/\.\-]{2,}|\d[\d,\.]*", q + a):
+                    if tok.strip(".") not in body_txt:
+                        raise SystemExit("常見問題內容「%s」未出現在文章本文：%s" % (tok, slug))
+        out[slug] = {"tldr": tldr, "faq": faq, "faq_id": faq_id, "faq_existing": existing}
+    return out
+
+
+def tldr_html(items):
+    return ('<aside class="tldr" id="%s" aria-labelledby="tldr-h"><p class="tldr-h" id="tldr-h">%s先看結論</p>'
+            '<ul>%s</ul></aside>') % (TLDR_ID, icon("check"), "".join("<li>%s</li>" % esc(x) for x in items))
+
+
+def faq_html(faq):
+    return ('<section class="article-faq" id="%s" aria-labelledby="article-faq-h"><h2 id="article-faq-h">常見問題</h2>%s</section>') % (
+        FAQ_ID, "".join('<div class="faq-item"><h3 class="faq-q">%s</h3><p class="faq-a">%s</p></div>' % (esc(q), esc(a))
+                       for q, a in faq))
+
+
+def faq_ld(faq):
+    return {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]}
+
+
+def article_page(a, articles, i_order, guide=None):
     content, toc, tokens = md_to_html(a["body"])
     content = enhance(content)
     path = aurl(a)
@@ -758,6 +850,8 @@ def article_page(a, articles, i_order):
              '%s\n'
              '%s') % (
         a["date"], a["updated"], ld_script(ld), ld_script(bl))
+    if guide:
+        extra += "\n" + ld_script(faq_ld(guide["faq"]))
     seq = sorted(articles, key=lambda x: x["order"])
     k = seq.index(a)
     prev_a = seq[k - 1] if k > 0 else None
@@ -777,6 +871,13 @@ def article_page(a, articles, i_order):
     langs = "".join('<span class="chip">%s%s</span>' % (icon("code"), esc(l)) for l in a["langs"])
     tags = "".join('<span class="tag">%s</span>' % esc(t) for t in a["tags"])
     toc_block = toc_html(tokens)
+    if guide:
+        tldr_li = '<li><a href="#%s" data-toc="%s">先看結論</a></li>' % (TLDR_ID, TLDR_ID)
+        faq_li = "" if guide["faq_existing"] else '<li><a href="#%s" data-toc="%s">常見問題</a></li>' % (FAQ_ID, FAQ_ID)
+        if toc_block.startswith("<ul>") and toc_block.endswith("</ul>"):
+            toc_block = "<ul>" + tldr_li + toc_block[4:-5] + faq_li + "</ul>"
+        else:
+            toc_block = "<ul>%s%s</ul>" % (tldr_li, faq_li)
     learn = SITE.get("learn", {}).get(a["slug"], [])
     learn_html = ('<section class="learn" aria-labelledby="learn-h"><p class="learn-h" id="learn-h">%s本篇你將學會</p><ul>%s</ul></section>' % (
         icon("check"), "".join("<li>%s</li>" % esc(x) for x in learn))) if learn else ""
@@ -820,8 +921,8 @@ def article_page(a, articles, i_order):
 <div class="post-meta"><span class="m">{ical}發布 <time datetime="{d}">{d}</time></span><span class="m">更新 <time datetime="{u}">{u}</time></span><span class="m">{iclock}約 {mins} 分鐘閱讀</span>{langs}</div>
 <div class="tags">{tags}</div>
 {learn}{langj}{tool_entry}</header>
-<div class="content">{c}</div>
-<aside class="disclaimer"><strong>免責聲明：</strong>本文為一般技術整理，不構成法律、稅務或會計意見。API 欄位與規則可能隨服務商更新而改變，正式上線前請以官方最新文件及實際測試結果為準；稅務問題請洽所轄國稅局或會計師。</aside>
+{tldr}<div class="content">{c}</div>
+{faqbody}<aside class="disclaimer"><strong>免責聲明：</strong>本文為一般技術整理，不構成法律、稅務或會計意見。API 欄位與規則可能隨服務商更新而改變，正式上線前請以官方最新文件及實際測試結果為準；稅務問題請洽所轄國稅局或會計師。</aside>
 {pager}
 {related}
 <aside class="cta"><div class="cta-txt"><h2>卡在串接？</h2><p>如果你的網站需要代為串接電子發票、金流或物流，或是既有串接需要維護，歡迎參考<a href="/services/">服務說明</a>，或直接聯絡我們：</p></div>
@@ -834,7 +935,9 @@ def article_page(a, articles, i_order):
         badges=badges(a), t=esc(a["title"]), desc=esc(a["description"]), ical=icon("calendar"), iclock=icon("clock"),
         d=a["date"], u=a["updated"], mins=a["minutes"], langs=langs, tags=tags, c=content, pager=pager, related=related,
         imail=icon("mail"), ichat=icon("chat"), email=contact_email(), line=CONTACT["line_url"], lineid=CONTACT["line_id"],
-        toc=toc_block, learn=learn_html, langj=lang_html, tool_entry=tool_entry)
+        toc=toc_block, learn=learn_html, langj=lang_html, tool_entry=tool_entry,
+        tldr=tldr_html(guide["tldr"]) if guide else "",
+        faqbody=("" if guide["faq_existing"] else faq_html(guide["faq"])) if guide else "")
     return path, layout(a["title"], a["description"], path, body, og_type="article", extra_head=extra, page="article"), content
 
 
@@ -1028,7 +1131,8 @@ def main():
          "logo": BASE + "/assets/favicon.svg"},
     ]
     home_extra = "\n".join(ld_script(x) for x in home_ld)
-    write("/", layout(SITE["name"], SITE["description"], "/", home, extra_head=home_extra, page="home"))
+    write("/", layout(SITE.get("home_title") or SITE["name"], SITE["description"], "/", home,
+                     extra_head=home_extra, page="home", exact_title=bool(SITE.get("home_title"))))
     for key in ("services", "about"):
         pm = pagemeta[key]
         pg = pages[key]
@@ -1069,9 +1173,14 @@ def main():
     ))
     write("/articles/", layout(pagemeta["articles"]["title"], pagemeta["articles"]["description"], "/articles/", lst, extra_head=articles_extra, page="articles"))
     # 文章頁
+    rendered = {}
+    for a in articles:
+        c0, _, _ = md_to_html(a["body"])
+        rendered[a["slug"]] = enhance(c0)
+    guides = load_guides(articles, rendered)
     index = []
     for a in articles:
-        path, page_html, content = article_page(a, articles, a["order"])
+        path, page_html, content = article_page(a, articles, a["order"], guides.get(a["slug"]))
         write(path, page_html)
         body_txt = plain(re.sub(r'<div class="code".*?</pre></div>', " ", content, flags=re.S))
         index.append({"t": a["title"], "u": path, "d": a["description"], "c": TOPIC[a["primary"]]["name"] if a["primary"] else "",

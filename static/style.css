@@ -1220,3 +1220,16 @@ a.pv-name:hover{text-decoration:none;color:var(--text)}
 @media (max-width:1100px){
   .hero-cta{grid-template-columns:1fr}
 }
+
+/* SEO P0：文章「先看結論」與「常見問題」 */
+.tldr{margin:20px 0 4px;padding:14px 16px;border:1px solid var(--border);border-left:3px solid var(--brand);border-radius:var(--r-md);background:var(--surface);max-width:100%;overflow-wrap:anywhere}
+.tldr-h{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:15px;font-weight:700;color:var(--brand)}
+.tldr-h .ic{width:16px;height:16px;flex:none}
+.tldr ul{margin:0;padding-left:1.2em;display:grid;gap:6px;font-size:15px;line-height:1.7}
+.tldr li{min-width:0}
+.article-faq{margin:2.2em 0 1.6em;max-width:100%}
+.article-faq>h2{margin:0 0 6px}
+.faq-item{padding:14px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.faq-item .faq-q{margin:0 0 6px;font-size:16.5px;line-height:1.55}
+.faq-item .faq-a{margin:0;line-height:1.8;color:var(--text-2)}
+@media (max-width:640px){.tldr{margin-top:16px;padding:12px 14px}.tldr ul{font-size:14.5px}.faq-item{padding:12px 0}.faq-item .faq-q{font-size:16px}}
