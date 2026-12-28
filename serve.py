@@ -16,6 +16,7 @@ import posixpath
 import socket
 import sys
 import threading
+import time
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
@@ -418,6 +419,192 @@ def _validate_proxy_request_path(raw):
         return None
     return parsed
 
+
+
+# --- /_member/ 非個人化靜態資源的站內短快取 ---------------------------------
+# 只允許清單內的靜態檔；任何登入態、個人化或動態請求一律不快取。
+MEMBER_STATIC_ALLOWLIST = frozenset({
+    "/_member/member.js",
+    "/_member/member.css",
+})
+MEMBER_STATIC_CONTENT_TYPES = {
+    "/_member/member.js": frozenset({"application/javascript", "text/javascript"}),
+    "/_member/member.css": frozenset({"text/css"}),
+}
+_MEMBER_STATIC_STORE_HEADERS = frozenset({
+    "content-type",
+    "etag",
+    "last-modified",
+    "x-content-type-options",
+    "referrer-policy",
+})
+_NO_CACHE_DIRECTIVES = ("private", "no-store", "no-cache")
+
+
+def _env_int(name, default, minimum=0, maximum=None):
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip().isdigit():
+        return default
+    value = int(str(raw).strip())
+    if value < minimum:
+        return default
+    if maximum is not None and value > maximum:
+        return maximum
+    return value
+
+
+MEMBER_STATIC_CACHE_TTL = _env_int("EINVOICE_MEMBER_STATIC_CACHE_TTL", 300, minimum=0, maximum=3600)
+MEMBER_STATIC_CACHE_MAX_ENTRIES = _env_int("EINVOICE_MEMBER_STATIC_CACHE_MAX_ENTRIES", 16, minimum=1, maximum=64)
+MEMBER_STATIC_CACHE_MAX_ENTRY_BYTES = _env_int(
+    "EINVOICE_MEMBER_STATIC_CACHE_MAX_ENTRY_BYTES", 512 * 1024, minimum=1, maximum=2 * 1024 * 1024
+)
+
+
+class _MemberStaticCache:
+    """Thread-safe bounded TTL cache keyed by allowlisted path + raw query."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._items = collections.OrderedDict()
+
+    def clear(self):
+        with self._lock:
+            self._items.clear()
+
+    def get(self, key, now):
+        with self._lock:
+            item = self._items.get(key)
+            if item is None:
+                return None
+            if item["expires"] <= now:
+                del self._items[key]
+                return None
+            self._items.move_to_end(key)
+            return item
+
+    def put(self, key, entry, now, ttl, max_entries):
+        if ttl <= 0 or max_entries <= 0:
+            return
+        stored = dict(entry)
+        stored["expires"] = now + ttl
+        with self._lock:
+            for old_key in [k for k, v in self._items.items() if v["expires"] <= now]:
+                del self._items[old_key]
+            self._items[key] = stored
+            self._items.move_to_end(key)
+            while len(self._items) > max_entries:
+                self._items.popitem(last=False)
+
+    def __len__(self):
+        with self._lock:
+            return len(self._items)
+
+
+MEMBER_STATIC_CACHE = _MemberStaticCache()
+
+
+def _header_present(headers, name):
+    values = _header_get_all(headers, name)
+    return bool(values)
+
+
+def _all_header_values(headers, name):
+    values = _header_get_all(headers, name)
+    return [str(v) for v in values] if values else []
+
+
+def member_static_cache_key(method, raw_target, parsed, headers):
+    """Return cache key if this request may read/write the static cache, else None."""
+    if method not in ("GET", "HEAD"):
+        return None
+    if MEMBER_STATIC_CACHE_TTL <= 0:
+        return None
+    if parsed is None:
+        return None
+    path = parsed.path or ""
+    if path not in MEMBER_STATIC_ALLOWLIST:
+        return None
+    raw_path = _raw_path_only(raw_target or "")
+    # 原始路徑必須與清單完全一致，拒絕任何百分比編碼或正規化差異。
+    if raw_path != path or "%" in raw_path or "\\" in raw_path:
+        return None
+    if parsed.fragment:
+        return None
+    if _header_present(headers, "Cookie") or _header_present(headers, "Authorization"):
+        return None
+    if _header_present(headers, "Range") or _header_present(headers, "If-Range"):
+        return None
+    query = parsed.query or ""
+    if "%" in query or ".." in query or "\\" in query:
+        return None
+    return path + ("?" + query if query else "")
+
+
+def _cache_control_blocks_store(headers):
+    for value in _all_header_values(headers, "Cache-Control"):
+        lowered = value.lower()
+        if any(token in lowered for token in _NO_CACHE_DIRECTIVES):
+            return True
+    return False
+
+
+def _vary_blocks_store(headers):
+    for value in _all_header_values(headers, "Vary"):
+        for part in value.split(","):
+            name = part.strip().lower()
+            if name in ("*", "cookie", "authorization"):
+                return True
+    return False
+
+
+def member_static_response_cacheable(path, status, headers, body, method):
+    if status != 200:
+        return False
+    if not isinstance(body, (bytes, bytearray)):
+        return False
+    if len(body) > MEMBER_STATIC_CACHE_MAX_ENTRY_BYTES:
+        return False
+    if method == "HEAD" and not body:
+        # HEAD 不應把空 body 寫進 GET 快取。
+        return False
+    if _header_present(headers, "Set-Cookie"):
+        return False
+    for enc in _all_header_values(headers, "Content-Encoding"):
+        if enc.strip().lower() not in ("", "identity"):
+            return False
+    if _cache_control_blocks_store(headers) or _vary_blocks_store(headers):
+        return False
+    ctypes = _all_header_values(headers, "Content-Type")
+    if len(ctypes) != 1:
+        return False
+    if mime_base(ctypes[0]) not in MEMBER_STATIC_CONTENT_TYPES.get(path, frozenset()):
+        return False
+    declared = _preserved_content_length(headers)
+    if declared is not None and int(declared) != len(body):
+        return False
+    return True
+
+
+def _stored_member_static_headers(headers):
+    stored = []
+    seen = set()
+    pairs = headers.items() if hasattr(headers, "items") else []
+    hop = _connection_header_tokens(headers)
+    for key, val in pairs:
+        lk = str(key).lower()
+        if lk in hop or lk in HOP_BY_HOP or lk not in _MEMBER_STATIC_STORE_HEADERS:
+            continue
+        if lk in seen:
+            continue
+        stored.append((key, val))
+        seen.add(lk)
+    return stored
+
+
+def _strong_etag(body):
+    import hashlib
+
+    return '"%s"' % hashlib.sha256(body).hexdigest()[:32]
 
 class Handler(SimpleHTTPRequestHandler):
     server_version = "site"
@@ -897,6 +1084,16 @@ class Handler(SimpleHTTPRequestHandler):
         body = self._read_proxy_body()
         if body is None:
             return
+        cache_key = None
+        if not body:
+            cache_key = member_static_cache_key(
+                self.command, self._raw_request_target(), parsed, self.headers
+            )
+        if cache_key is not None:
+            cached = MEMBER_STATIC_CACHE.get(cache_key, time.monotonic())
+            if cached is not None:
+                self._send_member_static_cached(cached)
+                return
         upstream_path = parsed.path or "/"
         if parsed.query:
             upstream_path += "?" + parsed.query
@@ -962,6 +1159,12 @@ class Handler(SimpleHTTPRequestHandler):
             if isinstance(remaining_unread, int) and remaining_unread > 0:
                 self._send_proxy_error(502, "Bad Gateway")
                 return
+            if cache_key is not None and member_static_response_cacheable(
+                parsed.path or "/", status, resp.headers, resp_body, self.command
+            ):
+                entry = self._store_member_static(cache_key, resp, resp_body)
+                self._send_member_static_cached(entry)
+                return
             self._send_proxy_response(parsed.path or "/", resp, resp_body)
         except (socket.timeout, TimeoutError):
             self._send_proxy_error(504, "Gateway Timeout")
@@ -1025,6 +1228,53 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             if self.command != "HEAD":
+                self.wfile.write(body)
+        finally:
+            self._proxy_response = False
+
+    def _store_member_static(self, cache_key, resp, body):
+        headers = _stored_member_static_headers(resp.headers)
+        etag = None
+        for key, val in headers:
+            if key.lower() == "etag":
+                etag = val
+        if not etag:
+            etag = _strong_etag(body)
+            headers.append(("ETag", etag))
+        entry = {
+            "status": 200,
+            "headers": headers,
+            "body": bytes(body),
+            "etag": etag,
+        }
+        MEMBER_STATIC_CACHE.put(
+            cache_key,
+            entry,
+            time.monotonic(),
+            MEMBER_STATIC_CACHE_TTL,
+            MEMBER_STATIC_CACHE_MAX_ENTRIES,
+        )
+        stored = dict(entry)
+        return stored
+
+    def _send_member_static_cached(self, entry):
+        body = entry["body"]
+        etag = entry.get("etag")
+        inm = self.headers.get("If-None-Match") if self.headers is not None else None
+        not_modified = bool(etag) and if_none_match_hits(inm, etag)
+        self._proxy_response = True
+        try:
+            self.send_response(304 if not_modified else 200)
+            for key, val in entry["headers"]:
+                if not_modified and key.lower() in ("content-type",):
+                    continue
+                self.send_header(key, val)
+            self.send_header("Cache-Control", "public, max-age=%d" % MEMBER_STATIC_CACHE_TTL)
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
+            if not not_modified:
+                self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if not not_modified and self.command != "HEAD":
                 self.wfile.write(body)
         finally:
             self._proxy_response = False
