@@ -1,0 +1,76 @@
+{
+  "items": [
+    {
+      "id": "ecpay-sdk-php:1.3.2506240",
+      "source_id": "ecpay-sdk-php",
+      "source_name": "綠界 PHP SDK Releases",
+      "title": "綠界 PHP SDK 1.3.2506240",
+      "url": "https://github.com/ECPay/SDK_PHP/releases/tag/1.3.2506240",
+      "summary": "綠界官方 GitHub 於 2025-09-18 發布 PHP SDK 標籤 1.3.2506240，發行說明正文為 1.3.2506240。",
+      "published": "2025-09-18",
+      "category": "sdk",
+      "provider": "ecpay",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "ecpay-sdk-php:1.3.2506240-dup",
+      "source_id": "ecpay-sdk-php",
+      "source_name": "綠界 PHP SDK Releases",
+      "title": "綠界 PHP SDK 1.3.2506240",
+      "url": "https://github.com/ECPay/SDK_PHP/releases/tag/1.3.2506240?utm_source=radar",
+      "summary": "同一發行的追蹤參數重複連結。",
+      "published": "2025-09-18",
+      "category": "sdk",
+      "provider": "ecpay",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "mof:api-rate-limit",
+      "source_id": "mof-einvoice-rules",
+      "source_name": "財政部電子發票相關法規注意事項",
+      "title": "電子發票應用程式介面(API)流量管制作業注意事項",
+      "url": "https://www.einvoice.nat.gov.tw/ptl006w/detail/1/all/1746000971683",
+      "summary": "財政部電子發票整合服務平台於 2025-04-29 刊登 API 流量管制作業注意事項，依據電子發票應用程式介面使用規範訂定。",
+      "published": "2025-04-29",
+      "category": "regulation",
+      "provider": "mof",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "newebpay:ndnf-1.2.6",
+      "source_id": "newebpay-api-download",
+      "source_name": "藍新金流 API 文件下載",
+      "title": "藍新 MPG 技術串接手冊 NDNF-1.2.6",
+      "url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "summary": "藍新官方幕前支付技術串接手冊版本 NDNF-1.2.6，版本異動日期 2026/10/01，補充付款結果以 NotifyURL 為準等說明。",
+      "published": "2026-10-01",
+      "category": "docs",
+      "provider": "newebpay",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "noise:lottery",
+      "source_id": "community",
+      "source_name": "示例雜訊來源",
+      "title": "商店尾牙抽獎與優惠券整理",
+      "url": "https://example.com/lottery",
+      "summary": "純行銷抽獎，沒有 API 或文件版本。",
+      "published": "2026-12-01",
+      "category": "other",
+      "provider": "",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "offtopic:nba",
+      "source_id": "community",
+      "source_name": "示例離題來源",
+      "title": "NBA movie recipe 旅遊補助",
+      "url": "https://example.com/nba",
+      "summary": "與台灣金流電子發票無關。",
+      "published": "2026-12-02",
+      "category": "other",
+      "provider": "",
+      "profile": "taiwan-pay-invoice"
+    }
+  ]
+}

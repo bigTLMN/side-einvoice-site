@@ -14,6 +14,9 @@
 | --- | --- |
 | content/articles/*.md | 文章（Markdown + front matter） |
 | content/pages/*.html | 首頁、服務、關於頁的內容片段 |
+| content/radar/issues/*.json | API 異動雷達期別（結構化情報） |
+| profiles/taiwan-pay-invoice/ | 雷達 Processing Profile（比對、評分、產出區塊、公開來源） |
+| radar/ | 情報管線：抓取、評分、去重、配額、history_search、CLI |
 | static/ | CSS、favicon（輸出到 /assets/） |
 | site.json | 網站名稱、網址、選單、各頁 meta |
 | build.py | 產生 public/（含 sitemap.xml、robots.txt、feed.xml、404、assets/search.json 搜尋索引） |
@@ -32,6 +35,23 @@ cd D:\side-einvoice-site
 python build.py --check    # 只檢查（front matter、簡體字）
 python build.py            # 產生 public/；伺服器直接讀 public/，不用重啟
 ```
+
+## API 異動雷達
+
+站內情報頁：[/radar/](https://einvoice.tmfdesk.com/radar/)，RSS：[/radar/feed.xml](https://einvoice.tmfdesk.com/radar/feed.xml)。
+
+管線參考 Processing Profile 概念：`profiles/taiwan-pay-invoice/` 定義來源、0–10 分規則與產出區塊。預設為確定性模式，不必任何 API Key。
+
+```powershell
+python -m radar --fixture tests/fixtures/radar --history-dir tests/fixtures/radar/history --dry-run
+python -m radar --dry-run                  # 抓取公開來源，只輸出不寫檔
+python -m radar --write --date 2026-12-28 --slug 2026-12-28-radar
+python -m unittest tests.test_radar
+```
+
+選擇性 LLM 摘要：設定環境變數 `RADAR_LLM=1` 與 `RADAR_LLM_API_KEY`（可再加 `RADAR_LLM_BASE_URL`、`RADAR_LLM_MODEL`）。未設定或呼叫失敗時自動退回確定性產出。不要把金鑰寫進程式或設定檔。
+
+GitHub Actions 範例見 `.github/workflows/radar.yml`：為節省 GitHub Actions 額度，只保留手動觸發（`workflow_dispatch`），PR、push 與每週排程不會自動執行；雷達管線改在本機或 Pi 上執行。手動執行時，live 抓取失敗不會讓整個 workflow 因缺 secret 而中斷。
 
 ## 新增一篇文章（例行發文流程）
 
