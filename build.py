@@ -34,6 +34,7 @@ import markdown
 
 from sitekit.covers import TOPIC_MOTIF, cover_svg, tone_of, mini_vis
 from sitekit import feecalc
+from sitekit import gatewaycompare
 from sitekit.highlight import LANG_LABEL, highlight
 from sitekit.icons import LOGO, icon, _P as ICON_PATHS
 from sitekit import toolpages, tooldocs
@@ -434,7 +435,7 @@ def footer_html():
 </div>
 <div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l1" disabled>技術教學{ichev}</button></h2><ul id="ftr-l1"><li><a href="/articles/">全部文章</a></li>{topics}</ul></div>
 {tools_col}
-<div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l2" disabled>串接服務{ichev}</button></h2><ul id="ftr-l2"><li><a href="/services/">服務項目</a></li><li><a href="/services/#process">合作流程</a></li><li><a href="/services/#pricing">費用</a></li><li><a href="/pricing-calculator/">加值中心費率比較試算</a></li><li><a href="/services/#contact">聯絡諮詢</a></li></ul></div>
+<div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l2" disabled>串接服務{ichev}</button></h2><ul id="ftr-l2"><li><a href="/services/">服務項目</a></li><li><a href="/services/#process">合作流程</a></li><li><a href="/services/#pricing">費用</a></li><li><a href="/pricing-calculator/">加值中心費率比較試算</a></li><li><a href="/compare/ecpay-vs-newebpay/">綠界 vs 藍新手續費比較</a></li><li><a href="/services/#contact">聯絡諮詢</a></li></ul></div>
 <div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l3" disabled>關於{ichev}</button></h2><ul id="ftr-l3"><li><a href="/about/">關於與聯絡</a></li><li><a href="/radar/">API 異動雷達</a></li><li><a href="/about/#principles">我們的原則</a></li><li><a href="/feed.xml">{irss}RSS 訂閱</a></li><li><a href="/radar/feed.xml">{irss}雷達 RSS</a></li><li><a href="/sitemap.xml">網站地圖</a></li></ul></div>
 </div>
 <div class="wrap ftr-bottom">
@@ -473,7 +474,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
     is_tool = page in ("tool", "tools")
     tool_assets = ""
     csp = ""
-    if page in ("home", "pricing-calculator"):
+    if page in ("home", "pricing-calculator", "gateway-compare"):
         tool_assets = '<link rel="stylesheet" href="/assets/fee-calculator.css?v={ver}">'.format(ver=VER)
     if page in ("radar", "radar-issue"):
         tool_assets = '<script src="/assets/radar.js?v={ver}" defer></script>'.format(ver=VER)
@@ -1363,6 +1364,24 @@ def main():
         "x": "tool", "t": feecalc.H1, "u": feecalc.PATH, "d": feecalc.DESCRIPTION,
         "c": "費率比較", "k": "電子發票 加值中心 費率 比較 試算 月費 方案 ezPay 綠界 光貿 Amego", "b": "",
     })
+    # 綠界 ECPay vs 藍新 NewebPay 金流手續費比較＋手續費試算
+    gw_body = gatewaycompare.body()
+    check_simplified(gw_body, "gateway-compare")
+    gw_extra = "\n".join((
+        '<link rel="stylesheet" href="/assets/gateway-compare.css?v=%s">' % VER,
+        '<script src="/assets/gateway-compare.js?v=%s" defer></script>' % VER,
+        '<meta property="article:published_time" content="%s">' % gatewaycompare.UPDATED,
+        '<meta property="article:modified_time" content="%s">' % gatewaycompare.UPDATED,
+        ld_script(gatewaycompare.article_ld(BASE, SITE["name"])),
+        ld_script(breadcrumb_ld([("首頁", "/"), ("綠界 vs 藍新手續費比較", gatewaycompare.PATH)])),
+        ld_script(gatewaycompare.faq_ld()),
+    ))
+    write(gatewaycompare.PATH, layout(gatewaycompare.TITLE, gatewaycompare.DESCRIPTION, gatewaycompare.PATH, gw_body,
+                                      og_type="article", extra_head=gw_extra, page="gateway-compare"))
+    index.append({
+        "x": "tool", "t": gatewaycompare.H1, "u": gatewaycompare.PATH, "d": gatewaycompare.DESCRIPTION,
+        "c": "費率比較", "k": "綠界 ECPay 藍新 NewebPay 金流 手續費 費率 比較 試算 信用卡 ATM 超商代碼", "b": "",
+    })
     # API 異動雷達
     radar_meta = SITE["pages"].get("radar") or {
         "path": radar_pages.PATH,
@@ -1422,6 +1441,7 @@ def main():
     latest = max(a["updated"] for a in articles) if articles else str(date.today())
     urls += [(pagemeta[k]["path"], pagemeta[k].get("updated") or latest) for k in ("services", "about", "articles")]
     urls.append((feecalc.PATH, feecalc.UPDATED))
+    urls.append((gatewaycompare.PATH, gatewaycompare.UPDATED))
     radar_updated = radar_issues[0]["updated"] if radar_issues else radar_pages.UPDATED
     urls.append((radar_pages.PATH, radar_updated))
     urls += [(radar_pages.issue_path(issue), issue.get("updated") or issue["date"]) for issue in radar_issues]

@@ -1577,7 +1577,7 @@ class EventsBuildTests(unittest.TestCase):
 
     def test_sitemap_line_and_no_d_label(self):
         sitemap = (ROOT / "public" / "sitemap.xml").read_text(encoding="utf-8")
-        self.assertEqual(sitemap.count("<url>"), 39)
+        self.assertEqual(sitemap.count("<url>"), 40)
         public_text = []
         for path in (ROOT / "public").rglob("*"):
             if path.suffix in {".html", ".xml", ".txt", ".js", ".json"}:
@@ -1620,7 +1620,7 @@ class EventsBuildTests(unittest.TestCase):
             "https://einvoice.tmfdesk.com/articles/ecpay-logistics-cvs-tutorial/",
         )
         sitemap = (ROOT / "public" / "sitemap.xml").read_text(encoding="utf-8")
-        self.assertEqual(sitemap.count("<loc>"), 39)
+        self.assertEqual(sitemap.count("<loc>"), 40)
 
     def test_track_js_does_not_read_field_values(self):
         for path in (ROOT / "static" / "track.js", ROOT / "public" / "assets" / "track.js"):
