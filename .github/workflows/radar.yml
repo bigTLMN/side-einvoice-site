@@ -1,0 +1,43 @@
+name: Radar pipeline
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 每週一 01:00 UTC，不依賴任何 secret。
+    - cron: "0 1 * * 1"
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependency
+        run: python -m pip install markdown
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Fixture dry-run (deterministic, no API key)
+        run: python -m radar --fixture tests/fixtures/radar --history-dir tests/fixtures/radar/history --dry-run --date 2026-12-28 --slug ci-fixture
+
+      - name: Optional live dry-run
+        continue-on-error: true
+        run: python -m radar --dry-run --date "$(date -u +%F)" --slug "ci-live"
+        env:
+          # 未設定時維持確定性模式；不要把金鑰寫進 workflow。
+          RADAR_LLM: ${{ secrets.RADAR_LLM }}
+          RADAR_LLM_API_KEY: ${{ secrets.RADAR_LLM_API_KEY }}
+          RADAR_LLM_BASE_URL: ${{ secrets.RADAR_LLM_BASE_URL }}
+          RADAR_LLM_MODEL: ${{ secrets.RADAR_LLM_MODEL }}

@@ -3,7 +3,7 @@
   "home_title": "台灣發票金流串接筆記｜綠界・藍新・ezPay API 教學與免費檢查碼工具",
   "base_url": "https://einvoice.tmfdesk.com",
   "description": "自架網站的電子發票、金流、物流串接教學與代串接服務：綠界、藍新、ezPay、Amego 等台灣服務商的 API 實作筆記，以及從測試環境到上線維護的完整協助。",
-  "asset_version": "16",
+  "asset_version": "17",
   "nav": [
     [
       "/articles/",
@@ -20,6 +20,10 @@
     [
       "/articles/?topic=logistics",
       "物流"
+    ],
+    [
+      "/radar/",
+      "異動雷達"
     ],
     [
       "/services/",
@@ -49,6 +53,12 @@
       "title": "開發者工具",
       "description": "綠界與藍新金流／電子發票開發者工具：CheckMacValue、AES、TradeInfo、TradeSha、發票封包、Webhook、API 錯誤代碼、JSON 格式化與 URL 編碼，皆在瀏覽器本機運算。",
       "updated": "2026-12-16"
+    },
+    "radar": {
+      "path": "/radar/",
+      "title": "API 異動雷達",
+      "description": "追蹤綠界、藍新、ezPay 與財政部電子發票的公開文件、SDK 發行與作業公告。每則都附官方來源，方便串接前核對版本、檢查碼、加解密與通知規則。",
+      "updated": "2026-12-28"
     }
   },
   "contact": {

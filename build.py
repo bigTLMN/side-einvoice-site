@@ -38,6 +38,7 @@ from sitekit.highlight import LANG_LABEL, highlight
 from sitekit.icons import LOGO, icon, _P as ICON_PATHS
 from sitekit import toolpages, tooldocs
 from sitekit.toolkit import tool_layout
+from sitekit import radar as radar_pages
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CONTENT = os.path.join(ROOT, "content")
@@ -393,8 +394,8 @@ def home_tools_html():
 def header_html(path):
     nav = []
     for href, label in SITE["nav"]:
-        cur = ' aria-current="page"' if href == path else ""
-        nav.append('<a href="%s"%s>%s</a>' % (href, cur, esc(label)))
+        current = href == path or (href == "/radar/" and path.startswith("/radar/"))
+        nav.append('<a href="%s"%s>%s</a>' % (href, ' aria-current="page"' if current else "", esc(label)))
     if live_tools():
         nav.append('<a href="/tools/"%s>開發者工具</a>' % (' aria-current="page"' if path.startswith("/tools/") else ""))
     mnav = "".join(nav) + '<a href="/about/"%s>關於與聯絡</a>' % (' aria-current="page"' if path == "/about/" else "")
@@ -434,7 +435,7 @@ def footer_html():
 <div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l1" disabled>技術教學{ichev}</button></h2><ul id="ftr-l1"><li><a href="/articles/">全部文章</a></li>{topics}</ul></div>
 {tools_col}
 <div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l2" disabled>串接服務{ichev}</button></h2><ul id="ftr-l2"><li><a href="/services/">服務項目</a></li><li><a href="/services/#process">合作流程</a></li><li><a href="/services/#pricing">費用</a></li><li><a href="/pricing-calculator/">加值中心費率比較試算</a></li><li><a href="/services/#contact">聯絡諮詢</a></li></ul></div>
-<div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l3" disabled>關於{ichev}</button></h2><ul id="ftr-l3"><li><a href="/about/">關於與聯絡</a></li><li><a href="/about/#principles">我們的原則</a></li><li><a href="/feed.xml">{irss}RSS 訂閱</a></li><li><a href="/sitemap.xml">網站地圖</a></li></ul></div>
+<div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l3" disabled>關於{ichev}</button></h2><ul id="ftr-l3"><li><a href="/about/">關於與聯絡</a></li><li><a href="/radar/">API 異動雷達</a></li><li><a href="/about/#principles">我們的原則</a></li><li><a href="/feed.xml">{irss}RSS 訂閱</a></li><li><a href="/radar/feed.xml">{irss}雷達 RSS</a></li><li><a href="/sitemap.xml">網站地圖</a></li></ul></div>
 </div>
 <div class="wrap ftr-bottom">
 <p class="muted">本站文章僅供技術參考，不構成法律或稅務意見。API 規格以各服務商官方文件為準。服務商名稱與商標屬各公司所有，本站為獨立技術整理，與各服務商沒有合作或代理關係。</p>
@@ -474,6 +475,8 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
     csp = ""
     if page in ("home", "pricing-calculator"):
         tool_assets = '<link rel="stylesheet" href="/assets/fee-calculator.css?v={ver}">'.format(ver=VER)
+    if page in ("radar", "radar-issue"):
+        tool_assets = '<script src="/assets/radar.js?v={ver}" defer></script>'.format(ver=VER)
     if is_tool:
         tool_assets = (
             '<link rel="stylesheet" href="/assets/tools.css?v={ver}">\n'
@@ -517,6 +520,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <link rel="manifest" href="/site.webmanifest">
 <meta name="apple-mobile-web-app-title" content="發票筆記">
 <link rel="alternate" type="application/rss+xml" title="{site}" href="/feed.xml">
+<link rel="alternate" type="application/rss+xml" title="{site} API 異動雷達" href="/radar/feed.xml">
 <script src="/assets/app.js?v={ver}" defer></script>
 <script src="/assets/track.js?v={ver}" defer></script>
 <script src="/_member/member.js?v=1" defer data-site="einvoice"></script>
@@ -1041,6 +1045,9 @@ def main():
         if name.endswith((".js", ".css", ".svg")):
             with open(os.path.join(STATIC, name), encoding="utf-8") as f:
                 check_simplified(f.read(), name)
+    radar_issues = radar_pages.load_issues()
+    for issue in radar_issues:
+        check_simplified(json.dumps(issue, ensure_ascii=False), "radar:" + issue["slug"])
     articles.sort(key=lambda a: (a["date"], a["slug"]), reverse=True)
     # 閱讀順序：先依學習路徑，再依日期（新到舊）
     path_order = []
@@ -1065,7 +1072,7 @@ def main():
     lp = learning_path_html(bys, heads)  # 同時驗證學習路徑連結都存在
     PATH_LINKS[:] = [resolve_link(st["links"][0], bys, heads)[0] for st in SITE.get("learning_path", [])]
     if check_only:
-        print("CHECK OK: %d 篇文章、%d 個頁面、學習路徑 %d 步" % (len(articles), len(pages), len(SITE.get("learning_path", []))))
+        print("CHECK OK: %d 篇文章、%d 個頁面、學習路徑 %d 步、雷達 %d 期" % (len(articles), len(pages), len(SITE.get("learning_path", [])), len(radar_issues)))
         return
 
     if os.path.isdir(OUT):
@@ -1121,6 +1128,7 @@ def main():
         "{{languages}}": " · ".join(langs_all),
         "{{latest_articles}}": '<ul class="kb-grid">%s</ul>' % "".join(card(a) for a in articles[:6]),
         "{{home_tools}}": home_tools_html(),
+        "{{home_radar}}": radar_pages.home_html(radar_issues),
         "{{email}}": contact_email(),
         "{{line_url}}": CONTACT["line_url"], "{{line_id}}": CONTACT["line_id"],
     }
@@ -1355,6 +1363,56 @@ def main():
         "x": "tool", "t": feecalc.H1, "u": feecalc.PATH, "d": feecalc.DESCRIPTION,
         "c": "費率比較", "k": "電子發票 加值中心 費率 比較 試算 月費 方案 ezPay 綠界 光貿 Amego", "b": "",
     })
+    # API 異動雷達
+    radar_meta = SITE["pages"].get("radar") or {
+        "path": radar_pages.PATH,
+        "title": radar_pages.TITLE,
+        "description": radar_pages.DESCRIPTION,
+        "updated": radar_pages.UPDATED,
+    }
+    radar_index_body = radar_pages.index_body(radar_issues, CONTACT)
+    check_simplified(radar_index_body, "radar-index")
+    radar_index_extra = "\n".join((
+        ld_script(collection_page_ld(
+            radar_meta.get("title", radar_pages.TITLE),
+            radar_meta.get("description", radar_pages.DESCRIPTION),
+            radar_pages.PATH,
+            [(issue["title"], BASE + radar_pages.issue_path(issue)) for issue in radar_issues],
+        )),
+        ld_script(breadcrumb_ld([("首頁", "/"), ("API 異動雷達", "/radar/")])),
+    ))
+    write(radar_pages.PATH, layout(
+        radar_meta.get("title", radar_pages.TITLE),
+        radar_meta.get("description", radar_pages.DESCRIPTION),
+        radar_pages.PATH,
+        radar_index_body,
+        extra_head=radar_index_extra,
+        page="radar",
+    ))
+    index.append({
+        "x": "radar", "t": radar_pages.H1, "u": radar_pages.PATH,
+        "d": radar_pages.DESCRIPTION, "c": "API 異動雷達",
+        "k": "API 異動雷達 綠界 藍新 ezPay 財政部 SDK", "b": "",
+    })
+    for issue in radar_issues:
+        path = radar_pages.issue_path(issue)
+        body = radar_pages.issue_body(issue, radar_issues, CONTACT)
+        check_simplified(body, issue["slug"])
+        extra = "\n".join((
+            '<meta property="article:published_time" content="%s">' % issue["date"],
+            '<meta property="article:modified_time" content="%s">' % (issue.get("updated") or issue["date"]),
+            ld_script(radar_pages.article_ld(issue, BASE)),
+            ld_script(breadcrumb_ld([
+                ("首頁", "/"),
+                ("API 異動雷達", "/radar/"),
+                (issue["title"], path),
+            ])),
+        ))
+        write(path, layout(issue["title"], issue["description"], path, body, og_type="article", extra_head=extra, page="radar-issue"))
+        index.append({
+            "x": "radar", "t": issue["title"], "u": path, "d": issue["description"],
+            "c": "API 異動雷達", "k": " ".join([issue["title"], "API 異動雷達"]), "b": "",
+        })
     write("/assets/search.json", json.dumps(index, ensure_ascii=False, separators=(",", ":")))
     # 404
     write("404.html", layout("找不到頁面", "找不到這個頁面", "/404.html",
@@ -1364,6 +1422,9 @@ def main():
     latest = max(a["updated"] for a in articles) if articles else str(date.today())
     urls += [(pagemeta[k]["path"], pagemeta[k].get("updated") or latest) for k in ("services", "about", "articles")]
     urls.append((feecalc.PATH, feecalc.UPDATED))
+    radar_updated = radar_issues[0]["updated"] if radar_issues else radar_pages.UPDATED
+    urls.append((radar_pages.PATH, radar_updated))
+    urls += [(radar_pages.issue_path(issue), issue.get("updated") or issue["date"]) for issue in radar_issues]
     urls += [("/articles/%s/" % a["slug"], a["updated"]) for a in articles]
     if tools:
         urls.append(("/tools/", SITE["pages"].get("tools", {}).get("updated") or str(date.today())))
@@ -1381,6 +1442,7 @@ def main():
             esc(a["title"]), BASE, a["slug"], BASE, a["slug"], a["date"], esc(a["description"])))
     write("feed.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>%s</title><link>%s/</link><description>%s</description><language>zh-TW</language>%s</channel></rss>\n' % (
         esc(SITE["name"]), BASE, esc(SITE["description"]), "".join(items)))
+    write("radar/feed.xml", radar_pages.rss_xml(radar_issues, BASE, SITE["name"]))
     # 輸出後再掃一次簡體字（模板文字也要檢查）
     for dp, _, fs in os.walk(OUT):
         for fn in fs:

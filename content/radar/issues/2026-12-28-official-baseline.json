@@ -1,0 +1,188 @@
+{
+  "slug": "2026-12-28-official-baseline",
+  "title": "2026-12-28 官方文件與公開公告基準期",
+  "date": "2026-12-28",
+  "updated": "2026-12-28",
+  "description": "整理截至 2026-12-28 仍可公開查證的綠界、藍新、ezPay 與財政部電子發票文件、SDK 發行紀錄及公告，供串接時對照官方原文。",
+  "profile": "taiwan-pay-invoice",
+  "mode": "deterministic",
+  "threshold": 6.0,
+  "items": [
+    {
+      "id": "newebpay-ndnf-1-2-6",
+      "title": "藍新 MPG 技術串接手冊更新至 NDNF-1.2.6",
+      "url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf",
+      "published": "2026-10-01",
+      "source_name": "藍新金流官方 PDF",
+      "category": "docs",
+      "provider": "newebpay",
+      "score": 9.0,
+      "score_reason": "官方手冊版本異動，且補充付款結果判定依據",
+      "tags": ["金流", "加密"],
+      "summary": "藍新金流《線上交易─幕前支付技術串接手冊》目前公開版本為 NDNF-1.2.6，版本異動表記載日期 2026/10/01。該版補充付款結果以 NotifyURL 為準、ReturnURL 與 NotifyURL 的說明，以及 BNPL 轉人工審核時的 Status／Notify 說明。串接 MPG 時應下載這份手冊，核對 TradeInfo、TradeSha 與通知處理。",
+      "background": "同一份手冊的前一版 NDNF-1.2.5 記載日期為 2026/09/01，異動內容為請求參數新增 OPPAY。NDNF-1.2.6 則把文件中的 BitoPay 名稱調整為 BitoPro，並補上交易結果判定依據。",
+      "impact": "若商店以導回頁 ReturnURL 當作付款成功的唯一依據，應改依手冊對 NotifyURL 的說明重新核對後端通知、TradeSha 與訂單金額。",
+      "pitfall": "藍新 MPG 的付款結果通知需驗證 TradeSha，並確認 Status、金額與商店訂單編號；前端導回成功頁不能取代後端驗證。",
+      "history": [
+        {
+          "issue_date": "2026-09-01",
+          "title": "NDNF-1.2.5 請求參數新增 OPPAY",
+          "url": "https://www.newebpay.com/website/Page/content/download_api",
+          "summary": "藍新官方 API 文件下載區提供幕前支付技術串接手冊。"
+        }
+      ],
+      "related": [
+        {"label": "藍新 MPG 串接教學", "href": "/articles/newebpay-mpg-tutorial/"},
+        {"label": "藍新 MPG 加解密驗簽工具", "href": "/tools/newebpay-mpg-crypto/"}
+      ],
+      "sources": [
+        {"title": "藍新 MPG 技術串接手冊 NDNF-1.2.6 PDF", "url": "https://www.newebpay.com/website/Page/download_file?name=%E7%B7%9A%E4%B8%8A%E4%BA%A4%E6%98%93%E2%94%80%E5%B9%95%E5%89%8D%E6%94%AF%E4%BB%98%E6%8A%80%E8%A1%93%E4%B8%B2%E6%8E%A5%E6%89%8B%E5%86%8A_NDNF-1.2.6.pdf"},
+        {"title": "藍新 API 文件下載", "url": "https://www.newebpay.com/website/Page/content/download_api"}
+      ]
+    },
+    {
+      "id": "mof-116-numbering",
+      "title": "財政部公告請營業人配合 116 年度電子發票配號作業",
+      "url": "https://www.einvoice.nat.gov.tw/ptl006w/detail/1790737543323",
+      "published": "2026-10-14",
+      "source_name": "財政部電子發票整合服務平台",
+      "category": "regulation",
+      "provider": "mof",
+      "score": 8.4,
+      "score_reason": "主管機關字軌配號時程，影響開立作業",
+      "tags": ["電子發票", "規範"],
+      "summary": "財政部電子發票整合服務平台於 2026 年 10 月 14 日刊登〈請營業人配合 116 年度電子發票配號作業〉。公告說明首次年配或具年配資格者，可於 115/11/02 至 115/11/30 提交 116 年度字軌本數；其後並列出自動年配、補件與期配的日期區間。",
+      "background": "平台最新消息列表亦將此則列為置頂公告。字軌配號屬開立電子發票前的必要作業，加值中心或自接平台的營業人都需要在對應期間完成取號。",
+      "impact": "若系統依字軌區間開立發票，應在公告所列期間確認 116 年度字軌是否已配號完成，避免跨年後無可用字軌。",
+      "pitfall": "年配與期配的受理時段不同；公告寫明年配補件期間，全年每期字軌號碼區間可能不一致，開立前應以後台實際配號結果為準。",
+      "history": [],
+      "related": [
+        {"label": "自架網站電子發票流程", "href": "/articles/self-hosted-site-einvoice-guide/"}
+      ],
+      "sources": [
+        {"title": "請營業人配合 116 年度電子發票配號作業", "url": "https://www.einvoice.nat.gov.tw/ptl006w/detail/1790737543323"}
+      ]
+    },
+    {
+      "id": "mof-api-rate-limit",
+      "title": "財政部電子發票 API 流量管制作業注意事項",
+      "url": "https://www.einvoice.nat.gov.tw/ptl006w/detail/1/all/1746000971683",
+      "published": "2025-04-29",
+      "source_name": "財政部電子發票整合服務平台",
+      "category": "regulation",
+      "provider": "mof",
+      "score": 8.6,
+      "score_reason": "官方 API 流量管制與 429 回應規則",
+      "tags": ["電子發票", "規範"],
+      "summary": "財政部電子發票整合服務平台於 2025 年 4 月 29 日刊登〈電子發票應用程式介面(API)流量管制作業注意事項〉。平台提供的 PDF 記載 114 年 4 月 23 日修訂：每一 AppID 請求以 10 秒內 1,500 次為上限，逾限暫停 10 秒並回應訊息碼 429。",
+      "background": "同一份注意事項也規定，查詢發票表頭、查詢發票明細、載具發票表頭／明細查詢、查詢手機條碼等 API，在指定參數相同時，請求上限為 10 分鐘內 5 次，逾限暫停該相同參數 10 分鐘，同樣回應 429。",
+      "impact": "直接呼叫財政部電子發票 API 的系統，應在查詢與重試邏輯處理 429，避免短時間用相同發票號碼或手機條碼重複查詢。",
+      "pitfall": "把查詢 API 當成輪詢心跳，容易撞上「相同指定參數 10 分鐘內 5 次」的上限。",
+      "history": [],
+      "related": [
+        {"label": "API 錯誤代碼查詢", "href": "/tools/api-error-codes/"}
+      ],
+      "sources": [
+        {"title": "API 流量管制作業注意事項說明頁", "url": "https://www.einvoice.nat.gov.tw/ptl006w/detail/1/all/1746000971683"},
+        {"title": "API 流量管制作業注意事項 PDF", "url": "https://www.einvoice.nat.gov.tw/static/ptl/ein_upload/download/5540.pdf"}
+      ]
+    },
+    {
+      "id": "ecpay-sdk-php-1-3-2506240",
+      "title": "綠界官方 PHP SDK 發布 1.3.2506240",
+      "url": "https://github.com/ECPay/SDK_PHP/releases/tag/1.3.2506240",
+      "published": "2025-09-18",
+      "source_name": "綠界 PHP SDK Releases",
+      "category": "sdk",
+      "provider": "ecpay",
+      "score": 7.8,
+      "score_reason": "官方 GitHub SDK 發行紀錄",
+      "tags": ["SDK", "金流", "電子發票"],
+      "summary": "綠界官方 GitHub 儲存庫 ECPay/SDK_PHP 的 Releases 頁列出最新標籤 1.3.2506240，GitHub API 記載 published_at 為 2025-09-18T02:15:51Z。該次發行說明正文僅寫 1.3.2506240，沒有另外列出參數異動清單。使用 Composer 套件 ecpay/sdk 的專案，應以這個公開標籤核對目前安裝版本。",
+      "background": "同一儲存庫的前一次發行是 1.3.2411050，發布於 2024-11-27，發行說明寫「增加取得超商門市清單API範例」。更早的 1.2.2210310 則記載修正 ItemName 含加號時 CheckMacValue 驗證失敗。",
+      "impact": "升級 SDK 前應在測試環境重跑金流、物流與電子發票範例，並自行核對 CheckMacValue 與 AES 結果，不能只看套件版號。",
+      "pitfall": "官方發行說明若只有版本號，不代表 API 規格沒有變；仍需對照綠界 Developers 文件。",
+      "history": [],
+      "related": [
+        {"label": "綠界 CheckMacValue 教學", "href": "/articles/ecpay-checkmacvalue-guide/"},
+        {"label": "CheckMacValue 計算器", "href": "/tools/ecpay-checkmacvalue/"}
+      ],
+      "sources": [
+        {"title": "ECPay/SDK_PHP 1.3.2506240", "url": "https://github.com/ECPay/SDK_PHP/releases/tag/1.3.2506240"},
+        {"title": "ECPay/SDK_PHP 1.3.2411050", "url": "https://github.com/ECPay/SDK_PHP/releases/tag/1.3.2411050"}
+      ]
+    },
+    {
+      "id": "ecpay-checkmacvalue-sha256",
+      "title": "綠界全方位金流檢查碼須使用 SHA256，且 URL encode 須符合官方規則",
+      "url": "https://developers.ecpay.com.tw/2902/",
+      "published": "",
+      "source_name": "綠界 Developers 檢查碼機制說明",
+      "category": "docs",
+      "provider": "ecpay",
+      "score": 8.1,
+      "score_reason": "官方文件寫明的檢查碼計算與驗證要求",
+      "tags": ["金流", "加密"],
+      "summary": "綠界 Developers〈檢查碼機制說明〉寫明：除了 CheckMacValue 以外，其餘傳遞參數都要加入檢查碼計算；計算順序為排序串接、加上 HashKey／HashIV、URL encode、轉小寫、SHA256、再轉大寫。文件並要求特店收到綠界傳送的資訊時必須檢查 CheckMacValue。",
+      "background": "同一頁註明全方位金流請用 SHA256 產生雜湊值，並要求 URL encode 結果符合附錄「.NET 編碼(ecpay)」欄位。PHP 的 urlencode 對部分字元與該表不同，官方以驚嘆號為例說明需要再做字元替換。",
+      "impact": "檢查碼不一致時，應先核對排序、HashKey／HashIV、URL encode 與大小寫，而不是先改業務欄位。",
+      "pitfall": "把 CheckMacValue 自己算進去、漏做轉小寫，或 PHP 未依轉換表還原字元，都會得到與綠界不同的檢查碼。",
+      "history": [],
+      "related": [
+        {"label": "CheckMacValue SHA-256 除錯", "href": "/articles/ecpay-checkmacvalue-sha256-debug/"},
+        {"label": "CheckMacValue 計算器", "href": "/tools/ecpay-checkmacvalue/"}
+      ],
+      "sources": [
+        {"title": "檢查碼機制說明", "url": "https://developers.ecpay.com.tw/2902/"}
+      ]
+    },
+    {
+      "id": "ecpay-invoice-aes",
+      "title": "綠界電子發票參數須先 URL Encode 再做 AES-128-CBC",
+      "url": "https://developers.ecpay.com.tw/7958/",
+      "published": "",
+      "source_name": "綠界 Developers 參數加密方式說明",
+      "category": "einvoice",
+      "provider": "ecpay",
+      "score": 8.0,
+      "score_reason": "官方電子發票加密封包規則",
+      "tags": ["電子發票", "加密"],
+      "summary": "綠界 Developers〈參數加密方式說明〉寫明：請將要加密資料先做 URL Encode，再進行 AES 加密。AES 強度為 128 bit，CipherMode 為 CBC，PaddingMode 為 PKCS7。頁面同時提供測試環境 MerchantID、HashKey、HashIV 與大小寫 URL Encode 的對照密文。",
+      "background": "官方範例顯示，特殊字元編碼後英文為大寫或小寫時，AES 密文不同，但解密並 URL Decode 後可回到同一份 JSON。串接時應固定一種編碼大小寫，並與自己要對照的官方範例一致。",
+      "impact": "若先 AES 再 URL Encode，或 HashKey／HashIV 長度不符，測試環境會無法解密 Data。",
+      "pitfall": "綠界電子發票是 AES-128、Base64；藍新 MPG 與 ezPay 發票則是 AES-256、十六進位，三者不能共用同一套加解密參數。",
+      "history": [],
+      "related": [
+        {"label": "綠界電子發票 AES 教學", "href": "/articles/ecpay-einvoice-aes-cbc-guide/"},
+        {"label": "電子發票 AES 工具", "href": "/tools/ecpay-invoice-aes/"}
+      ],
+      "sources": [
+        {"title": "參數加密方式說明", "url": "https://developers.ecpay.com.tw/7958/"}
+      ]
+    },
+    {
+      "id": "ezpay-invi-1-2-2",
+      "title": "ezPay 電子發票技術串接手冊目前公開版本為 EZP_INVI_1.2.2",
+      "url": "https://inv.ezpay.com.tw/dw_files/info_api/EZP_INVI_1_2_2.pdf",
+      "published": "2024-04-22",
+      "source_name": "ezPay 電子發票官方 PDF",
+      "category": "einvoice",
+      "provider": "ezpay",
+      "score": 7.6,
+      "score_reason": "官方發票 API 手冊版本與欄位規則",
+      "tags": ["電子發票", "加密"],
+      "summary": "ezPay 電子發票官方 PDF《技術串接手冊 標準版》封面版本為 EZP_INVI_1.2.2。版本異動表記載該版日期 2024/4/22，修改第八章查詢發票的 DisplayFlag 說明。手冊寫明外層參數為 MerchantID_ 與 PostData_，且 PostData_ 後方有底線。",
+      "background": "手冊附件一說明：除了商店代號 MerchantID_ 之外，其餘欄位均須 AES 加密後放到 PostData_。測試與正式環境主機不同，正式環境為 inv.ezpay.com.tw。",
+      "impact": "串接開立、作廢、折讓與查詢前，應以這份手冊核對 Version、RespondType 與加密方式，不要沿用綠界發票的 JSON + AES-128 封包。",
+      "pitfall": "漏寫 MerchantID_ 或 PostData_ 的底線，或把 Result 當成已解開的物件而沒有再 parse，是常見失敗原因。",
+      "history": [],
+      "related": [
+        {"label": "ezPay 電子發票 API 教學", "href": "/articles/ezpay-einvoice-api-tutorial/"}
+      ],
+      "sources": [
+        {"title": "ezPay 電子發票技術串接手冊 EZP_INVI_1.2.2", "url": "https://inv.ezpay.com.tw/dw_files/info_api/EZP_INVI_1_2_2.pdf"},
+        {"title": "ezPay 電子發票", "url": "https://inv.ezpay.com.tw/"}
+      ]
+    }
+  ]
+}

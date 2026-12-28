@@ -1,0 +1,42 @@
+{
+  "id": "taiwan-pay-invoice",
+  "name": "Taiwan Payment and E-Invoice Radar",
+  "display_names": {
+    "zh-Hant": "台灣金流與電子發票異動雷達"
+  },
+  "match": "match.md",
+  "analysis": "analysis.md",
+  "content": {
+    "analysis_max_chars": 4000,
+    "enrichment_max_chars": 8000,
+    "sampling": "prefix"
+  },
+  "enrichment": {
+    "prompt": "enrichment.md",
+    "blocks": [
+      {
+        "id": "summary",
+        "type": "section",
+        "tools": [],
+        "primary": true
+      },
+      {
+        "id": "background",
+        "type": "section",
+        "tools": ["history_search"]
+      },
+      {
+        "id": "impact",
+        "type": "section",
+        "tools": [],
+        "optional": true
+      },
+      {
+        "id": "pitfall",
+        "type": "section",
+        "tools": [],
+        "optional": true
+      }
+    ]
+  }
+}

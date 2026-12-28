@@ -1,0 +1,76 @@
+{
+  "sources": [
+    {
+      "id": "ecpay-sdk-php",
+      "name": "綠界 PHP SDK Releases",
+      "type": "atom",
+      "url": "https://github.com/ECPay/SDK_PHP/releases.atom",
+      "category": "sdk",
+      "provider": "ecpay",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "ecpay-aio-python",
+      "name": "綠界金流 Python SDK Releases",
+      "type": "atom",
+      "url": "https://github.com/ECPay/ECPayAIO_Python/releases.atom",
+      "category": "sdk",
+      "provider": "ecpay",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "ecpay-logistics-python",
+      "name": "綠界物流 Python SDK Releases",
+      "type": "atom",
+      "url": "https://github.com/ECPay/Logistic_Python/releases.atom",
+      "category": "sdk",
+      "provider": "ecpay",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "mof-einvoice-news",
+      "name": "財政部電子發票整合服務平台最新消息",
+      "type": "html",
+      "url": "https://www.einvoice.nat.gov.tw/ptl006w",
+      "category": "regulation",
+      "provider": "mof",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "mof-einvoice-rules",
+      "name": "財政部電子發票相關法規注意事項",
+      "type": "html",
+      "url": "https://www.einvoice.nat.gov.tw/ptl006w/1/all",
+      "category": "regulation",
+      "provider": "mof",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "ecpay-developers",
+      "name": "綠界開發者技術文件",
+      "type": "html",
+      "url": "https://developers.ecpay.com.tw/",
+      "category": "docs",
+      "provider": "ecpay",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "newebpay-api-download",
+      "name": "藍新金流 API 文件下載",
+      "type": "html",
+      "url": "https://www.newebpay.com/website/Page/content/download_api",
+      "category": "docs",
+      "provider": "newebpay",
+      "profile": "taiwan-pay-invoice"
+    },
+    {
+      "id": "ezpay-invoice-home",
+      "name": "ezPay 電子發票",
+      "type": "html",
+      "url": "https://inv.ezpay.com.tw/",
+      "category": "docs",
+      "provider": "ezpay",
+      "profile": "taiwan-pay-invoice"
+    }
+  ]
+}

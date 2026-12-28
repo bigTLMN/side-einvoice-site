@@ -1,0 +1,18 @@
+{
+  "slug": "2026-09-01-prior",
+  "title": "2026-09-01 前期對照",
+  "date": "2026-09-01",
+  "updated": "2026-09-01",
+  "description": "測試用前期紀錄，僅供 history_search 驗證。",
+  "profile": "taiwan-pay-invoice",
+  "mode": "deterministic",
+  "items": [
+    {
+      "title": "藍新 MPG 技術串接手冊 NDNF-1.2.5 新增 OPPAY",
+      "url": "https://www.newebpay.com/website/Page/content/download_api",
+      "summary": "藍新官方手冊 NDNF-1.2.5 於 2026/09/01 在請求參數新增 OPPAY。",
+      "tags": ["金流"],
+      "provider": "newebpay"
+    }
+  ]
+}

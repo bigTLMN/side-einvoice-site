@@ -1,0 +1,39 @@
+{
+  "profiles_dir": "profiles",
+  "sources_file": "profiles/taiwan-pay-invoice/sources.json",
+  "default_profile": "taiwan-pay-invoice",
+  "issues_dir": "content/radar/issues",
+  "collection": {
+    "time_window_hours": 8760,
+    "user_agent": "einvoice-tmfdesk-radar/1.0 (+https://einvoice.tmfdesk.com/radar/)",
+    "timeout_seconds": 20
+  },
+  "processing": {
+    "profile_settings": {
+      "taiwan-pay-invoice": {
+        "threshold": 6.0,
+        "topic_dedup": true
+      }
+    }
+  },
+  "digest": {
+    "max_items": 12,
+    "category_groups": {
+      "sdk": {"limit": 3, "categories": ["sdk"]},
+      "docs": {"limit": 4, "categories": ["docs"]},
+      "regulation": {"limit": 4, "categories": ["regulation"]},
+      "payment": {"limit": 3, "categories": ["payment"]},
+      "einvoice": {"limit": 3, "categories": ["einvoice"]}
+    },
+    "default_group": "other",
+    "default_group_limit": 2
+  },
+  "llm": {
+    "enabled_env": "RADAR_LLM",
+    "api_key_env": "RADAR_LLM_API_KEY",
+    "base_url_env": "RADAR_LLM_BASE_URL",
+    "model_env": "RADAR_LLM_MODEL",
+    "default_base_url": "https://api.openai.com/v1",
+    "default_model": "gpt-4o-mini"
+  }
+}
