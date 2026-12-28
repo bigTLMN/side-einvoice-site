@@ -1,0 +1,28 @@
+/* 綠界 ECPay vs 藍新 NewebPay 手續費比較（/compare/ecpay-vs-newebpay/）— 沿用 style.css 與 fee-calculator.css 的設計變數 */
+.gw-baseline{font-size:15px}
+.gw-tldr{margin:0;padding-left:1.2em;display:grid;gap:6px;color:var(--text-2)}
+.gw-tldr b{color:var(--text)}
+.gw-controls{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+.gw-lbl-2{margin-top:14px}
+.gw-select{font-size:16px;font-weight:600;height:46px}
+.gw-mix{margin-top:10px}
+.gw-mix-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+.gw-mix-l{display:grid;gap:4px;font-size:14px;color:var(--text-2);min-width:0}
+.gw-mix-in{font-size:17px;height:42px}
+.gw-results{grid-template-columns:repeat(3,minmax(0,1fr))}
+.gw-tier{font-size:12.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);color:var(--text-2)}
+.gw-diff{border-left:3px solid var(--brand)}
+.gw-diff-text{margin:4px 0 0;font-size:14.5px;color:var(--text);font-weight:600;line-height:1.6}
+.gw-breakdown{margin-top:16px}
+.gw-formula{margin-top:18px;padding:16px 18px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2)}
+.gw-formula h3{margin:0 0 6px;font-size:16px}
+.gw-formula ul{margin:0;padding-left:1.2em;font-size:14px;color:var(--text-2);line-height:1.7}
+.gw-table th[scope=row]{background:var(--surface);font-weight:650;white-space:normal;min-width:120px}
+.gw-sources{font-size:14.5px;color:var(--text-2)}
+.gw-choose{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.gw-choose>div{min-width:0;padding:16px 18px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+.gw-choose h3{margin:0 0 6px;font-size:16px}
+.gw-choose p{margin:0;color:var(--text-2)}
+.gw-entry{margin-top:14px}
+@media (max-width:960px){.gw-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.gw-results{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.gw-controls{grid-template-columns:minmax(0,1fr)}.gw-choose{grid-template-columns:minmax(0,1fr)}.gw-mix-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}

@@ -272,7 +272,7 @@ class BuildAndLinkTests(unittest.TestCase):
             [("首頁", BASE + "/"), ("服務說明", BASE + "/services/")],
         )
         sitemap = (ROOT / "public" / "sitemap.xml").read_text(encoding="utf-8")
-        self.assertEqual(sitemap.count("<url>"), 39)
+        self.assertEqual(sitemap.count("<url>"), 40)
 
     def test_events_ingest_accepts_article_tool_cta(self):
         import events_ingest

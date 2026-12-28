@@ -571,6 +571,12 @@ def index_body(tools, aurl_fn, articles_by_slug):
         '</ul></section>'
     )
     funnel = monetization_html("tools")
+    fee_compare = (
+        '<aside class="fc-entry gw-tools-entry" aria-labelledby="tools-fee-compare-h">'
+        '<div><p class="eyebrow">金流服務商選型</p><h2 class="sec-h sec-h-sm" id="tools-fee-compare-h">串接前先比較金流手續費</h2>'
+        '<p><a href="/compare/ecpay-vs-newebpay/">綠界 ECPay vs 藍新 NewebPay 手續費比較與試算</a>：'
+        '對照兩家官方公開費率，輸入月交易額與筆數估算手續費差額。</p></div></aside>'
+    )
 
     return (
         '<div class="wrap tk-page" data-tools-hub>'
@@ -583,8 +589,8 @@ def index_body(tools, aurl_fn, articles_by_slug):
         '<span class="chip">本機運算</span><span class="chip">不上傳資料</span></div></header>%s%s%s'
         '%s'
         '<p class="tk-hub-empty" data-hub-empty hidden>沒有符合篩選條件的工具。</p>'
-        '%s%s</div>'
-    ) % (privacy, featured, filters, "".join(sections), related, funnel)
+        '%s%s%s</div>'
+    ) % (privacy, featured, filters, "".join(sections), fee_compare, related, funnel)
 
 
 def monetization_html(kind="tools"):

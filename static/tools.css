@@ -281,3 +281,8 @@ select.tk-input{height:42px;cursor:pointer}
 @media (max-width:760px){
   .tk-hub-featured-list,.tk-funnel-grid{grid-template-columns:minmax(0,1fr)}
 }
+/* 工具首頁：金流手續費比較入口（樣式同首頁 fc-entry，工具頁未載入 fee-calculator.css） */
+.gw-tools-entry{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin:28px 0 8px;padding:16px 18px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+.gw-tools-entry p{margin:0;color:var(--text-2);max-width:48em}
+.gw-tools-entry .eyebrow{margin:0 0 4px}
+.gw-tools-entry h2{margin:0 0 6px}
