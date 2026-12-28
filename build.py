@@ -33,6 +33,7 @@ from datetime import date
 import markdown
 
 from sitekit.covers import TOPIC_MOTIF, cover_svg, tone_of, mini_vis
+from sitekit import feecalc
 from sitekit.highlight import LANG_LABEL, highlight
 from sitekit.icons import LOGO, icon, _P as ICON_PATHS
 from sitekit import toolpages, tooldocs
@@ -432,7 +433,7 @@ def footer_html():
 </div>
 <div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l1" disabled>技術教學{ichev}</button></h2><ul id="ftr-l1"><li><a href="/articles/">全部文章</a></li>{topics}</ul></div>
 {tools_col}
-<div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l2" disabled>串接服務{ichev}</button></h2><ul id="ftr-l2"><li><a href="/services/">服務項目</a></li><li><a href="/services/#process">合作流程</a></li><li><a href="/services/#pricing">費用</a></li><li><a href="/services/#contact">聯絡諮詢</a></li></ul></div>
+<div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l2" disabled>串接服務{ichev}</button></h2><ul id="ftr-l2"><li><a href="/services/">服務項目</a></li><li><a href="/services/#process">合作流程</a></li><li><a href="/services/#pricing">費用</a></li><li><a href="/pricing-calculator/">加值中心費率比較試算</a></li><li><a href="/services/#contact">聯絡諮詢</a></li></ul></div>
 <div class="ftr-col"><h2 class="ftr-h"><button type="button" class="ftr-tg" aria-expanded="true" aria-controls="ftr-l3" disabled>關於{ichev}</button></h2><ul id="ftr-l3"><li><a href="/about/">關於與聯絡</a></li><li><a href="/about/#principles">我們的原則</a></li><li><a href="/feed.xml">{irss}RSS 訂閱</a></li><li><a href="/sitemap.xml">網站地圖</a></li></ul></div>
 </div>
 <div class="wrap ftr-bottom">
@@ -471,6 +472,8 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
     is_tool = page in ("tool", "tools")
     tool_assets = ""
     csp = ""
+    if page in ("home", "pricing-calculator"):
+        tool_assets = '<link rel="stylesheet" href="/assets/fee-calculator.css?v={ver}">'.format(ver=VER)
     if is_tool:
         tool_assets = (
             '<link rel="stylesheet" href="/assets/tools.css?v={ver}">\n'
@@ -1337,6 +1340,21 @@ def main():
             "d": tools_meta.get("description", ""), "c": "開發者工具",
             "k": " ".join(["開發者工具", "綠界", "藍新"] + [x.get("short") or x["title"] for x in tools]), "b": "",
         })
+    # 電子發票加值中心費率比較＋月發票張數試算器（P2）
+    fc_body = feecalc.body()
+    check_simplified(fc_body, "pricing-calculator")
+    fc_extra = "\n".join((
+        '<script src="/assets/fee-calculator.js?v=%s" defer></script>' % VER,
+        ld_script(feecalc.app_ld(BASE)),
+        ld_script(breadcrumb_ld([("首頁", "/"), ("費率比較試算", feecalc.PATH)])),
+        ld_script(feecalc.faq_ld()),
+    ))
+    write(feecalc.PATH, layout(feecalc.TITLE, feecalc.DESCRIPTION, feecalc.PATH, fc_body,
+                               extra_head=fc_extra, page="pricing-calculator"))
+    index.append({
+        "x": "tool", "t": feecalc.H1, "u": feecalc.PATH, "d": feecalc.DESCRIPTION,
+        "c": "費率比較", "k": "電子發票 加值中心 費率 比較 試算 月費 方案 ezPay 綠界 光貿 Amego", "b": "",
+    })
     write("/assets/search.json", json.dumps(index, ensure_ascii=False, separators=(",", ":")))
     # 404
     write("404.html", layout("找不到頁面", "找不到這個頁面", "/404.html",
@@ -1345,6 +1363,7 @@ def main():
     urls = [("/", articles[0]["updated"] if articles else str(date.today()))]
     latest = max(a["updated"] for a in articles) if articles else str(date.today())
     urls += [(pagemeta[k]["path"], pagemeta[k].get("updated") or latest) for k in ("services", "about", "articles")]
+    urls.append((feecalc.PATH, feecalc.UPDATED))
     urls += [("/articles/%s/" % a["slug"], a["updated"]) for a in articles]
     if tools:
         urls.append(("/tools/", SITE["pages"].get("tools", {}).get("updated") or str(date.today())))
