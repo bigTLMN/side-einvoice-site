@@ -41,5 +41,5 @@ fi
 systemctl --user is-active einvoice-site.service
 
 echo "[5/5] 清除未版本化圖示的 CDN 舊快取"
-python3 "$D/tools/purge_cdn_cache.py"
+python3 "$D/tools/purge_cdn_cache.py" --verify
 echo "DEPLOY OK"

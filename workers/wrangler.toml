@@ -1,0 +1,20 @@
+name = "einvoice-bare-asset-icons"
+main = "bare-asset-icons.js"
+compatibility_date = "2026-12-22"
+workers_dev = false
+
+[[routes]]
+pattern = "einvoice.tmfdesk.com/assets/apple-touch-icon.png"
+zone_name = "tmfdesk.com"
+
+[[routes]]
+pattern = "einvoice.tmfdesk.com/assets/icon-192.png"
+zone_name = "tmfdesk.com"
+
+[[routes]]
+pattern = "einvoice.tmfdesk.com/assets/icon-512.png"
+zone_name = "tmfdesk.com"
+
+[[routes]]
+pattern = "einvoice.tmfdesk.com/assets/favicon.svg"
+zone_name = "tmfdesk.com"
