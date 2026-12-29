@@ -825,7 +825,7 @@ def vat_widget():
         '<tbody data-vat-rows></tbody></table></div>'
         '<div class="tk-row tk-row-tight"><button type="button" class="tk-btn" data-vat-add>新增品項</button>'
         '<span class="tk-hint tk-inline">空白列會略過；數量空白視為 1。每列可個別選擇含稅或未稅。</span></div>'
-        + _vat_num("vat-discount", "整單折扣金額（選填）", "依各品項金額比例分攤；分攤後不足整數元的尾差依下方設定歸屬。折扣基準與品項預設基準相同。", "例如 100")
+        + _vat_num("vat-discount", "整單折扣金額（選填）", "依各品項金額比例分攤；分攤後不足整數元的尾差依下方設定歸屬。折扣基準與品項預設基準相同，即使各列都改成另一種基準也一樣。", "例如 100")
         + '<div class="tk-field"><label class="tk-lbl" for="vat-remainder">折扣分攤尾差歸屬</label>'
         '<select id="vat-remainder" class="tk-input"><option value="last">最後一筆品項</option><option value="largest">金額最大的品項</option></select></div>'
         '<div class="tk-row tk-samples" role="group" aria-label="多品項範例">'
@@ -853,7 +853,7 @@ def vat_widget():
         '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl">品項明細與分攤結果</span>'
         '<button type="button" class="tk-btn" data-csv>匯出 CSV</button></div>'
         '<div class="tk-kv-wrap"><table class="tk-kv" data-vat-result><caption class="sr-only">品項明細與分攤結果</caption>'
-        '<thead><tr><th scope="col">項次</th><th scope="col">品名</th><th scope="col">金額</th><th scope="col">分攤折扣</th><th scope="col">折扣後</th>'
+        '<thead><tr><th scope="col">項次</th><th scope="col">品名</th><th scope="col">金額（折扣基準）</th><th scope="col">分攤折扣（折扣基準）</th><th scope="col">折扣後（折扣基準）</th>'
         '<th scope="col">未稅</th><th scope="col">稅額</th><th scope="col">含稅</th></tr></thead>'
         '<tbody data-vat-out-rows></tbody><tfoot data-vat-out-foot></tfoot></table></div>'
         '<p class="tk-hint">CSV 為 UTF-8（含 BOM），可用 Excel 直接開啟；以 =、+、-、@ 開頭的內容會加上單引號，避免被當成公式。</p></div>',

@@ -252,7 +252,7 @@ def is_compressible_type(content_type):
 
 
 SITE_HSTS = "max-age=31536000; includeSubDomains"
-STATIC_ETAG_GENERATION = 3
+STATIC_ETAG_GENERATION = 4
 _IMAGE_EXTS = (".png", ".ico", ".svg", ".jpg", ".jpeg", ".webp", ".gif")
 
 
@@ -379,11 +379,16 @@ def identity_forbidden(header):
     return star_q0
 
 
-def public_cache_control(path):
+def is_image_path(path):
     core = normalize_url_path(path)
     lower = core.lower()
-    if any(lower.endswith(ext) for ext in _IMAGE_EXTS):
-        return "public, max-age=300, must-revalidate"
+    return any(lower.endswith(ext) for ext in _IMAGE_EXTS)
+
+
+def public_cache_control(path):
+    core = normalize_url_path(path)
+    if is_image_path(path):
+        return "public, max-age=0, must-revalidate"
     if core.startswith("/assets/"):
         return "public, max-age=86400"
     return "public, max-age=300, stale-while-revalidate=60"
@@ -1062,6 +1067,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("X-Robots-Tag", "noindex, nofollow")
         else:
             self.send_header("Cache-Control", public_cache_control(p))
+            if is_image_path(p):
+                self.send_header("CDN-Cache-Control", "max-age=0, must-revalidate")
+                self.send_header("Cloudflare-CDN-Cache-Control", "max-age=0, must-revalidate")
         super().end_headers()
 
     def _resolve(self):

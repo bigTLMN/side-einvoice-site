@@ -2018,11 +2018,18 @@
       showPanels("order");
       var tb = $("[data-vat-out-rows]", root), tf = $("[data-vat-out-foot]", root);
       clear(tb); clear(tf);
+      var basisLabel = o.discountBasis === "taxed" ? "含稅" : "未稅";
+      var heads = $$("[data-vat-result] thead th", root);
+      if (heads.length >= 5) {
+        heads[2].textContent = "金額（" + basisLabel + "基準）";
+        heads[3].textContent = "分攤折扣（" + basisLabel + "基準）";
+        heads[4].textContent = "折扣後（" + basisLabel + "基準）";
+      }
       o.items.forEach(function (it) {
         var tr = el("tr", it.remainderTarget ? "is-hl" : "");
         cell(tr, String(it.index)); cell(tr, (it.name || "（未填品名）") + (it.basis === "taxed" ? "（含稅）" : "（未稅）"));
-        cell(tr, C.vatFmt(it.gross)); cell(tr, C.vatFmt(it.discountShare) + (it.remainderTarget ? "（含尾差）" : ""));
-        cell(tr, C.vatFmt(it.net)); cell(tr, C.vatFmt(it.untaxed)); cell(tr, C.vatFmt(it.tax)); cell(tr, C.vatFmt(it.taxed));
+        cell(tr, C.vatFmt(it.grossBasis)); cell(tr, C.vatFmt(it.discountShareBasis) + (it.remainderTarget ? "（含尾差）" : ""));
+        cell(tr, C.vatFmt(it.netBasis)); cell(tr, C.vatFmt(it.untaxed)); cell(tr, C.vatFmt(it.tax)); cell(tr, C.vatFmt(it.taxed));
         tb.appendChild(tr);
       });
       var s = o.sum, tr2 = el("tr");
