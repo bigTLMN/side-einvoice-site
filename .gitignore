@@ -3,6 +3,7 @@ data/events/
 .venv/
 _verify/
 logs/
+.cloudflare.env
 __pycache__/
 *.pyc
 node_modules/
