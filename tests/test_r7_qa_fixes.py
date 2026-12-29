@@ -234,9 +234,9 @@ class MixedDisplayBasisR7Tests(unittest.TestCase):
     def _assert_csv_reconciles(self, csv_text, gross, discount, net):
         rows = _csv_rows(csv_text)
         header = rows[0]
-        self.assertEqual(header[5], "金額")
-        self.assertEqual(header[6], "分攤折扣")
-        self.assertEqual(header[7], "折扣後金額")
+        self.assertEqual(header[6], "金額")
+        self.assertEqual(header[7], "分攤折扣")
+        self.assertEqual(header[8], "折扣後金額")
         body = rows[1:-2]
         foot = rows[-2]
         self.assertEqual(foot[1], "逐筆四捨五入加總")
@@ -244,19 +244,19 @@ class MixedDisplayBasisR7Tests(unittest.TestCase):
         def cents(cell):
             return int(round(float(cell) * 100))
 
-        sum_g = sum(cents(r[5]) for r in body)
-        sum_d = sum(cents(r[6]) for r in body)
-        sum_n = sum(cents(r[7]) for r in body)
+        sum_g = sum(cents(r[6]) for r in body)
+        sum_d = sum(cents(r[7]) for r in body)
+        sum_n = sum(cents(r[8]) for r in body)
         self.assertEqual(sum_g, gross)
         self.assertEqual(sum_d, discount)
         self.assertEqual(sum_n, net)
-        self.assertEqual(cents(foot[5]), gross)
-        self.assertEqual(cents(foot[6]), discount)
-        self.assertEqual(cents(foot[7]), net)
-        self.assertEqual(cents(foot[5]) - cents(foot[6]), cents(foot[7]))
-        self.assertEqual(sum(cents(r[8]) for r in body), cents(foot[8]))
+        self.assertEqual(cents(foot[6]), gross)
+        self.assertEqual(cents(foot[7]), discount)
+        self.assertEqual(cents(foot[8]), net)
+        self.assertEqual(cents(foot[6]) - cents(foot[7]), cents(foot[8]))
         self.assertEqual(sum(cents(r[9]) for r in body), cents(foot[9]))
         self.assertEqual(sum(cents(r[10]) for r in body), cents(foot[10]))
+        self.assertEqual(sum(cents(r[11]) for r in body), cents(foot[11]))
 
     def test_ui_and_docs_use_labeled_discount_basis(self):
         ui = TOOL_UI.read_text(encoding="utf-8")

@@ -1495,7 +1495,9 @@
     items.forEach(function (it, i) {
       var shareBasis = shares[i];
       var share = shareBasis;
-      if (it.basis !== discBasis) share = it.basis === "untaxed" ? vatFromTaxedCents(shareBasis).untaxed : vatFromUntaxedCents(shareBasis).taxed;
+      // 分攤吃完整列折扣基準金額時，直接清掉該列原始含稅／未稅金額，避免獨立換算進位後超過原列金額。
+      if (shareBasis > 0 && shareBasis === weights[i]) share = it.gross;
+      else if (it.basis !== discBasis) share = it.basis === "untaxed" ? vatFromTaxedCents(shareBasis).untaxed : vatFromUntaxedCents(shareBasis).taxed;
       if (shareBasis > weights[i] || share > it.gross) convertError = "整單折扣分攤結果超過品項金額，已停止輸出以免金額短少。";
       it.discountShare = share;
       it.allocatedShareBasis = shareBasis;
@@ -1731,15 +1733,16 @@
     if (!o || !o.ok) return "";
     var s0 = o.sum || {};
     if (![s0.gross, s0.discount, s0.net, s0.untaxed, s0.tax, s0.taxed].every(function (n) { return isFinite(n); })) return "";
-    var lines = [["項次", "品名", "數量", "單價", "金額基準", "金額", "分攤折扣", "折扣後金額", "未稅金額", "稅額", "含稅金額", "備註"].join(",")];
+    var amountBasis = o.discountBasis === "taxed" ? "含稅" : "未稅";
+    var lines = [["項次", "品名", "數量", "單價", "單價基準", "金額基準", "金額", "分攤折扣", "折扣後金額", "未稅金額", "稅額", "含稅金額", "備註"].join(",")];
     o.items.forEach(function (it) {
-      lines.push([it.index, vatCsvCell(it.name), vatCsvCell(it.qty), vatCsvNum(it.price), it.basis === "taxed" ? "含稅" : "未稅",
+      lines.push([it.index, vatCsvCell(it.name), vatCsvCell(it.qty), vatCsvNum(it.price), it.basis === "taxed" ? "含稅" : "未稅", amountBasis,
         vatCsvNum(it.grossBasis), vatCsvNum(it.discountShareBasis), vatCsvNum(it.netBasis), vatCsvNum(it.untaxed), vatCsvNum(it.tax), vatCsvNum(it.taxed),
         it.remainderTarget ? (o.remainderRedistributed ? "折扣分攤尾差已改分至此列" : "折扣分攤尾差 " + vatFmt(o.remainder) + " 元歸此列") : ""].map(function (x, i) { return i === 1 || i === 2 ? x : vatCsvCell(x); }).join(","));
     });
     var s = o.sum;
-    lines.push(["", "逐筆四捨五入加總", "", "", "", vatCsvNum(s.gross), vatCsvNum(s.discount), vatCsvNum(s.net), vatCsvNum(s.untaxed), vatCsvNum(s.tax), vatCsvNum(s.taxed), ""].join(","));
-    lines.push(["", "總額回推（由含稅總額）", "", "", "", "", "", "", vatCsvNum(o.back.untaxed), vatCsvNum(o.back.tax), vatCsvNum(s.taxed), o.hasDiff ? "與逐筆加總有尾差" : "與逐筆加總一致"].join(","));
+    lines.push(["", "逐筆四捨五入加總", "", "", "", "", vatCsvNum(s.gross), vatCsvNum(s.discount), vatCsvNum(s.net), vatCsvNum(s.untaxed), vatCsvNum(s.tax), vatCsvNum(s.taxed), ""].join(","));
+    lines.push(["", "總額回推（由含稅總額）", "", "", "", "", "", "", "", vatCsvNum(o.back.untaxed), vatCsvNum(o.back.tax), vatCsvNum(s.taxed), o.hasDiff ? "與逐筆加總有尾差" : "與逐筆加總一致"].join(","));
     return "\uFEFF" + lines.join("\r\n") + "\r\n";
   }
 
