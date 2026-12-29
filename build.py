@@ -467,13 +467,16 @@ TOOL_CSP = ("default-src 'self'; base-uri 'none'; object-src 'none'; "
             "manifest-src 'self'; media-src 'none'")
 
 
-def layout(title, description, path, body, og_type="website", extra_head="", page="page", exact_title=False):
+def layout(title, description, path, body, og_type="website", extra_head="", page="page", exact_title=False, robots=None, include_canonical=True):
     url = BASE + path
     # exact_title：首頁使用 site.json 的 home_title 完整標題，不再附加站名
     full_title = title if exact_title or title == SITE["name"] else "%s｜%s" % (title, SITE["name"])
     is_tool = page in ("tool", "tools")
     tool_assets = ""
     csp = ""
+    robots_meta = '<meta name="robots" content="%s">\n' % robots if robots else ""
+    canonical = '<link rel="canonical" href="%s">\n' % url if include_canonical else ""
+    og_url = '<meta property="og:url" content="%s">\n' % url if include_canonical else ""
     if page in ("home", "pricing-calculator", "gateway-compare"):
         tool_assets = '<link rel="stylesheet" href="/assets/fee-calculator.css?v={ver}">'.format(ver=VER)
     if page in ("radar", "radar-issue"):
@@ -492,12 +495,10 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{ft}</title>
 <meta name="description" content="{desc}">
-<link rel="canonical" href="{url}">
-<meta property="og:type" content="{ogt}">
+{canonical}{robots_meta}<meta property="og:type" content="{ogt}">
 <meta property="og:title" content="{ft}">
 <meta property="og:description" content="{desc}">
-<meta property="og:url" content="{url}">
-<meta property="og:site_name" content="{site}">
+{og_url}<meta property="og:site_name" content="{site}">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:image" content="{base}/og.png">
 <meta property="og:image:width" content="1200">
@@ -513,7 +514,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta name="color-scheme" content="light dark">
 {csp}{theme}
 <link rel="stylesheet" href="/assets/style.css?v={ver}">
-<link rel="stylesheet" href="/_member/member.css?v=1">
+<link rel="stylesheet" href="/_member/member.css?v=2">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -524,7 +525,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <link rel="alternate" type="application/rss+xml" title="{site} API 異動雷達" href="/radar/feed.xml">
 <script src="/assets/app.js?v={ver}" defer></script>
 <script src="/assets/track.js?v={ver}" defer></script>
-<script src="/_member/member.js?v=1" defer data-site="einvoice"></script>
+<script src="/_member/member.js?v=2" defer data-site="einvoice"></script>
 {tool_assets}
 {extra}
 </head>
@@ -539,7 +540,8 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 </html>
 """.format(base=BASE, ft=esc(full_title), desc=esc(description), url=esc(url), ogt=og_type, site=esc(SITE["name"]),
            theme=THEME_JS, ver=VER, extra=extra_head, page=page, header=header_html(path), body=body,
-           footer=footer_html(), search=SEARCH_DIALOG, csp=csp, tool_assets=tool_assets)
+           footer=footer_html(), search=SEARCH_DIALOG, csp=csp, tool_assets=tool_assets,
+           canonical=canonical, robots_meta=robots_meta, og_url=og_url)
 
 
 def write(path, content):
@@ -1435,7 +1437,8 @@ def main():
     write("/assets/search.json", json.dumps(index, ensure_ascii=False, separators=(",", ":")))
     # 404
     write("404.html", layout("找不到頁面", "找不到這個頁面", "/404.html",
-                             '<div class="wrap page nf"><p class="eyebrow">404</p><h1>找不到頁面</h1><p>這個網址不存在，請回到<a href="/">首頁</a>或看看<a href="/articles/">教學文章</a>。</p></div>', page="404"))
+                             '<div class="wrap page nf"><p class="eyebrow">404</p><h1>找不到頁面</h1><p>這個網址不存在，請回到<a href="/">首頁</a>或看看<a href="/articles/">教學文章</a>。</p></div>',
+                             page="404", robots="noindex, nofollow", include_canonical=False))
     # sitemap
     urls = [("/", articles[0]["updated"] if articles else str(date.today()))]
     latest = max(a["updated"] for a in articles) if articles else str(date.today())

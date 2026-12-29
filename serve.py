@@ -551,6 +551,246 @@ def strip_public_member_test_hints(path, headers, body):
     return new.encode("utf-8")
 
 
+_SITE_SECURITY_HEADER_NAMES = frozenset({
+    "x-content-type-options",
+    "referrer-policy",
+    "x-frame-options",
+    "strict-transport-security",
+    "permissions-policy",
+    "content-security-policy",
+})
+
+_MEMBER_SHELL_STYLE = (
+    '<style id="tmf-m-site-shell">'
+    ".tmf-m-skip{position:absolute;left:12px;top:-60px;z-index:100;background:#101B2D;color:#fff;"
+    "padding:8px 14px;border-radius:6px;text-decoration:none}"
+    ".tmf-m-skip:focus{top:12px}"
+    ".tmf-m-top{flex-wrap:wrap;gap:8px 12px}"
+    "a.tmf-m-brand{color:inherit;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}"
+    ".tmf-m-nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-right:auto}"
+    ".tmf-m-nav a{color:inherit;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;padding:0 8px}"
+    ".tmf-m-nav a:hover{text-decoration:underline}"
+    ".tmf-m-check{align-items:flex-start}"
+    ".tmf-m-check input{flex:none;width:18px;height:18px;margin-top:.35em}"
+    ".tmf-m-check span{flex:1;min-width:0;line-height:1.6}"
+    ".tmf-m-check a{white-space:nowrap}"
+    ".tmf-m-pill,.tmf-m-btn,.tmf-m-toggle{min-height:44px}"
+    ".tmf-m-foot a,.tmf-m-check a{outline-offset:2px}"
+    "a:focus-visible,button:focus-visible,input:focus-visible{"
+    "outline:2px solid #14B8A6;outline-offset:2px}"
+    "@media (max-width:640px){.tmf-m-nav a[href='/articles/'],.tmf-m-nav a[href='/tools/']{display:none}}"
+    "</style>"
+)
+
+_MEMBER_CSS_PATCH = """
+.tmf-m-skip{position:absolute;left:12px;top:-60px;z-index:100;background:#101B2D;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none}
+.tmf-m-skip:focus{top:12px}
+.tmf-m-top{flex-wrap:wrap;gap:8px 12px}
+a.tmf-m-brand{color:inherit;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.tmf-m-nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-right:auto}
+.tmf-m-nav a{color:inherit;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;padding:0 8px}
+.tmf-m-check{align-items:flex-start}
+.tmf-m-check input{flex:none;width:18px;height:18px;margin-top:.35em}
+.tmf-m-check span{flex:1;min-width:0;line-height:1.6}
+.tmf-m-check a{white-space:nowrap}
+.tmf-m-pill,.tmf-m-btn,.tmf-m-toggle{min-height:44px;box-sizing:border-box}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #14B8A6;outline-offset:2px}
+@media (max-width:640px){.tmf-m-nav a[href='/articles/'],.tmf-m-nav a[href='/tools/']{display:none}}
+"""
+
+_MEMBER_CHECK_RE = re.compile(
+    r'(<label\b[^>]*\btmf-m-check\b[^>]*>\s*<input\b[^>]*>)\s*'
+    r'(我已閱讀並同意\s*<a\b[^>]*>\s*服務條款\s*</a>\s*與\s*<a\b[^>]*>\s*隱私權政策\s*</a>)\s*'
+    r'(</label>)',
+    re.I,
+)
+_MEMBER_BRAND_RE = re.compile(
+    r'<div class="tmf-m-brand">\s*Einvoice 會員\s*</div>',
+    re.I,
+)
+_MEMBER_LOGIN_GUARD = (
+    '      var accountVal = ((qs("[name=account]", form) || {}).value || "").trim();\n'
+    '      var passwordVal = (qs("[name=password]", form) || {}).value || "";\n'
+    "      if (!accountVal || !passwordVal) {\n"
+    '        showError(errorEl, "請先填寫帳號與密碼。");\n'
+    "        return;\n"
+    "      }\n"
+)
+
+
+def _looks_like_html(headers, body):
+    ctypes = _header_content_types(headers)
+    ctype = (ctypes[0] if ctypes else "").lower()
+    raw = bytes(body or b"")
+    return "html" in ctype or raw.lstrip()[:15].lower().startswith((b"<!doctype html", b"<html"))
+
+
+def _looks_like_js(path, headers):
+    ctypes = _header_content_types(headers)
+    ctype = (ctypes[0] if ctypes else "").lower()
+    return (path or "").split("?", 1)[0].endswith(".js") or "javascript" in ctype
+
+
+def _looks_like_css(path, headers):
+    ctypes = _header_content_types(headers)
+    ctype = (ctypes[0] if ctypes else "").lower()
+    return (path or "").split("?", 1)[0].endswith(".css") or "text/css" in ctype
+
+
+def rewrite_member_html(text):
+    """把會員殼層接回主站：skip link、品牌回首頁、導覽與條款換行。"""
+    if "data-tmf-member-page" not in text and "tmf-m-top" not in text:
+        return text
+    if 'id="tmf-m-site-shell"' not in text and "</head>" in text:
+        text = text.replace("</head>", _MEMBER_SHELL_STYLE + "\n</head>", 1)
+    text = text.replace('href="/_member/member.css"', 'href="/_member/member.css?v=2"')
+    text = text.replace('src="/_member/member.js"', 'src="/_member/member.js?v=2"')
+    if "跳到主要內容" not in text:
+        text = re.sub(
+            r"(<body\b[^>]*>)",
+            r'\1\n  <a class="tmf-m-skip" href="#main">跳到主要內容</a>',
+            text,
+            count=1,
+            flags=re.I,
+        )
+    text = _MEMBER_BRAND_RE.sub('<a class="tmf-m-brand" href="/">台灣發票筆記</a>', text)
+    if 'class="tmf-m-nav"' not in text and "data-tmf-member-slot" in text:
+        text = text.replace(
+            "<span data-tmf-member-slot>",
+            '<nav class="tmf-m-nav" aria-label="主選單">'
+            '<a href="/">回首頁</a>'
+            '<a href="/articles/">技術教學</a>'
+            '<a href="/tools/">開發者工具</a>'
+            "</nav>"
+            "<span data-tmf-member-slot>",
+            1,
+        )
+    if 'id="main"' not in text:
+        text = text.replace('<main class="tmf-m-main">', '<main class="tmf-m-main" id="main" tabindex="-1">', 1)
+        if 'id="main"' not in text:
+            text = re.sub(r"<main\b", '<main id="main" tabindex="-1"', text, count=1, flags=re.I)
+    if "<span>" not in text or "服務條款" in text:
+        text = _MEMBER_CHECK_RE.sub(r"\1<span>\2</span>\3", text)
+    return text
+
+
+def rewrite_member_js(text):
+    """登入空白先擋下；會員狀態請求在換頁時盡量完成。"""
+    if "function bindLogin" not in text:
+        return text
+    if "請先填寫帳號與密碼" not in text:
+        needle = '      showError(errorEl, "");\n      setBusy(form, true);\n      api("/api/auth/login"'
+        if needle in text:
+            text = text.replace(
+                needle,
+                '      showError(errorEl, "");\n' + _MEMBER_LOGIN_GUARD + '      setBusy(form, true);\n      api("/api/auth/login"',
+                1,
+            )
+    if "keepalive:" not in text and "return fetch(path, {" in text:
+        text = text.replace(
+            "    return fetch(path, {\n      method: opts.method || \"GET\",\n      credentials: \"include\",",
+            "    return fetch(path, {\n      method: opts.method || \"GET\",\n      credentials: \"include\",\n      keepalive: path === \"/api/auth/me\",",
+            1,
+        )
+    old_catch = (
+        "    }).catch(function () {\n"
+        "      state.me = { authenticated: false, demo_admin_enabled: true };\n"
+        "      renderSlot();\n"
+        "      return state.me;\n"
+        "    });"
+    )
+    new_catch = (
+        "    }).catch(function (err) {\n"
+        '      if (err && (err.name === "AbortError" || err.name === "TimeoutError")) return state.me;\n'
+        "      state.me = { authenticated: false, demo_admin_enabled: true };\n"
+        "      renderSlot();\n"
+        "      return state.me;\n"
+        "    });"
+    )
+    if old_catch in text:
+        text = text.replace(old_catch, new_catch, 1)
+    if "function boot()" in text and "renderSlot();\n    refreshMe()" not in text:
+        text = text.replace(
+            "    refreshMe().then(function () {",
+            "    renderSlot();\n    refreshMe().then(function () {",
+            1,
+        )
+        if "renderSlot();\n    refreshMe()" not in text:
+            text = text.replace(
+                "    refreshMe();",
+                "    renderSlot();\n    refreshMe();",
+                1,
+            )
+    return text
+
+
+def rewrite_member_css(text):
+    if ".tmf-m-check" not in text:
+        return text
+    if "tmf-m-site-shell" in text or "white-space:nowrap" in text.replace(" ", ""):
+        if "min-height:44px" in text.replace(" ", ""):
+            return text
+    if "/* tmf-m-site-shell */" not in text:
+        text = text.rstrip() + "\n/* tmf-m-site-shell */\n" + _MEMBER_CSS_PATCH
+    return text
+
+
+def rewrite_proxied_member_body(path, headers, body):
+    """改寫代理回來的會員 HTML／JS／CSS，並去掉公開測試帳密提示。"""
+    if not body:
+        return body
+    raw = bytes(body)
+    core = (path or "").split("?", 1)[0]
+    if _looks_like_html(headers, raw):
+        stripped = strip_public_member_test_hints(path, headers, raw)
+        try:
+            text = stripped.decode("utf-8")
+        except UnicodeDecodeError:
+            return stripped
+        if core.startswith("/member") or "data-tmf-member-page" in text or "tmf-m-top" in text:
+            text = rewrite_member_html(text)
+        return text.encode("utf-8")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw
+    if _looks_like_js(core, headers) and core.endswith("/member.js"):
+        return rewrite_member_js(text).encode("utf-8")
+    if _looks_like_css(core, headers) and core.endswith("/member.css"):
+        return rewrite_member_css(text).encode("utf-8")
+    return raw
+
+
+_CANONICAL_404_RE = re.compile(
+    r'\s*<link rel="canonical" href="https://einvoice\.tmfdesk\.com/404\.html">\s*',
+    re.I,
+)
+_OG_URL_404_RE = re.compile(
+    r'\s*<meta property="og:url" content="https://einvoice\.tmfdesk\.com/404\.html">\s*',
+    re.I,
+)
+
+
+def prepare_not_found_body(body):
+    """404 本文加上 noindex，並拿掉固定指向 /404.html 的 canonical／og:url。"""
+    if not body:
+        return body
+    try:
+        text = bytes(body).decode("utf-8")
+    except UnicodeDecodeError:
+        return body
+    text = _CANONICAL_404_RE.sub("\n", text)
+    text = _OG_URL_404_RE.sub("\n", text)
+    if 'name="robots"' not in text:
+        text = text.replace(
+            '<meta name="viewport" content="width=device-width, initial-scale=1">',
+            '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+            '<meta name="robots" content="noindex, nofollow">',
+            1,
+        )
+    return text.encode("utf-8")
+
+
 def member_static_cache_key(method, raw_target, parsed, headers):
     """Return cache key if this request may read/write the static cache, else None."""
     if method not in ("GET", "HEAD"):
@@ -654,34 +894,43 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-    def end_headers(self):
-        if getattr(self, "_proxy_response", False):
-            super().end_headers()
-            return
+    def _send_security_headers(self):
+        p = self._raw_url_path()
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Strict-Transport-Security", "max-age=31536000")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        p = self._raw_url_path()
         # 與工具頁 meta CSP 對齊（HTTP 另含 frame-ancestors）；全站送出
         if p.startswith("/tools"):
             img_src = "img-src 'self' data:"
         else:
             img_src = "img-src 'self' data: blob:"
+        form_action = "form-action 'self'" if (p == "/member" or p.startswith("/member/")) else "form-action 'none'"
         self.send_header(
             "Content-Security-Policy",
             "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
-            "form-action 'none'; %s; style-src 'self' 'unsafe-inline'; "
+            "%s; %s; style-src 'self' 'unsafe-inline'; "
             "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; worker-src 'none'; "
-            "manifest-src 'self'; media-src 'none'" % img_src,
+            "manifest-src 'self'; media-src 'none'" % (form_action, img_src),
         )
+
+    def end_headers(self):
+        self._send_security_headers()
+        if getattr(self, "_proxy_response", False):
+            super().end_headers()
+            return
+        p = self._raw_url_path()
+        not_found = getattr(self, "_not_found_response", False)
         override = getattr(self, "_override_cache_control", None)
         if override is not None:
             self.send_header("Cache-Control", override)
-            if _is_sensitive_path(p) or getattr(self, "_force_no_store_response", False):
+            if _is_sensitive_path(p) or getattr(self, "_force_no_store_response", False) or not_found:
                 self.send_header("X-Robots-Tag", "noindex, nofollow")
         elif _is_sensitive_path(p) or getattr(self, "_force_no_store_response", False):
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
+        elif not_found:
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Robots-Tag", "noindex, nofollow")
         else:
@@ -716,6 +965,9 @@ class Handler(SimpleHTTPRequestHandler):
             if os.path.isfile(nf):
                 with open(nf, "rb") as f:
                     body = f.read()
+            body = prepare_not_found_body(body)
+            self._not_found_response = True
+            self._override_cache_control = "no-store"
             return self._send_static_bytes(
                 body,
                 "text/html; charset=utf-8",
@@ -1197,13 +1449,15 @@ class Handler(SimpleHTTPRequestHandler):
             if isinstance(remaining_unread, int) and remaining_unread > 0:
                 self._send_proxy_error(502, "Bad Gateway")
                 return
+            path_only = parsed.path or "/"
             if cache_key is not None and member_static_response_cacheable(
-                parsed.path or "/", status, resp.headers, resp_body, self.command
+                path_only, status, resp.headers, resp_body, self.command
             ):
-                entry = self._store_member_static(cache_key, resp, resp_body)
+                rewritten = rewrite_proxied_member_body(path_only, resp.headers, resp_body)
+                entry = self._store_member_static(cache_key, resp, rewritten)
                 self._send_member_static_cached(entry)
                 return
-            self._send_proxy_response(parsed.path or "/", resp, resp_body)
+            self._send_proxy_response(path_only, resp, resp_body)
         except (socket.timeout, TimeoutError):
             self._send_proxy_error(504, "Gateway Timeout")
         except (OSError, http.client.HTTPException):
@@ -1231,7 +1485,9 @@ class Handler(SimpleHTTPRequestHandler):
         skip = set(HOP_BY_HOP)
         response_hop_by_hop = self._connection_tokens(resp)
         skip.update(response_hop_by_hop)
-        body = strip_public_member_test_hints(path, getattr(resp, "headers", None), body)
+        skip.update(_SITE_SECURITY_HEADER_NAMES)
+        original = body
+        body = rewrite_proxied_member_body(path, getattr(resp, "headers", None), body)
         cookies = resp.headers.get_all("Set-Cookie") if hasattr(resp.headers, "get_all") else None
         force_no_store = _force_no_store(path) or bool(cookies)
         if force_no_store:
@@ -1257,7 +1513,8 @@ class Handler(SimpleHTTPRequestHandler):
             if force_no_store:
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Robots-Tag", "noindex, nofollow")
-            if self.command == "HEAD":
+            rewritten = body != original
+            if self.command == "HEAD" and not rewritten:
                 preserved = _preserved_content_length(getattr(resp, "headers", None))
                 self.send_header(
                     "Content-Length",
@@ -1273,13 +1530,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _store_member_static(self, cache_key, resp, body):
         headers = _stored_member_static_headers(resp.headers)
-        etag = None
-        for key, val in headers:
-            if key.lower() == "etag":
-                etag = val
-        if not etag:
-            etag = _strong_etag(body)
-            headers.append(("ETag", etag))
+        etag = _strong_etag(body)
+        headers = [(k, v) for k, v in headers if k.lower() != "etag"]
+        headers.append(("ETag", etag))
         entry = {
             "status": 200,
             "headers": headers,
@@ -1305,7 +1558,10 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             self.send_response(304 if not_modified else 200)
             for key, val in entry["headers"]:
-                if not_modified and key.lower() in ("content-type",):
+                lk = key.lower()
+                if lk in _SITE_SECURITY_HEADER_NAMES:
+                    continue
+                if not_modified and lk in ("content-type",):
                     continue
                 self.send_header(key, val)
             self.send_header("Cache-Control", "public, max-age=%d" % MEMBER_STATIC_CACHE_TTL)
