@@ -608,6 +608,10 @@ _MEMBER_BRAND_RE = re.compile(
     r'<div class="tmf-m-brand">\s*Einvoice 會員\s*</div>',
     re.I,
 )
+_CF_BEACON_RE = re.compile(
+    r'\s*<script\b[^>]*\bsrc=["\']https://static\.cloudflareinsights\.com/beacon\.min\.js[^"\']*["\'][^>]*>\s*</script>',
+    re.I,
+)
 _MEMBER_LOGIN_GUARD = (
     '      var accountVal = ((qs("[name=account]", form) || {}).value || "").trim();\n'
     '      var passwordVal = (qs("[name=password]", form) || {}).value || "";\n'
@@ -644,7 +648,7 @@ def rewrite_member_html(text):
     if 'id="tmf-m-site-shell"' not in text and "</head>" in text:
         text = text.replace("</head>", _MEMBER_SHELL_STYLE + "\n</head>", 1)
     text = text.replace('href="/_member/member.css"', 'href="/_member/member.css?v=2"')
-    text = text.replace('src="/_member/member.js"', 'src="/_member/member.js?v=2"')
+    text = text.replace('src="/_member/member.js"', 'src="/_member/member.js?v=3"')
     if "跳到主要內容" not in text:
         text = re.sub(
             r"(<body\b[^>]*>)",
@@ -671,6 +675,7 @@ def rewrite_member_html(text):
             text = re.sub(r"<main\b", '<main id="main" tabindex="-1"', text, count=1, flags=re.I)
     if "<span>" not in text or "服務條款" in text:
         text = _MEMBER_CHECK_RE.sub(r"\1<span>\2</span>\3", text)
+    text = _CF_BEACON_RE.sub("", text)
     return text
 
 
@@ -721,6 +726,48 @@ def rewrite_member_js(text):
                 "    renderSlot();\n    refreshMe();",
                 1,
             )
+    if "tmfScheduleMe" not in text:
+        live_boot = (
+            "    renderSlot();\n"
+            "    refreshMe().then(function () {\n"
+            "      if (page === \"account\") loadAccount();\n"
+            "      if (page === \"result\") loadResult();\n"
+            "    });"
+        )
+        delayed_live = (
+            "    renderSlot();\n"
+            "    tmfScheduleMe(page);"
+        )
+        if live_boot in text:
+            text = text.replace(live_boot, delayed_live, 1)
+        elif "    renderSlot();\n    refreshMe();" in text:
+            text = text.replace(
+                "    renderSlot();\n    refreshMe();",
+                "    renderSlot();\n    tmfScheduleMe();",
+                1,
+            )
+        if "tmfScheduleMe" in text and "function tmfScheduleMe" not in text:
+            helper = (
+                "  function tmfScheduleMe(pageName) {\n"
+                "    var wait = (pageName === \"account\" || pageName === \"result\") ? 0 : 280;\n"
+                "    var cancelled = false;\n"
+                "    var tid = 0;\n"
+                "    function runMe() {\n"
+                "      if (cancelled) return;\n"
+                "      refreshMe().then(function () {\n"
+                "        if (pageName === \"account\" && typeof loadAccount === \"function\") loadAccount();\n"
+                "        if (pageName === \"result\" && typeof loadResult === \"function\") loadResult();\n"
+                "      });\n"
+                "    }\n"
+                "    if (!wait) { runMe(); return; }\n"
+                "    tid = window.setTimeout(runMe, wait);\n"
+                "    window.addEventListener(\"pagehide\", function () {\n"
+                "      cancelled = true;\n"
+                "      window.clearTimeout(tid);\n"
+                "    });\n"
+                "  }\n"
+            )
+            text = text.replace("  function boot() {", helper + "  function boot() {", 1)
     return text
 
 
@@ -943,6 +990,8 @@ class Handler(SimpleHTTPRequestHandler):
             return None, None
         p = posixpath.normpath(unquote(raw_path))
         if ".." in p.split("/"):
+            return None, None
+        if p == "/404.html":
             return None, None
         full = os.path.join(ROOT, p.lstrip("/"))
         if os.path.isdir(full):

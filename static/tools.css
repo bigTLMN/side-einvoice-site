@@ -286,3 +286,14 @@ select.tk-input{height:42px;cursor:pointer}
 .gw-tools-entry p{margin:0;color:var(--text-2);max-width:48em}
 .gw-tools-entry .eyebrow{margin:0 0 4px}
 .gw-tools-entry h2{margin:0 0 6px}
+@container page (max-width:1100px){.tk-docwrap{grid-template-columns:minmax(0,1fr);gap:24px}.tk-aside{position:static}}
+@container page (max-width:959px){.tk-grid{grid-template-columns:minmax(0,1fr)}}
+@container page (max-width:900px){.tk-hub-filters{grid-template-columns:1fr 1fr}}
+@container page (max-width:760px){.tk-index-grid,.tk-hub-featured-list,.tk-funnel-grid{grid-template-columns:minmax(0,1fr)}}
+@container page (max-width:640px){
+  .tk-grid-2,.tk-err-filters,.tk-hub-filters{grid-template-columns:1fr}
+  .tk-page{padding-top:18px}
+  .tk-panel{padding:14px 14px 16px}
+  .tk-pre,.tk-pre-tall{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}
+  .tk-ta{white-space:pre-wrap;overflow-wrap:anywhere}
+}

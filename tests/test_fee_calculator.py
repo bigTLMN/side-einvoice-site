@@ -109,7 +109,8 @@ class FeeCalculatorPageTest(unittest.TestCase):
         self.assertNotIn("Disallow: /pricing-calculator", robots)
         home = (PUBLIC / "index.html").read_text(encoding="utf-8")
         self.assertIn('class="btn btn-primary" href="/pricing-calculator/"', home)
-        self.assertIn('href="/assets/fee-calculator.css', home)
+        self.assertNotIn('href="/assets/fee-calculator.css', home)
+        self.assertIn("fc-entry", home)
         for rel in ("articles/ecpay-vs-ezpay-vs-tradevan", "articles/amego-einvoice-api-integration-notes", "about"):
             doc = (PUBLIC / rel / "index.html").read_text(encoding="utf-8")
             self.assertIn('href="/pricing-calculator/"', doc, rel)

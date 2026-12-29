@@ -26,3 +26,5 @@
 .gw-entry{margin-top:14px}
 @media (max-width:960px){.gw-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.gw-results{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.gw-controls{grid-template-columns:minmax(0,1fr)}.gw-choose{grid-template-columns:minmax(0,1fr)}.gw-mix-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@container page (max-width:960px){.gw-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.gw-results{grid-template-columns:minmax(0,1fr)}}
+@container page (max-width:640px){.gw-controls{grid-template-columns:minmax(0,1fr)}.gw-choose{grid-template-columns:minmax(0,1fr)}.gw-mix-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}

@@ -167,7 +167,7 @@ def organization_ld():
         "@type": "Organization",
         "name": SITE["name"],
         "url": BASE + "/",
-        "logo": BASE + "/assets/favicon.svg",
+        "logo": BASE + "/icon-192.png",
     }
 
 
@@ -402,7 +402,7 @@ def header_html(path):
     mnav = "".join(nav) + '<a href="/about/"%s>關於與聯絡</a>' % (' aria-current="page"' if path == "/about/" else "")
     return """<a class="skip" href="#main">跳到主要內容</a>
 <header class="hdr" data-hdr><div class="hdr-in">
-<a class="brand" href="/">{logo}<span class="brand-name"><span class="brand-name-full">{site}</span><span class="brand-name-short">台灣發票筆記</span></span></a>
+<a class="brand" href="/">{logo}<span class="brand-name"><span class="brand-name-full">{site}</span><span class="brand-name-short">台灣發票筆記</span><span class="brand-name-xs">發票筆記</span></span></a>
 <nav class="nav" aria-label="主選單">{nav}</nav>
 <span data-tmf-member-slot></span>
 <div class="hdr-act">
@@ -477,7 +477,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
     robots_meta = '<meta name="robots" content="%s">\n' % robots if robots else ""
     canonical = '<link rel="canonical" href="%s">\n' % url if include_canonical else ""
     og_url = '<meta property="og:url" content="%s">\n' % url if include_canonical else ""
-    if page in ("home", "pricing-calculator", "gateway-compare"):
+    if page in ("pricing-calculator", "gateway-compare"):
         tool_assets = '<link rel="stylesheet" href="/assets/fee-calculator.css?v={ver}">'.format(ver=VER)
     if page in ("radar", "radar-issue"):
         tool_assets = '<script src="/assets/radar.js?v={ver}" defer></script>'.format(ver=VER)
@@ -525,7 +525,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <link rel="alternate" type="application/rss+xml" title="{site} API 異動雷達" href="/radar/feed.xml">
 <script src="/assets/app.js?v={ver}" defer></script>
 <script src="/assets/track.js?v={ver}" defer></script>
-<script src="/_member/member.js?v=2" defer data-site="einvoice"></script>
+<script src="/_member/member.js?v=3" defer data-site="einvoice"></script>
 {tool_assets}
 {extra}
 </head>
@@ -848,6 +848,7 @@ def article_page(a, articles, i_order, guide=None):
         "inLanguage": "zh-Hant-TW", "mainEntityOfPage": BASE + path,
         "author": {"@type": "Organization", "name": SITE["name"]},
         "publisher": {"@type": "Organization", "name": SITE["name"]},
+        "image": BASE + "/og.png",
     }
     crumbs = [("首頁", "/"), ("教學文章", "/articles/")]
     if a["primary"]:
@@ -1142,7 +1143,7 @@ def main():
          "description": SITE["description"], "inLanguage": "zh-Hant-TW",
          "publisher": {"@type": "Organization", "name": SITE["name"], "url": BASE + "/"}},
         {"@context": "https://schema.org", "@type": "Organization", "name": SITE["name"], "url": BASE + "/",
-         "logo": BASE + "/assets/favicon.svg"},
+         "logo": BASE + "/icon-192.png"},
     ]
     home_extra = "\n".join(ld_script(x) for x in home_ld)
     write("/", layout(SITE.get("home_title") or SITE["name"], SITE["description"], "/", home,
@@ -1153,6 +1154,19 @@ def main():
         for k, v in rep.items():
             pg = pg.replace(k, v)
         extra = ""
+        if key == "about":
+            extra = "\n".join((
+                ld_script({
+                    "@context": "https://schema.org",
+                    "@type": "AboutPage",
+                    "name": pm["title"],
+                    "description": pm["description"],
+                    "url": BASE + pm["path"],
+                    "inLanguage": "zh-Hant-TW",
+                    "isPartOf": {"@type": "WebSite", "name": SITE["name"], "url": BASE + "/"},
+                }),
+                ld_script(breadcrumb_ld([("首頁", "/"), ("關於與聯絡", "/about/")])),
+            ))
         if key == "services":
             svc_ld = {
                 "@context": "https://schema.org",

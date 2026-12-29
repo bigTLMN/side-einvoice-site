@@ -37,16 +37,54 @@
   function onScroll() { if (hdr) hdr.classList.toggle("is-scrolled", window.scrollY > 8); }
   window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
   var mbtn = $("[data-menu-toggle]"), mnav = $("#mnav");
-  function closeMenu() { if (mbtn && mnav) { mbtn.setAttribute("aria-expanded", "false"); mbtn.setAttribute("aria-label", "開啟選單"); mnav.hidden = true; } }
+  function menuIsOpen() { return !!(mbtn && mbtn.getAttribute("aria-expanded") === "true"); }
+  function menuFocusables() {
+    var items = [];
+    if (mbtn) items.push(mbtn);
+    if (mnav) $$("a, button", mnav).forEach(function (el) { if (!el.disabled) items.push(el); });
+    return items;
+  }
+  function setMenuBackground(open) {
+    ["main", ".ftr", ".skip"].forEach(function (sel) {
+      var el = typeof sel === "string" && sel.charAt(0) === "." ? $(sel) : $(sel === "main" ? "#main" : sel);
+      if (!el) return;
+      if (open) { el.setAttribute("inert", ""); el.setAttribute("aria-hidden", "true"); }
+      else { el.removeAttribute("inert"); el.removeAttribute("aria-hidden"); }
+    });
+    $$(".hdr .brand, .hdr .nav, .hdr [data-tmf-member-slot], .hdr .search-btn, .hdr [data-theme-toggle], .hdr .hdr-cta").forEach(function (el) {
+      if (open) { el.setAttribute("inert", ""); }
+      else { el.removeAttribute("inert"); }
+    });
+  }
+  function closeMenu() {
+    if (mbtn && mnav) {
+      mbtn.setAttribute("aria-expanded", "false");
+      mbtn.setAttribute("aria-label", "開啟選單");
+      mnav.hidden = true;
+      setMenuBackground(false);
+    }
+  }
   if (mbtn && mnav) {
     mbtn.addEventListener("click", function () {
       var open = mbtn.getAttribute("aria-expanded") !== "true";
       mbtn.setAttribute("aria-expanded", open ? "true" : "false");
       mbtn.setAttribute("aria-label", open ? "關閉選單" : "開啟選單");
       mnav.hidden = !open;
+      setMenuBackground(open);
       if (open) { var f = $("a", mnav); if (f) f.focus(); }
     });
-    window.addEventListener("resize", function () { if (window.innerWidth > 1100) closeMenu(); });
+    d.addEventListener("keydown", function (e) {
+      if (!menuIsOpen() || e.key !== "Tab") return;
+      var f = menuFocusables();
+      if (!f.length) return;
+      var i = f.indexOf(d.activeElement);
+      if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+    });
+    window.addEventListener("resize", function () {
+      var layoutW = document.body.clientWidth || window.innerWidth;
+      if (layoutW > 1100) closeMenu();
+    });
   }
   $$("[data-kbd]").forEach(function (k) { k.textContent = isMac ? "⌘ K" : "Ctrl K"; });
 

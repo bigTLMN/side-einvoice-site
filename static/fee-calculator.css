@@ -50,3 +50,5 @@
 .fc-entry b{color:var(--text)}
 @media (max-width:960px){.fc-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fc-needs{grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr))}.fc-results{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.fc-controls{grid-template-columns:minmax(0,1fr);padding:16px}.fc-needs{grid-template-columns:minmax(0,1fr)}.fc-page{padding-top:24px}.fc-fee{font-size:26px}}
+@container page (max-width:960px){.fc-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fc-needs{grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr))}.fc-results{grid-template-columns:minmax(0,1fr)}}
+@container page (max-width:640px){.fc-controls{grid-template-columns:minmax(0,1fr);padding:16px}.fc-needs{grid-template-columns:minmax(0,1fr)}.fc-page{padding-top:24px}.fc-fee{font-size:26px}}
