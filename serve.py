@@ -251,9 +251,14 @@ def is_compressible_type(content_type):
     return mime_base(content_type) in COMPRESSIBLE_MIME
 
 
+SITE_HSTS = "max-age=31536000; includeSubDomains"
+STATIC_ETAG_GENERATION = 2
+_IMAGE_EXTS = (".png", ".ico", ".svg", ".jpg", ".jpeg", ".webp", ".gif")
+
+
 def weak_etag(st):
     mtime_ns = getattr(st, "st_mtime_ns", int(st.st_mtime * 1_000_000_000))
-    return 'W/"%d-%d"' % (st.st_size, mtime_ns)
+    return 'W/"%d-%d-%d"' % (st.st_size, mtime_ns, STATIC_ETAG_GENERATION)
 
 
 def _etag_opaque(token):
@@ -376,6 +381,9 @@ def identity_forbidden(header):
 
 def public_cache_control(path):
     core = normalize_url_path(path)
+    lower = core.lower()
+    if any(lower.endswith(ext) for ext in _IMAGE_EXTS):
+        return "public, max-age=300, must-revalidate"
     if core.startswith("/assets/"):
         return "public, max-age=86400"
     return "public, max-age=300, stale-while-revalidate=60"
@@ -1018,7 +1026,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        self.send_header("Strict-Transport-Security", SITE_HSTS)
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         # 與工具頁 meta CSP 對齊（HTTP 另含 frame-ancestors）；全站送出
         if p.startswith("/tools"):

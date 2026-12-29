@@ -549,7 +549,7 @@ class CacheHttpTests(unittest.TestCase):
         self.assertEqual(_header_values(home, "Cache-Control"), ["public, max-age=300, stale-while-revalidate=60"])
         etag = _header_values(home, "ETag")
         self.assertEqual(len(etag), 1)
-        self.assertRegex(etag[0], r'^W/"\d+-\d+"$')
+        self.assertRegex(etag[0], r'^W/"\d+-\d+-\d+"$')
         asset = self.request("GET", "/assets/style.css")
         self.assertEqual(_header_values(asset, "Cache-Control"), ["public, max-age=86400"])
         self.assertTrue(_header_values(asset, "ETag")[0].startswith('W/"'))

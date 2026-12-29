@@ -2000,7 +2000,9 @@
         setMsgs(tool, [], []);
         renderSimple(r, isAllow ? ["折讓未稅金額", "折讓稅額 5%", "折讓含稅金額"] : ["未稅金額", "營業稅 5%", "含稅金額"]);
         var how = r.mode === "taxed"
-          ? "含稅 " + C.vatFmt(r.input) + " → 未稅 = 四捨五入(" + C.vatFmt(r.input) + " ÷ 1.05) = " + C.vatFmt(r.untaxed) + "；稅額 = 含稅 − 未稅 = " + C.vatFmt(r.tax) + "。"
+          ? (r.taxFirst
+            ? "含稅 " + C.vatFmt(r.input) + "（含稅金額含小數，未稅四捨五入會超過含稅）→ 稅額 = 四捨五入(" + C.vatFmt(r.input) + " × 0.05 ÷ 1.05) = " + C.vatFmt(r.tax) + "；未稅 = 含稅 − 稅額 = " + C.vatFmt(r.untaxed) + "。"
+            : "含稅 " + C.vatFmt(r.input) + " → 未稅 = 四捨五入(" + C.vatFmt(r.input) + " ÷ 1.05) = " + C.vatFmt(r.untaxed) + "；稅額 = 含稅 − 未稅 = " + C.vatFmt(r.tax) + "。")
           : "未稅 " + C.vatFmt(r.input) + " → 稅額 = 四捨五入(" + C.vatFmt(r.input) + " × 0.05) = " + C.vatFmt(r.tax) + "；含稅 = 未稅 ＋ 稅額 = " + C.vatFmt(r.taxed) + "。";
         verdict(tool, "ok", (isAllow ? "折讓試算完成。" : "換算完成。") + how);
         showResult(tool, true); return;
@@ -2042,7 +2044,7 @@
       var rem = $("[data-vat-rem]", root);
       rem.textContent = o.discount
         ? "整單折扣 " + C.vatFmt(o.discount) + " 元（" + (o.discountBasis === "taxed" ? "含稅" : "未稅") + "基準）已依各品項金額比例分攤" +
-          (o.remainder ? "；分攤尾差 " + C.vatFmt(o.remainder) + " 元歸第 " + o.remainderIndex + " 列（" + (o.remainderTo === "largest" ? "金額最大的品項" : "最後一筆品項") + "，已標示）。" : "，沒有分攤尾差。")
+          (o.remainder ? (o.remainderRedistributed ? "；分攤尾差 " + C.vatFmt(o.remainder) + " 元因部分品項可分攤金額不足，已改分到仍可分攤的品項（已標示）。" : "；分攤尾差 " + C.vatFmt(o.remainder) + " 元歸第 " + o.remainderIndex + " 列（" + (o.remainderTo === "largest" ? "金額最大的品項" : "最後一筆品項") + "，已標示）。") : "，沒有分攤尾差。")
         : "";
       verdict(tool, o.hasDiff ? "warn" : "ok", "共 " + o.items.length + " 筆品項。折扣後未稅合計 " + C.vatFmt(s.untaxed) + " 元、稅額合計 " + C.vatFmt(s.tax) + " 元、含稅合計 " + C.vatFmt(s.taxed) + " 元。" + (o.hasDiff ? "注意：有尾差，詳見下方比較。" : ""));
       showResult(tool, true);

@@ -51,6 +51,7 @@ with open(os.path.join(ROOT, "site.json"), encoding="utf-8") as f:
     SITE = json.load(f)
 BASE = SITE["base_url"].rstrip("/")
 VER = SITE.get("asset_version", "1")
+IMG_Q = "?v=" + VER
 TOPICS = SITE.get("topics", [])
 TOPIC = {t["id"]: t for t in TOPICS}
 PROVIDERS = SITE.get("providers", [])
@@ -400,7 +401,8 @@ def header_html(path):
     if live_tools():
         nav.append('<a href="/tools/"%s>開發者工具</a>' % (' aria-current="page"' if path.startswith("/tools/") else ""))
     mnav = "".join(nav) + '<a href="/about/"%s>關於與聯絡</a>' % (' aria-current="page"' if path == "/about/" else "")
-    return """<a class="skip" href="#main">跳到主要內容</a>
+    skip_href = "#main-title" if path == "/" else "#main"
+    return """<a class="skip" href="{skip}">跳到主要內容</a>
 <header class="hdr" data-hdr><div class="hdr-in">
 <a class="brand" href="/">{logo}<span class="brand-name"><span class="brand-name-full">{site}</span><span class="brand-name-short">台灣發票筆記</span><span class="brand-name-xs">發票筆記</span></span></a>
 <nav class="nav" aria-label="主選單">{nav}</nav>
@@ -412,7 +414,7 @@ def header_html(path):
 <button type="button" class="icon-btn menu-btn" data-menu-toggle aria-expanded="false" aria-controls="mnav" aria-label="開啟選單">{imenu}{iclose}</button>
 </div></div>
 <div class="mnav" id="mnav" hidden><nav aria-label="行動版選單">{mnav}</nav><a class="btn btn-primary" href="/services/#contact">諮詢串接</a></div>
-</header>""".format(logo=LOGO, site=esc(SITE["name"]), nav="".join(nav), mnav=mnav, isearch=icon("search"),
+</header>""".format(skip=skip_href, logo=LOGO, site=esc(SITE["name"]), nav="".join(nav), mnav=mnav, isearch=icon("search"),
                     isun=icon("sun", "ic ic-sun"), imoon=icon("moon", "ic ic-moon"), imenu=icon("menu", "ic ic-menu"),
                     iclose=icon("close", "ic ic-close"))
 
@@ -500,12 +502,12 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta property="og:description" content="{desc}">
 {og_url}<meta property="og:site_name" content="{site}">
 <meta property="og:locale" content="zh_TW">
-<meta property="og:image" content="{base}/og.png">
+<meta property="og:image" content="{base}/og.png{imgq}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{ft}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="{base}/og.png">
+<meta name="twitter:image" content="{base}/og.png{imgq}">
 <meta name="twitter:image:alt" content="{ft}">
 <meta name="twitter:title" content="{ft}">
 <meta name="twitter:description" content="{desc}">
@@ -515,10 +517,10 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 {csp}{theme}
 <link rel="stylesheet" href="/assets/style.css?v={ver}">
 <link rel="stylesheet" href="/_member/member.css?v=3">
-<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=1">
+<link rel="icon" href="/assets/favicon.svg{imgq}" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png{imgq}">
+<link rel="icon" href="/favicon.ico{imgq}" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png{imgq}">
 <link rel="manifest" href="/site.webmanifest">
 <meta name="apple-mobile-web-app-title" content="發票筆記">
 <link rel="alternate" type="application/rss+xml" title="{site}" href="/feed.xml">
@@ -541,7 +543,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 """.format(base=BASE, ft=esc(full_title), desc=esc(description), url=esc(url), ogt=og_type, site=esc(SITE["name"]),
            theme=THEME_JS, ver=VER, extra=extra_head, page=page, header=header_html(path), body=body,
            footer=footer_html(), search=SEARCH_DIALOG, csp=csp, tool_assets=tool_assets,
-           canonical=canonical, robots_meta=robots_meta, og_url=og_url)
+           canonical=canonical, robots_meta=robots_meta, og_url=og_url, imgq=IMG_Q)
 
 
 def write(path, content):
@@ -848,7 +850,7 @@ def article_page(a, articles, i_order, guide=None):
         "inLanguage": "zh-Hant-TW", "mainEntityOfPage": BASE + path,
         "author": {"@type": "Organization", "name": SITE["name"]},
         "publisher": {"@type": "Organization", "name": SITE["name"]},
-        "image": BASE + "/og.png",
+        "image": BASE + "/og.png" + IMG_Q,
     }
     crumbs = [("首頁", "/"), ("教學文章", "/articles/")]
     if a["primary"]:
@@ -1096,7 +1098,14 @@ def main():
     manifest_src = os.path.join(STATIC, "site.webmanifest")
     if not os.path.isfile(manifest_src):
         raise SystemExit("缺少 static/site.webmanifest")
-    shutil.copy2(manifest_src, os.path.join(OUT, "site.webmanifest"))
+    with open(manifest_src, encoding="utf-8") as mf:
+        manifest = json.load(mf)
+    for icon_item in manifest.get("icons", []):
+        src = icon_item.get("src") or ""
+        if src.startswith("/") and "?v=" not in src:
+            icon_item["src"] = src + IMG_Q
+    with open(os.path.join(OUT, "site.webmanifest"), "w", encoding="utf-8", newline="\n") as mf:
+        json.dump(manifest, mf, ensure_ascii=False, separators=(",", ":"))
     # 只發佈前端實際需要的資料檔（白名單）；研究筆記（*.md）與其他 data/ 檔案不得進入 public/
     PUBLIC_DATA_FILES = ("api-error-codes.json",)
     data_src = os.path.join(ROOT, "data")

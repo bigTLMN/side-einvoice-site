@@ -161,6 +161,19 @@ function refDecrypt(data, key, iv) {
       assert.ok(r.ok); assert.deepStrictEqual([y(r.untaxed), y(r.tax), y(r.taxed)], [u, tax, g], "taxed " + g);
     }
   });
+  await t("fractional taxed amounts keep nonnegative tax and recompose", () => {
+    for (const modeFn of [["single", (v) => C.vatSingle(v, "taxed")], ["allow", (v) => C.vatAllowance(v, "taxed")]]) {
+      const r = modeFn[1]("0.60");
+      assert.ok(r.ok, modeFn[0]);
+      assert.ok(r.untaxed >= 0 && r.tax >= 0, modeFn[0] + " negative component");
+      assert.strictEqual(r.untaxed + r.tax, r.taxed);
+      assert.strictEqual(r.taxed, 60);
+    }
+    const o = C.vatOrder([{ name: "a", qty: "1", price: "0.60", tax: "taxed" }], { mode: "taxed" });
+    assert.ok(o.ok, JSON.stringify(o.errors));
+    assert.ok(o.items[0].untaxed >= 0 && o.items[0].tax >= 0);
+    assert.strictEqual(o.items[0].untaxed + o.items[0].tax, o.items[0].taxed);
+  });
   await t("independent half-up reference for 0..20000 (both directions)", () => {
     const hu = (num, den) => Math.floor((2 * num + den) / (2 * den)); // 以分數精確計算，避免浮點
     for (let n = 0; n <= 20000; n++) {
@@ -197,6 +210,19 @@ function refDecrypt(data, key, iv) {
     assert.ok(o.ok);
     assert.strictEqual(o.remainderIndex, 1);
     assert.strictEqual(o.items.reduce((a, i) => a + i.discountShare, 0), 700);
+  });
+  await t("small equal lines keep full discount after remainder cap", () => {
+    for (const rem of ["last", "largest"]) {
+      const o = C.vatOrder([{ price: "1" }, { price: "1" }, { price: "1" }], { discount: "2", remainderTo: rem });
+      assert.ok(o.ok, rem + " " + JSON.stringify(o.errors));
+      assert.strictEqual(o.items.reduce((a, i) => a + i.discountShareBasis, 0), 200);
+      assert.strictEqual(o.sum.discount, 200);
+      assert.strictEqual(o.sum.net, 100);
+      o.items.forEach(i => assert.ok(i.discountShare <= i.gross));
+      assert.strictEqual(o.remainderRedistributed, true);
+    }
+    const bad = C.vatOrder([{ price: "0.40" }, { price: "0.40" }, { price: "0.40" }], { discount: "1" });
+    assert.strictEqual(bad.ok, false);
   });
   await t("1-dollar rounding difference detected", () => {
     const o = C.vatOrder([{ name: "a", qty: "1", price: "30" }, { name: "b", qty: "1", price: "30" }, { name: "c", qty: "1", price: "30" }], { discount: "5" });

@@ -44,6 +44,8 @@ kbd{font-family:var(--mono);font-size:11px;line-height:1;padding:3px 5px;border:
 .ic{width:18px;height:18px;flex:none;vertical-align:-3px}
 main{display:block;min-height:60vh}
 #main:focus{outline:2px solid var(--focus);outline-offset:2px}
+#main-title{scroll-margin-top:calc(var(--hdr-h) + 24px)}
+#main-title:focus{outline:2px solid var(--focus);outline-offset:3px}
 
 /* ---------- Buttons / Badges / Chips ---------- */
 .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:var(--r-md);font-weight:600;font-size:15px;border:1px solid transparent;cursor:pointer;transition:background .2s var(--ease),border-color .2s,color .2s,transform .2s var(--ease),box-shadow .2s;white-space:nowrap;font-family:inherit}

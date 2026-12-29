@@ -1468,7 +1468,60 @@
   // 非負整數 a/b 的四捨五入（b > 0）
   function vatDivRound(a, b) { return Math.floor((2 * a + b) / (2 * b)); }
   function vatFromUntaxedCents(u) { var tax = vatDivRound(u * 5, 10000) * 100; return { untaxed: u, tax: tax, taxed: u + tax }; }
-  function vatFromTaxedCents(t) { var u = vatDivRound(t * 100, 10500) * 100; return { untaxed: u, tax: t - u, taxed: t }; }
+  function vatFromTaxedCents(t) {
+    var u = vatDivRound(t * 100, 10500) * 100;
+    // 含稅金額含小數時，未稅四捨五入到整數元可能大於含稅，改以稅額整數元回推，避免負稅額。
+    if (u > t) {
+      var tax = vatDivRound(t * 5, 10500) * 100;
+      if (tax > t) tax = 0;
+      return { untaxed: t - tax, tax: tax, taxed: t, taxFirst: true };
+    }
+    return { untaxed: u, tax: t - u, taxed: t };
+  }
+  function vatWholeDollarCap(cents) { return cents > 0 ? Math.floor(cents / 100) * 100 : 0; }
+  function vatAllocateDiscount(weights, disc, remTo) {
+    var n = weights.length, i, shares = [], allocated = 0, leftover, order = [];
+    var wTotal = weights.reduce(function (a, b) { return a + b; }, 0);
+    for (i = 0; i < n; i++) {
+      var raw = wTotal ? Math.floor(disc * weights[i] / wTotal) : 0;
+      var share = Math.floor(raw / 100) * 100;
+      var cap = vatWholeDollarCap(weights[i]);
+      if (share > cap) share = cap;
+      shares.push(share);
+      allocated += share;
+    }
+    leftover = disc - allocated;
+    var remainder = leftover;
+    var initial = shares.slice();
+    if (remTo === "largest") {
+      for (i = 0; i < n; i++) order.push(i);
+      order.sort(function (a, b) {
+        if (weights[b] !== weights[a]) return weights[b] - weights[a];
+        return a - b;
+      });
+    } else {
+      for (i = n - 1; i >= 0; i--) order.push(i);
+    }
+    var target = remainder > 0 && order.length ? order[0] : -1;
+    while (leftover >= 100) {
+      var placed = false;
+      for (var k = 0; k < order.length; k++) {
+        i = order[k];
+        if (vatWholeDollarCap(weights[i]) - shares[i] >= 100) {
+          shares[i] += 100;
+          leftover -= 100;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) break;
+    }
+    if (leftover !== 0) return { ok: false };
+    var basisTotal = shares.reduce(function (a, b) { return a + b; }, 0);
+    if (basisTotal !== disc) return { ok: false };
+    var redistributed = target >= 0 && remainder > 0 && shares[target] < initial[target] + remainder;
+    return { ok: true, shares: shares, remainder: remainder, target: target, redistributed: redistributed, initial: initial };
+  }
   function vatFmt(cents) {
     var neg = cents < 0; cents = Math.abs(cents);
     var y = Math.floor(cents / 100), f = cents % 100;
@@ -1542,32 +1595,28 @@
     var wTotal = weights.reduce(function (a, b) { return a + b; }, 0);
     if (disc > 0 && wTotal <= 0) return { ok: false, errors: ["品項金額合計為 0，無法分攤整單折扣。"], warnings: warnings };
     if (disc > wTotal) return { ok: false, errors: ["整單折扣金額（" + vatFmt(disc) + "）大於品項金額合計（" + vatFmt(wTotal) + "）。"], warnings: warnings };
-    var shares = weights.map(function (w) { return wTotal ? Math.floor(disc * w / wTotal) : 0; });
-    // 分攤以「元」為單位：先取整數元
-    shares = shares.map(function (c) { return Math.floor(c / 100) * 100; });
-    var allocated = shares.reduce(function (a, b) { return a + b; }, 0);
-    var remainder = disc - allocated;
-    var target = -1;
-    if (remainder > 0) {
-      if (remTo === "last") target = items.length - 1;
-      else { target = 0; for (var k = 1; k < weights.length; k++) if (weights[k] > weights[target]) target = k; }
-      shares[target] += remainder;
-    }
+    var alloc = disc > 0 ? vatAllocateDiscount(weights, disc, remTo) : { ok: true, shares: weights.map(function () { return 0; }), remainder: 0, target: -1, redistributed: false, initial: [] };
+    if (!alloc.ok) return { ok: false, errors: ["整單折扣無法在各品項可分攤的整數元金額內完成分攤，請調低折扣或調整品項金額。"], warnings: warnings };
+    var shares = alloc.shares, remainder = alloc.remainder, target = alloc.target, redistributed = !!alloc.redistributed, initialShares = alloc.initial || [];
+    var convertError = "";
     items.forEach(function (it, i) {
       var shareBasis = shares[i];
       // 把分攤額換回該列本身的基準
       var share = shareBasis;
       if (it.basis !== discBasis) share = it.basis === "untaxed" ? vatFromTaxedCents(shareBasis).untaxed : vatFromUntaxedCents(shareBasis).taxed;
-      if (share > it.gross) share = it.gross;
+      if (shareBasis > weights[i] || share > it.gross) convertError = "整單折扣分攤結果超過品項金額，已停止輸出以免金額短少。";
       it.discountShare = share;
       it.discountShareBasis = shareBasis;
       it.net = it.gross - share;
       var r = it.basis === "taxed" ? vatFromTaxedCents(it.net) : vatFromUntaxedCents(it.net);
       it.untaxed = r.untaxed; it.tax = r.tax; it.taxed = r.taxed;
-      it.remainderTarget = i === target;
+      it.remainderTarget = redistributed ? shares[i] > (initialShares[i] || 0) : i === target;
     });
+    if (convertError) return { ok: false, errors: [convertError], warnings: warnings };
     var sum = { gross: 0, discount: 0, net: 0, untaxed: 0, tax: 0, taxed: 0 };
     items.forEach(function (it) { sum.gross += it.gross; sum.discount += it.discountShare; sum.net += it.net; sum.untaxed += it.untaxed; sum.tax += it.tax; sum.taxed += it.taxed; });
+    var basisAllocated = items.reduce(function (a, it) { return a + it.discountShareBasis; }, 0);
+    if (basisAllocated !== disc) return { ok: false, errors: ["整單折扣分攤合計與折扣金額不一致，已停止輸出。"], warnings: warnings };
     // 總額回推：以折扣後含稅總額回推未稅與稅額
     var back = vatFromTaxedCents(sum.taxed);
     var byUntaxed = vatFromUntaxedCents(sum.untaxed);
@@ -1580,6 +1629,7 @@
     return {
       ok: true, errors: [], warnings: warnings, mode: mode, mixed: mixed, items: items,
       discount: disc, discountBasis: discBasis, remainder: remainder, remainderTo: remTo,
+      remainderRedistributed: redistributed,
       remainderIndex: target >= 0 ? items[target].index : 0,
       sum: sum, back: back, byUntaxed: byUntaxed, diff: diff, hasDiff: hasDiff
     };
@@ -1597,7 +1647,7 @@
     o.items.forEach(function (it) {
       lines.push([it.index, vatCsvCell(it.name), vatCsvCell(it.qty), vatCsvNum(it.price), it.basis === "taxed" ? "含稅" : "未稅",
         vatCsvNum(it.gross), vatCsvNum(it.discountShare), vatCsvNum(it.net), vatCsvNum(it.untaxed), vatCsvNum(it.tax), vatCsvNum(it.taxed),
-        it.remainderTarget ? "折扣分攤尾差 " + vatFmt(o.remainder) + " 元歸此列" : ""].map(function (x, i) { return i === 1 || i === 2 ? x : vatCsvCell(x); }).join(","));
+        it.remainderTarget ? (o.remainderRedistributed ? "折扣分攤尾差已改分至此列" : "折扣分攤尾差 " + vatFmt(o.remainder) + " 元歸此列") : ""].map(function (x, i) { return i === 1 || i === 2 ? x : vatCsvCell(x); }).join(","));
     });
     var s = o.sum;
     lines.push(["", "逐筆四捨五入加總", "", "", "", vatCsvNum(s.gross), vatCsvNum(s.discount), vatCsvNum(s.net), vatCsvNum(s.untaxed), vatCsvNum(s.tax), vatCsvNum(s.taxed), ""].join(","));

@@ -5,6 +5,7 @@
 用法：python3 tools/verify_app_icons.py   （請先執行 build.py）
 全部通過印出 PASS；否則列出錯誤並以非零狀態結束。
 """
+import json
 import os
 import re
 import struct
@@ -18,7 +19,8 @@ STATIC = os.path.join(ROOT, "static")
 PUBLIC = os.path.join(ROOT, "public")
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 ICO_SIZES = {16, 32, 48}
-TOUCH_HREF = "/apple-touch-icon.png?v=1"
+with open(os.path.join(ROOT, "site.json"), encoding="utf-8") as _sf:
+    TOUCH_HREF = "/apple-touch-icon.png?v=" + str(json.load(_sf).get("asset_version", "1"))
 
 errors = []
 

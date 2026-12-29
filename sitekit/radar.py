@@ -290,7 +290,7 @@ def article_ld(issue, base):
         "mainEntityOfPage": base + path,
         "author": {"@type": "Organization", "name": "台灣發票金流串接筆記"},
         "publisher": {"@type": "Organization", "name": "台灣發票金流串接筆記"},
-        "image": base + "/og.png",
+        "image": base + "/og.png?v=22",
     }
 
 
