@@ -245,7 +245,10 @@ class AssetImageHstsR6Tests(unittest.TestCase):
                 self.assertEqual(resp["status"], 200, url)
                 self.assertEqual(_header_values(resp, "Strict-Transport-Security"), [HSTS], url)
                 cache = ",".join(_header_values(resp, "Cache-Control")).lower()
-                self.assertIn("must-revalidate", cache, url)
+                if "?v=" in url:
+                    self.assertIn("must-revalidate", cache, url)
+                else:
+                    self.assertIn("no-store", cache, url)
                 self.assertNotIn("max-age=86400", cache, url)
                 etag = _header_values(resp, "ETag")
                 self.assertTrue(etag, url)

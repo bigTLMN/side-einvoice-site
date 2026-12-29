@@ -252,7 +252,7 @@ def is_compressible_type(content_type):
 
 
 SITE_HSTS = "max-age=31536000; includeSubDomains"
-STATIC_ETAG_GENERATION = 5
+STATIC_ETAG_GENERATION = 6
 _IMAGE_EXTS = (".png", ".ico", ".svg", ".jpg", ".jpeg", ".webp", ".gif")
 
 
@@ -385,9 +385,23 @@ def is_image_path(path):
     return any(lower.endswith(ext) for ext in _IMAGE_EXTS)
 
 
-def public_cache_control(path):
+def request_has_asset_version(raw_target):
+    raw = raw_target or ""
+    try:
+        query = urlsplit(raw).query
+    except ValueError:
+        query = raw.split("?", 1)[1] if "?" in raw else ""
+    for part in query.split("&"):
+        if part == "v" or part.startswith("v="):
+            return True
+    return False
+
+
+def public_cache_control(path, versioned=False):
     core = normalize_url_path(path)
     if is_image_path(path):
+        if not versioned:
+            return "no-store"
         return "public, max-age=0, must-revalidate"
     if core.startswith("/assets/"):
         return "public, max-age=86400"
@@ -1066,10 +1080,12 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Robots-Tag", "noindex, nofollow")
         else:
-            self.send_header("Cache-Control", public_cache_control(p))
+            versioned = request_has_asset_version(self._raw_request_target())
+            self.send_header("Cache-Control", public_cache_control(p, versioned=versioned))
             if is_image_path(p):
-                self.send_header("CDN-Cache-Control", "max-age=0, must-revalidate")
-                self.send_header("Cloudflare-CDN-Cache-Control", "max-age=0, must-revalidate")
+                cdn = "no-store" if not versioned else "max-age=0, must-revalidate"
+                self.send_header("CDN-Cache-Control", cdn)
+                self.send_header("Cloudflare-CDN-Cache-Control", cdn)
         super().end_headers()
 
     def _resolve(self):

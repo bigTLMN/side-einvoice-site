@@ -534,7 +534,7 @@ a:hover .acard-go .ic{transform:translateX(3px)}
 @media (max-width:640px){
   :root{--hdr-h:58px}
   :root{--gutter:18px}
-  .hdr-in{padding:0 14px;gap:10px}
+  .hdr-in,.pg-article .hdr-in{padding:0 14px;gap:10px}
   .brand{min-width:0;flex-shrink:1}
   .brand-name{font-size:14.5px}
   .hdr .brand-name-full{display:none}
@@ -588,7 +588,7 @@ a:hover .acard-go .ic{transform:translateX(3px)}
   .ftr-grid{grid-template-columns:1fr}
 }
 @media (max-width:340px){
-  .hdr-in{padding:0 10px;gap:6px}
+  .hdr-in,.pg-article .hdr-in{padding:0 10px;gap:6px}
   .hdr .brand{flex-shrink:0;min-width:max-content}
   .hdr .brand-name-short{display:none}
   .hdr .brand-name-xs{display:inline}
@@ -1390,7 +1390,7 @@ a.pv-name:hover{text-decoration:none;color:var(--text)}
 }
 @container page (max-width:640px){
   body{--hdr-h:58px;--gutter:18px}
-  .hdr-in{padding:0 14px;gap:10px}
+  .hdr-in,.pg-article .hdr-in{padding:0 14px;gap:10px}
   .brand{min-width:0;flex-shrink:1}
   .brand-name{font-size:14.5px}
   .hdr .brand-name-full{display:none}
@@ -1458,7 +1458,7 @@ a.pv-name:hover{text-decoration:none;color:var(--text)}
   .ftr-grid{grid-template-columns:1fr}
 }
 @container page (max-width:340px){
-  .hdr-in{padding:0 10px;gap:6px}
+  .hdr-in,.pg-article .hdr-in{padding:0 10px;gap:6px}
   .hdr .brand{flex-shrink:0;min-width:max-content}
   .hdr .brand-name-short{display:none}
   .hdr .brand-name-xs{display:inline}
