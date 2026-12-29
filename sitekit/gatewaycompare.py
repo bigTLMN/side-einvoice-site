@@ -258,7 +258,7 @@ def article_ld(base, site_name):
         "description": DESCRIPTION,
         "url": base + PATH,
         "mainEntityOfPage": {"@type": "WebPage", "@id": base + PATH},
-        "image": base + "/og.png?v=22",
+        "image": base + "/og.png?v=23",
         "inLanguage": "zh-Hant-TW",
         "datePublished": UPDATED,
         "dateModified": UPDATED,

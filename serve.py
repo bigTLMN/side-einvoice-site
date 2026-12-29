@@ -252,7 +252,7 @@ def is_compressible_type(content_type):
 
 
 SITE_HSTS = "max-age=31536000; includeSubDomains"
-STATIC_ETAG_GENERATION = 2
+STATIC_ETAG_GENERATION = 3
 _IMAGE_EXTS = (".png", ".ico", ".svg", ".jpg", ".jpeg", ".webp", ".gif")
 
 

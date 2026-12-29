@@ -1445,8 +1445,9 @@
 
   /* ---------- 台灣 5% 營業稅試算（金額一律以「分」為單位的整數運算，避免浮點誤差） ----------
      未稅 → 稅額：Math.round(未稅 × 0.05)（四捨五入到整數元）；含稅 → 未稅：Math.round(含稅 ÷ 1.05)。
-     輸入最多兩位小數；稅額四捨五入到整數元。 */
+     輸入最多兩位小數；稅額四捨五入到整數元。含稅金額含小數時，先把稅額四捨五入到整數元再回推未稅。 */
   var VAT_MAX_CENTS = 1e13; // 1,000 億元
+  var VAT_MAX_SAFE = 9007199254740991; // Number.MAX_SAFE_INTEGER
   function vatNormalizeGrouped(s, maxDecimals) {
     var t = String(s == null ? "" : s).trim().replace(/，/g, ",");
     if (t === "") return { empty: true, text: "" };
@@ -1469,8 +1470,14 @@
   function vatDivRound(a, b) { return Math.floor((2 * a + b) / (2 * b)); }
   function vatFromUntaxedCents(u) { var tax = vatDivRound(u * 5, 10000) * 100; return { untaxed: u, tax: tax, taxed: u + tax }; }
   function vatFromTaxedCents(t) {
+    // 含稅金額含小數時，依「稅額四捨五入到整數元」先算稅額，再以含稅減稅額回推未稅。
+    if (t % 100) {
+      var taxFrac = vatDivRound(t * 5, 10500) * 100;
+      if (taxFrac > t) taxFrac = 0;
+      return { untaxed: t - taxFrac, tax: taxFrac, taxed: t, taxFirst: true };
+    }
     var u = vatDivRound(t * 100, 10500) * 100;
-    // 含稅金額含小數時，未稅四捨五入到整數元可能大於含稅，改以稅額整數元回推，避免負稅額。
+    // 未稅四捨五入到整數元若大於含稅，改以稅額整數元回推，避免負稅額。
     if (u > t) {
       var tax = vatDivRound(t * 5, 10500) * 100;
       if (tax > t) tax = 0;
@@ -1549,7 +1556,13 @@
     var t = g.text;
     if (t == null || !/^\d+(\.\d{1,3})?$/.test(t)) return { ok: false, msg: "數量必須是 0 以上的數字，最多三位小數；千分位須每三位一組，例如 1,000。" };
     var p = t.split(".");
-    return { ok: true, milli: Number(p[0]) * 1000 + (p[1] ? Number((p[1] + "00").slice(0, 3)) : 0) };
+    var whole = Number(p[0]);
+    var frac = p[1] ? Number((p[1] + "00").slice(0, 3)) : 0;
+    var milli = whole * 1000 + frac;
+    if (!isFinite(whole) || !isFinite(milli) || milli > VAT_MAX_SAFE) {
+      return { ok: false, msg: "數量超過可計算的上限。" };
+    }
+    return { ok: true, milli: milli };
   }
   /* 多品項：rows = [{name, qty, price, tax}]，tax 為 "untaxed"／"taxed"（省略時用 opts.mode）。
      opts: { mode: "untaxed"|"taxed", discount: 整單折扣金額（與品項金額同一含稅／未稅基準；混合基準時須指定 discountBasis）,
@@ -1567,8 +1580,13 @@
       if (!q.ok) errors.push("第 " + n + " 列：" + q.msg);
       if (!p.ok) errors.push("第 " + n + " 列：" + p.msg);
       if (!q.ok || !p.ok) return;
-      var gross = vatDivRound(q.milli * p.cents, 1000);
-      if (gross > VAT_MAX_CENTS) { errors.push("第 " + n + " 列：數量 × 單價超過可計算的上限。"); return; }
+      var product = q.milli * p.cents;
+      if (!isFinite(q.milli) || !isFinite(p.cents) || !isFinite(product) || product > VAT_MAX_SAFE) {
+        errors.push("第 " + n + " 列：數量或數量 × 單價超過可計算的上限。");
+        return;
+      }
+      var gross = vatDivRound(product, 1000);
+      if (!isFinite(gross) || gross > VAT_MAX_CENTS) { errors.push("第 " + n + " 列：數量 × 單價超過可計算的上限。"); return; }
       var basis = row.tax === "taxed" || row.tax === "untaxed" ? row.tax : mode;
       items.push({ index: n, name: name, qty: qtyS === "" ? "1" : qtyS, price: p.cents, gross: gross, basis: basis, rounded: gross !== Math.round(q.milli * p.cents / 1000) ? false : (q.milli * p.cents) % 1000 !== 0 });
     });
@@ -1614,7 +1632,7 @@
     });
     if (convertError) return { ok: false, errors: [convertError], warnings: warnings };
     var sum = { gross: 0, discount: 0, net: 0, untaxed: 0, tax: 0, taxed: 0 };
-    items.forEach(function (it) { sum.gross += it.gross; sum.discount += it.discountShare; sum.net += it.net; sum.untaxed += it.untaxed; sum.tax += it.tax; sum.taxed += it.taxed; });
+    items.forEach(function (it) { sum.gross += it.gross; sum.discount += it.discountShareBasis; sum.net += it.net; sum.untaxed += it.untaxed; sum.tax += it.tax; sum.taxed += it.taxed; });
     var basisAllocated = items.reduce(function (a, it) { return a + it.discountShareBasis; }, 0);
     if (basisAllocated !== disc) return { ok: false, errors: ["整單折扣分攤合計與折扣金額不一致，已停止輸出。"], warnings: warnings };
     // 總額回推：以折扣後含稅總額回推未稅與稅額
@@ -1643,6 +1661,8 @@
   function vatCsvNum(c) { var s = (c / 100).toFixed(2); return s.replace(/\.00$/, "").replace(/(\.\d)0$/, "$1"); }
   function vatOrderCsv(o) {
     if (!o || !o.ok) return "";
+    var s0 = o.sum || {};
+    if (![s0.gross, s0.discount, s0.net, s0.untaxed, s0.tax, s0.taxed].every(function (n) { return isFinite(n); })) return "";
     var lines = [["項次", "品名", "數量", "單價", "金額基準", "金額", "分攤折扣", "折扣後金額", "未稅金額", "稅額", "含稅金額", "備註"].join(",")];
     o.items.forEach(function (it) {
       lines.push([it.index, vatCsvCell(it.name), vatCsvCell(it.qty), vatCsvNum(it.price), it.basis === "taxed" ? "含稅" : "未稅",

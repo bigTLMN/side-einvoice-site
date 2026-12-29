@@ -2001,7 +2001,7 @@
         renderSimple(r, isAllow ? ["折讓未稅金額", "折讓稅額 5%", "折讓含稅金額"] : ["未稅金額", "營業稅 5%", "含稅金額"]);
         var how = r.mode === "taxed"
           ? (r.taxFirst
-            ? "含稅 " + C.vatFmt(r.input) + "（含稅金額含小數，未稅四捨五入會超過含稅）→ 稅額 = 四捨五入(" + C.vatFmt(r.input) + " × 0.05 ÷ 1.05) = " + C.vatFmt(r.tax) + "；未稅 = 含稅 − 稅額 = " + C.vatFmt(r.untaxed) + "。"
+            ? "含稅 " + C.vatFmt(r.input) + "（含稅金額含小數，稅額四捨五入到整數元）→ 稅額 = 四捨五入(" + C.vatFmt(r.input) + " × 0.05 ÷ 1.05) = " + C.vatFmt(r.tax) + "；未稅 = 含稅 − 稅額 = " + C.vatFmt(r.untaxed) + "。"
             : "含稅 " + C.vatFmt(r.input) + " → 未稅 = 四捨五入(" + C.vatFmt(r.input) + " ÷ 1.05) = " + C.vatFmt(r.untaxed) + "；稅額 = 含稅 − 未稅 = " + C.vatFmt(r.tax) + "。")
           : "未稅 " + C.vatFmt(r.input) + " → 稅額 = 四捨五入(" + C.vatFmt(r.input) + " × 0.05) = " + C.vatFmt(r.tax) + "；含稅 = 未稅 ＋ 稅額 = " + C.vatFmt(r.taxed) + "。";
         verdict(tool, "ok", (isAllow ? "折讓試算完成。" : "換算完成。") + how);
@@ -2010,7 +2010,8 @@
       var rows = readRows();
       var any = rows.some(function (x) { return x.name.trim() || x.qty.trim() || x.price.trim(); });
       if (!any) { showResult(tool, false); return; }
-      var o = C.vatOrder(rows, { mode: radio("vat-order-mode", "untaxed"), discount: $("#vat-discount").value, remainderTo: $("#vat-remainder").value });
+      var orderMode = radio("vat-order-mode", "untaxed");
+      var o = C.vatOrder(rows, { mode: orderMode, discount: $("#vat-discount").value, discountBasis: orderMode, remainderTo: $("#vat-remainder").value });
       if (!o.ok) { setMsgs(tool, o.errors, o.warnings); return; }
       setMsgs(tool, [], o.warnings);
       tool.lastOrder = o;
