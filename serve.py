@@ -11,6 +11,7 @@ import email.utils
 import gzip
 import http.client
 import io
+import json
 import os
 import posixpath
 import re
@@ -20,7 +21,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 import events_ingest
 
@@ -578,6 +579,7 @@ _MEMBER_SHELL_STYLE = (
     ".tmf-m-foot a,.tmf-m-check a{outline-offset:2px}"
     "a:focus-visible,button:focus-visible,input:focus-visible{"
     "outline:2px solid #14B8A6;outline-offset:2px}"
+    "#main:focus{outline:2px solid #14B8A6;outline-offset:2px}"
     "@media (max-width:640px){.tmf-m-nav a[href='/articles/'],.tmf-m-nav a[href='/tools/']{display:none}}"
     "</style>"
 )
@@ -595,6 +597,7 @@ a.tmf-m-brand{color:inherit;text-decoration:none;min-height:44px;display:inline-
 .tmf-m-check a{white-space:nowrap}
 .tmf-m-pill,.tmf-m-btn,.tmf-m-toggle{min-height:44px;box-sizing:border-box}
 a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #14B8A6;outline-offset:2px}
+#main:focus{outline:2px solid #14B8A6;outline-offset:2px}
 @media (max-width:640px){.tmf-m-nav a[href='/articles/'],.tmf-m-nav a[href='/tools/']{display:none}}
 """
 
@@ -647,8 +650,8 @@ def rewrite_member_html(text):
         return text
     if 'id="tmf-m-site-shell"' not in text and "</head>" in text:
         text = text.replace("</head>", _MEMBER_SHELL_STYLE + "\n</head>", 1)
-    text = text.replace('href="/_member/member.css"', 'href="/_member/member.css?v=2"')
-    text = text.replace('src="/_member/member.js"', 'src="/_member/member.js?v=3"')
+    text = text.replace('href="/_member/member.css"', 'href="/_member/member.css?v=3"')
+    text = text.replace('src="/_member/member.js"', 'src="/_member/member.js?v=4"')
     if "跳到主要內容" not in text:
         text = re.sub(
             r"(<body\b[^>]*>)",
@@ -707,7 +710,7 @@ def rewrite_member_js(text):
     new_catch = (
         "    }).catch(function (err) {\n"
         '      if (err && (err.name === "AbortError" || err.name === "TimeoutError")) return state.me;\n'
-        "      state.me = { authenticated: false, demo_admin_enabled: true };\n"
+        "      state.me = { authenticated: false };\n"
         "      renderSlot();\n"
         "      return state.me;\n"
         "    });"
@@ -749,7 +752,6 @@ def rewrite_member_js(text):
         if "tmfScheduleMe" in text and "function tmfScheduleMe" not in text:
             helper = (
                 "  function tmfScheduleMe(pageName) {\n"
-                "    var wait = (pageName === \"account\" || pageName === \"result\") ? 0 : 280;\n"
                 "    var cancelled = false;\n"
                 "    var tid = 0;\n"
                 "    function runMe() {\n"
@@ -759,15 +761,24 @@ def rewrite_member_js(text):
                 "        if (pageName === \"result\" && typeof loadResult === \"function\") loadResult();\n"
                 "      });\n"
                 "    }\n"
-                "    if (!wait) { runMe(); return; }\n"
-                "    tid = window.setTimeout(runMe, wait);\n"
+                "    function arm() {\n"
+                "      if (cancelled) return;\n"
+                "      tid = window.setTimeout(runMe, 1600);\n"
+                "    }\n"
                 "    window.addEventListener(\"pagehide\", function () {\n"
                 "      cancelled = true;\n"
                 "      window.clearTimeout(tid);\n"
                 "    });\n"
+                "    if (pageName === \"account\" || pageName === \"result\") { runMe(); return; }\n"
+                "    if (document.readyState === \"complete\") arm();\n"
+                "    else window.addEventListener(\"load\", arm);\n"
                 "  }\n"
             )
             text = text.replace("  function boot() {", helper + "  function boot() {", 1)
+    text = text.replace(
+        "{ authenticated: false, demo_admin_enabled: true }",
+        "{ authenticated: false }",
+    )
     return text
 
 
@@ -782,12 +793,73 @@ def rewrite_member_css(text):
     return text
 
 
+def rewrite_auth_me_body(path, headers, body):
+    """未登入的 /api/auth/me 只回傳判斷登入狀態所需欄位。"""
+    core = (path or "").split("?", 1)[0].rstrip("/") or "/"
+    if core != "/api/auth/me" or not body:
+        return body
+    raw = bytes(body)
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, TypeError):
+        return raw
+    if not isinstance(data, dict) or data.get("authenticated") is not False:
+        return raw
+    cleaned = {"authenticated": False}
+    return json.dumps(cleaned, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _is_member_account_path(path):
+    core = (path or "").split("?", 1)[0]
+    return core in ("/member/account", "/member/account/")
+
+
+def member_session_authenticated(headers):
+    """Return True/False when known, or None if the auth check cannot complete."""
+    cookie = ""
+    if headers is not None and hasattr(headers, "get"):
+        cookie = headers.get("Cookie") or ""
+    if not str(cookie).strip():
+        return False
+    conn = None
+    try:
+        conn = http.client.HTTPSConnection(AUTH_HOST, AUTH_PORT, timeout=AUTH_TIMEOUT)
+        conn.request(
+            "GET",
+            "/api/auth/me",
+            headers={
+                "Host": AUTH_HOST,
+                "X-TMF-Site": SITE_CODE,
+                "X-Forwarded-Host": FORWARDED_HOST,
+                "X-Forwarded-Proto": "https",
+                "Accept": "application/json",
+                "Accept-Encoding": "identity",
+                "Cookie": cookie,
+            },
+        )
+        resp = conn.getresponse()
+        raw = resp.read(65536)
+        data = json.loads(raw.decode("utf-8"))
+        return bool(isinstance(data, dict) and data.get("authenticated") is True)
+    except (OSError, ValueError, TypeError, http.client.HTTPException):
+        return None
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
 def rewrite_proxied_member_body(path, headers, body):
     """改寫代理回來的會員 HTML／JS／CSS，並去掉公開測試帳密提示。"""
     if not body:
         return body
     raw = bytes(body)
     core = (path or "").split("?", 1)[0]
+    rewritten_me = rewrite_auth_me_body(core, headers, raw)
+    if rewritten_me != raw or core.rstrip("/") == "/api/auth/me":
+        return rewritten_me
     if _looks_like_html(headers, raw):
         stripped = strip_public_member_test_hints(path, headers, raw)
         try:
@@ -946,7 +1018,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Strict-Transport-Security", "max-age=31536000")
+        self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         # 與工具頁 meta CSP 對齊（HTTP 另含 frame-ancestors）；全站送出
         if p.startswith("/tools"):
@@ -1361,8 +1433,20 @@ class Handler(SimpleHTTPRequestHandler):
         if parsed is None or _validate_proxy_request_path(raw) is None:
             self._send_proxy_error(400, "Bad Request")
             return True
+        if self.command in ("GET", "HEAD") and _is_member_account_path(path):
+            authed = member_session_authenticated(self.headers)
+            if authed is False:
+                self._send_guest_account_redirect()
+                return True
         self._proxy_to_auth(parsed)
         return True
+
+    def _send_guest_account_redirect(self):
+        location = "/member/login?next=" + quote("/member/account", safe="")
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def _read_proxy_body(self):
         te_headers = self.headers.get_all("Transfer-Encoding")

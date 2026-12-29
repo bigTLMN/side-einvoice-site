@@ -514,7 +514,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <meta name="color-scheme" content="light dark">
 {csp}{theme}
 <link rel="stylesheet" href="/assets/style.css?v={ver}">
-<link rel="stylesheet" href="/_member/member.css?v=2">
+<link rel="stylesheet" href="/_member/member.css?v=3">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -525,7 +525,7 @@ def layout(title, description, path, body, og_type="website", extra_head="", pag
 <link rel="alternate" type="application/rss+xml" title="{site} API 異動雷達" href="/radar/feed.xml">
 <script src="/assets/app.js?v={ver}" defer></script>
 <script src="/assets/track.js?v={ver}" defer></script>
-<script src="/_member/member.js?v=3" defer data-site="einvoice"></script>
+<script src="/_member/member.js?v=4" defer data-site="einvoice"></script>
 {tool_assets}
 {extra}
 </head>

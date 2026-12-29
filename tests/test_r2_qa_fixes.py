@@ -297,7 +297,11 @@ class LiveServerR2Tests(unittest.TestCase):
 
     def _assert_site_security_headers(self, resp, path):
         self.assertEqual(_header_values(resp, "X-Frame-Options"), ["DENY"], path)
-        self.assertEqual(_header_values(resp, "Strict-Transport-Security"), ["max-age=31536000"], path)
+        self.assertEqual(
+            _header_values(resp, "Strict-Transport-Security"),
+            ["max-age=31536000; includeSubDomains"],
+            path,
+        )
         self.assertTrue(_header_values(resp, "Permissions-Policy"), path)
         csp = _header_values(resp, "Content-Security-Policy")
         self.assertEqual(len(csp), 1, path)
