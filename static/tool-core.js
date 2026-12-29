@@ -1447,10 +1447,20 @@
      未稅 → 稅額：Math.round(未稅 × 0.05)（四捨五入到整數元）；含稅 → 未稅：Math.round(含稅 ÷ 1.05)。
      輸入最多兩位小數；稅額四捨五入到整數元。 */
   var VAT_MAX_CENTS = 1e13; // 1,000 億元
+  function vatNormalizeGrouped(s, maxDecimals) {
+    var t = String(s == null ? "" : s).trim().replace(/，/g, ",");
+    if (t === "") return { empty: true, text: "" };
+    var dec = maxDecimals > 0 ? "(?:\\.\\d{1," + maxDecimals + "})?" : "";
+    var grouped = new RegExp("^\\d{1,3}(,\\d{3})+" + dec + "$");
+    var plain = new RegExp("^\\d+" + dec + "$");
+    if (!grouped.test(t) && !plain.test(t)) return { empty: false, text: null };
+    return { empty: false, text: t.replace(/,/g, "") };
+  }
   function vatParseAmount(s, label) {
-    var t = String(s == null ? "" : s).trim().replace(/[,，]/g, "");
-    if (t === "") return { ok: false, empty: true, msg: "請輸入" + label + "。" };
-    if (!/^\d+(\.\d{1,2})?$/.test(t)) return { ok: false, msg: label + "必須是 0 以上的數字，最多兩位小數（可含千分位逗號）。" };
+    var g = vatNormalizeGrouped(s, 2);
+    if (g.empty) return { ok: false, empty: true, msg: "請輸入" + label + "。" };
+    var t = g.text;
+    if (t == null || !/^\d+(\.\d{1,2})?$/.test(t)) return { ok: false, msg: label + "必須是 0 以上的數字，最多兩位小數；千分位須每三位一組，例如 1,000。" };
     var p = t.split("."), cents = Number(p[0]) * 100 + (p[1] ? Number((p[1] + "0").slice(0, 2)) : 0);
     if (!(cents <= VAT_MAX_CENTS)) return { ok: false, msg: label + "超過可計算的上限（1,000 億元）。" };
     return { ok: true, cents: cents, text: t };
@@ -1481,9 +1491,10 @@
     return r;
   }
   function vatParseQty(s) {
-    var t = String(s == null ? "" : s).trim().replace(/[,，]/g, "");
-    if (t === "") return { ok: false, msg: "數量不可空白。" };
-    if (!/^\d+(\.\d{1,3})?$/.test(t)) return { ok: false, msg: "數量必須是 0 以上的數字，最多三位小數。" };
+    var g = vatNormalizeGrouped(s, 3);
+    if (g.empty) return { ok: false, msg: "數量不可空白。" };
+    var t = g.text;
+    if (t == null || !/^\d+(\.\d{1,3})?$/.test(t)) return { ok: false, msg: "數量必須是 0 以上的數字，最多三位小數；千分位須每三位一組，例如 1,000。" };
     var p = t.split(".");
     return { ok: true, milli: Number(p[0]) * 1000 + (p[1] ? Number((p[1] + "00").slice(0, 3)) : 0) };
   }

@@ -548,7 +548,7 @@ def jsonfmt_widget():
         '<div class="tk-notes" data-notes hidden></div>'])
     footer = ('<p class="tk-disclaimer"><strong>注意：</strong>本工具以保留原始 token 的方式格式化（含長整數原文），'
               '不會用 JSON.parse→stringify 默默改寫數字。若偵測到重複鍵名或會被 JavaScript Number 改寫的數字，會顯示警告；'
-              '有損數字時不會宣稱「完全無損」。非法 JSON 不會自動修正。</p>')
+              '若數字可能被其他程式改寫，會顯示警告。非法 JSON 不會自動修正。</p>')
     widget = '<div class="tk" data-tool="jsonfmt"><div class="tk-grid">%s%s</div></div>' % (
         input_panel("jf-in-h", "輸入", "", body),
         output_panel("jf-out-h", "結果", "貼上 JSON 後按「格式化」或「壓縮」。", result, footer))

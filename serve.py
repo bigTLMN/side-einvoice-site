@@ -13,6 +13,7 @@ import http.client
 import io
 import os
 import posixpath
+import re
 import socket
 import sys
 import threading
@@ -511,6 +512,43 @@ def _header_present(headers, name):
 def _all_header_values(headers, name):
     values = _header_get_all(headers, name)
     return [str(v) for v in values] if values else []
+
+
+_MEMBER_HINT_P_RE = re.compile(
+    r'<p\b[^>]*\bclass\s*=\s*["\'][^"\']*\btmf-m-hint\b[^"\']*["\'][^>]*>\s*'
+    r'測試期間可使用[^<]*</p>\s*',
+    re.I,
+)
+_MEMBER_HINT_TEXT_RE = re.compile(r'測試期間可使用\s+\S+\s*/\s*\S+\s*登入。?')
+
+
+def _header_content_types(headers):
+    if headers is None:
+        return []
+    if isinstance(headers, (list, tuple)):
+        return [str(v) for k, v in headers if str(k).lower() == "content-type"]
+    return _all_header_values(headers, "Content-Type")
+
+
+def strip_public_member_test_hints(path, headers, body):
+    """Remove public demo credential hints from proxied member HTML."""
+    if not body:
+        return body
+    ctypes = _header_content_types(headers)
+    ctype = (ctypes[0] if ctypes else "").lower()
+    raw = bytes(body)
+    looks_html = "html" in ctype or raw.lstrip()[:15].lower().startswith((b"<!doctype html", b"<html"))
+    if not looks_html:
+        return body
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return body
+    new = _MEMBER_HINT_P_RE.sub("", text)
+    new = _MEMBER_HINT_TEXT_RE.sub("", new)
+    if new == text:
+        return body
+    return new.encode("utf-8")
 
 
 def member_static_cache_key(method, raw_target, parsed, headers):
@@ -1193,6 +1231,7 @@ class Handler(SimpleHTTPRequestHandler):
         skip = set(HOP_BY_HOP)
         response_hop_by_hop = self._connection_tokens(resp)
         skip.update(response_hop_by_hop)
+        body = strip_public_member_test_hints(path, getattr(resp, "headers", None), body)
         cookies = resp.headers.get_all("Set-Cookie") if hasattr(resp.headers, "get_all") else None
         force_no_store = _force_no_store(path) or bool(cookies)
         if force_no_store:

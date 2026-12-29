@@ -402,7 +402,7 @@ def header_html(path):
     mnav = "".join(nav) + '<a href="/about/"%s>關於與聯絡</a>' % (' aria-current="page"' if path == "/about/" else "")
     return """<a class="skip" href="#main">跳到主要內容</a>
 <header class="hdr" data-hdr><div class="hdr-in">
-<a class="brand" href="/">{logo}<span class="brand-name">{site}</span></a>
+<a class="brand" href="/">{logo}<span class="brand-name"><span class="brand-name-full">{site}</span><span class="brand-name-short">台灣發票筆記</span></span></a>
 <nav class="nav" aria-label="主選單">{nav}</nav>
 <span data-tmf-member-slot></span>
 <div class="hdr-act">

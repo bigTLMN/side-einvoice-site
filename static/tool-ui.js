@@ -1151,7 +1151,7 @@
     function warnFrom(f) {
       var w = [];
       if (f.dupKeys && f.dupKeys.length) w.push("偵測到重複鍵名：" + f.dupKeys.slice(0, 8).join("、") + (f.dupKeys.length > 8 ? "…" : "") + "。輸出依原文保留，但許多解析器只取最後一個。");
-      if (f.lossyNumbers && f.lossyNumbers.length) w.push("部分數字無法被 JavaScript Number 無損表示（路徑：" + f.lossyNumbers.slice(0, 6).join("、") + (f.lossyNumbers.length > 6 ? "…" : "") + "）。輸出仍保留原文 token，請勿宣稱對所有語言完全無損。");
+      if (f.lossyNumbers && f.lossyNumbers.length) w.push("部分數字無法被 JavaScript Number 無損表示（路徑：" + f.lossyNumbers.slice(0, 6).join("、") + (f.lossyNumbers.length > 6 ? "…" : "") + "）。輸出仍保留原文 token。下游程式可能改寫長整數，識別碼建議以字串傳遞。");
       if (f.loneSurrogates && f.loneSurrogates.length) w.push("含有未成對的代理字元，UTF-8 轉換可能有損。");
       return w;
     }

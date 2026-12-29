@@ -122,11 +122,15 @@
   }
   var TIER_LABEL = { 1: "標題符合", 2: "API／關鍵字", 3: "章節符合", 4: "內文符合" };
   var flat = [];
+  function summarizeQuery(raw) {
+    var s = String(raw == null ? "" : raw);
+    return s.length > 48 ? s.slice(0, 48) + "…" : s;
+  }
   function render() {
     var raw = q.value; var terms = raw.trim().split(/\s+/).filter(Boolean);
     if (sdClear) sdClear.hidden = !raw;
     results = search(raw); sel = 0; flat = [];
-    if (!results.length) { list.innerHTML = '<li class="sd-empty" role="presentation">找不到「' + esc(raw) + '」相關的內容，換個關鍵字試試。</li>'; q.removeAttribute("aria-activedescendant"); return; }
+    if (!results.length) { list.innerHTML = '<li class="sd-empty" role="presentation">找不到「' + esc(summarizeQuery(raw)) + '」相關的內容，換個關鍵字試試。</li>'; q.removeAttribute("aria-activedescendant"); return; }
     var html = [], arts = results.filter(function (r) { return !r.topic && !r.tool; });
     var toolHits = results.filter(function (r) { return r.tool; });
     var cats = results.filter(function (r) { return r.topic; });

@@ -165,9 +165,16 @@
     };
   }
 
+  function parseGroupedInteger(raw) {
+    var s = String(raw == null ? "" : raw).trim().replace(/，/g, ",");
+    if (!s) return null;
+    if (!/^\d{1,3}(,\d{3})+$/.test(s) && !/^\d+$/.test(s)) return null;
+    return s.replace(/,/g, "");
+  }
+
   function parseVolume(raw) {
-    var s = String(raw == null ? "" : raw).replace(/[,，\s]/g, "");
-    if (!/^\d+$/.test(s)) return null;
+    var s = parseGroupedInteger(raw);
+    if (s == null || !/^\d+$/.test(s)) return null;
     var n = parseInt(s, 10);
     if (!isFinite(n) || n < 0 || n > MAX_VOLUME) return null;
     return n;
@@ -247,8 +254,11 @@
       });
       if (v == null) {
         err.hidden = false;
-        err.textContent = "請輸入 0 到 " + fmt(MAX_VOLUME) + " 之間的整數張數。";
+        err.textContent = "請輸入 0 到 " + fmt(MAX_VOLUME) + " 之間的整數張數；千分位須每三位一組，例如 1,000。";
         input.setAttribute("aria-invalid", "true");
+        if (out) out.innerHTML = "";
+        if (summary) summary.textContent = "";
+        if (guide) guide.innerHTML = "";
         return;
       }
       err.hidden = true;

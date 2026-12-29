@@ -13,7 +13,7 @@
 .tk-privacy-h{margin:0 0 2px;font-weight:700;color:var(--c-tip);font-size:14px}
 .tk-privacy-lead{margin:0;color:var(--text)}
 .tk-privacy-more{margin-top:6px}
-.tk-privacy-more summary{cursor:pointer;color:var(--link);font-weight:600;width:max-content;max-width:100%}
+.tk-privacy-more summary{cursor:pointer;color:var(--link);font-weight:600;width:max-content;max-width:100%;min-height:44px;display:inline-flex;align-items:center;padding:10px 4px 10px 0;box-sizing:border-box}
 .tk-privacy-more ul{margin:8px 0 2px;padding-left:1.2em;color:var(--text-2)}
 .tk-privacy-more li+li{margin-top:4px}
 

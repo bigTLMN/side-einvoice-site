@@ -213,6 +213,28 @@ class MemberStaticCacheTests(unittest.TestCase):
             )
         )
 
+    def test_login_html_strips_demo_credentials(self):
+        html = (
+            "<!DOCTYPE html><html><body>"
+            "<h1>登入會員</h1>"
+            "<p class=\"tmf-m-hint\" role=\"status\">測試期間可使用 admin / admin 登入。</p>"
+            "<form data-tmf-form=\"login\"></form>"
+            "</body></html>"
+        ).encode("utf-8")
+        with self.state.lock:
+            self.state.routes["/member/login"] = (
+                200,
+                [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store")],
+                html,
+            )
+        resp = self.request("GET", "/member/login?next=%2Farticles%2F")
+        self.assertEqual(resp["status"], 200)
+        self.assertNotIn("admin / admin".encode("utf-8"), resp["body"])
+        self.assertNotIn("測試期間可使用".encode("utf-8"), resp["body"])
+        self.assertIn("登入會員".encode("utf-8"), resp["body"])
+        self.assertEqual(self.hv(resp, "Cache-Control"), ["no-store"])
+        self.assertEqual(self.hv(resp, "Content-Length"), [str(len(resp["body"]))])
+
     def test_auth_and_dynamic_paths_always_bypass(self):
         paths = (
             "/_member/api/session",

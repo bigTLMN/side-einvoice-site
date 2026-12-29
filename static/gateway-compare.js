@@ -45,7 +45,10 @@
 
   function parseNumber(text) {
     if (text === null || text === undefined) return null;
-    var s = String(text).replace(/[,，\s]/g, "").replace(/^NT\$?/i, "");
+    var s = String(text).trim().replace(/，/g, ",").replace(/^NT\$?/i, "").trim();
+    if (!s) return null;
+    if (!/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) && !/^\d+(\.\d+)?$/.test(s)) return null;
+    s = s.replace(/,/g, "");
     if (!/^\d+(\.\d+)?$/.test(s)) return null;
     var n = Number(s);
     return isFinite(n) ? n : null;
@@ -192,6 +195,15 @@
       errEl.textContent = msg;
       errEl.hidden = false;
       amountEl.setAttribute("aria-invalid", "true");
+      ["ecpay-monthly", "ecpay-annual", "ecpay-rate", "neweb-monthly", "neweb-annual", "neweb-rate", "diff-monthly", "diff-annual"].forEach(function (name) {
+        var el = out(name);
+        if (el) el.textContent = "—";
+      });
+      var diffEl = out("diff");
+      if (diffEl) diffEl.textContent = "輸入修正前暫停試算。";
+      if (summaryEl) summaryEl.textContent = "";
+      var tbody = box.querySelector("[data-gw-breakdown] tbody");
+      if (tbody) tbody.innerHTML = "";
     }
 
     function render() {
@@ -200,13 +212,18 @@
       errEl.hidden = true;
       amountEl.removeAttribute("aria-invalid");
       countEl.removeAttribute("aria-invalid");
-      if (amount === null || amount < 0 || amount > MAX_AMOUNT) {
+      if (amount === null) {
+        countEl.removeAttribute("aria-invalid");
+        fail("請輸入正確的月交易額；千分位須每三位一組，例如 1,000。");
+        return;
+      }
+      if (amount < 0 || amount > MAX_AMOUNT) {
         countEl.removeAttribute("aria-invalid");
         fail("請輸入 0～1,000,000,000 之間的月交易額（新台幣）。");
         return;
       }
       if (count === null || count < 1 || count > MAX_COUNT || Math.floor(count) !== count) {
-        fail("請輸入 1～1,000,000 之間的整數月交易筆數。");
+        fail("請輸入 1～1,000,000 之間的整數月交易筆數；千分位須每三位一組，例如 1,000。");
         countEl.setAttribute("aria-invalid", "true");
         amountEl.removeAttribute("aria-invalid");
         return;
