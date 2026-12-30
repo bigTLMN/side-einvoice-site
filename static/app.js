@@ -251,6 +251,7 @@
   if (q) {
     q.addEventListener("input", function () { expanded = {}; if (index) render(); });
     q.addEventListener("keydown", function (e) {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
       else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
       else if (e.key === "Enter") { if (flat[sel]) { e.preventDefault(); activate(sel); } }
@@ -367,7 +368,9 @@
     var state = { topic: "", provider: "", lang: "" };
     var CTX = {}; try { CTX = JSON.parse(($("#kb-ctx-data") || {}).textContent || "{}"); } catch (e) {}
     var params = new URLSearchParams(location.search);
-    ["topic", "provider", "lang"].forEach(function (k) { if (params.get(k)) state[k] = params.get(k); });
+    var topic = params.get("topic");
+    if (topic && Object.prototype.hasOwnProperty.call(CTX, topic)) state.topic = topic;
+    ["provider", "lang"].forEach(function (k) { if (params.get(k)) state[k] = params.get(k); });
     if (params.get("q")) kq.value = params.get("q");
     if (params.get("sort") === "date") sortSel.value = "date";
     var h1 = $("#kb-h1"), lead = $("#kb-lead"), stats = $("#kb-stats"), back = $("[data-kb-back]"), kbpBody = $("#kbp-body"), kbpH = $("#kbp-h"), kbpEy = $("#kbp-eyebrow"), kbpAll = $("[data-kbp-all]");
