@@ -75,6 +75,7 @@
     });
     d.addEventListener("keydown", function (e) {
       if (!menuIsOpen() || e.key !== "Tab") return;
+      if (sd && !sd.hidden) return;
       var f = menuFocusables();
       if (!f.length) return;
       var i = f.indexOf(d.activeElement);
@@ -229,7 +230,9 @@
   }
   function openSearch(prefill) {
     if (!sd) return;
-    lastFocus = d.activeElement; sd.hidden = false; d.body.style.overflow = "hidden"; expanded = {};
+    if (menuIsOpen()) { closeMenu(); lastFocus = mbtn; }
+    else lastFocus = d.activeElement;
+    sd.hidden = false; d.body.style.overflow = "hidden"; expanded = {};
     if (typeof prefill === "string") q.value = prefill;
     q.focus(); q.select();
     if (sdClear) sdClear.hidden = !q.value;
@@ -370,7 +373,12 @@
     var params = new URLSearchParams(location.search);
     var topic = params.get("topic");
     if (topic && Object.prototype.hasOwnProperty.call(CTX, topic)) state.topic = topic;
-    ["provider", "lang"].forEach(function (k) { if (params.get(k)) state[k] = params.get(k); });
+    ["provider", "lang"].forEach(function (k) {
+      var v = params.get(k);
+      if (!v) return;
+      var allowed = $$('.fchip[data-filter="' + k + '"]').some(function (b) { return b.getAttribute("data-value") === v; });
+      if (allowed) state[k] = v;
+    });
     if (params.get("q")) kq.value = params.get("q");
     if (params.get("sort") === "date") sortSel.value = "date";
     var h1 = $("#kb-h1"), lead = $("#kb-lead"), stats = $("#kb-stats"), back = $("[data-kb-back]"), kbpBody = $("#kbp-body"), kbpH = $("#kbp-h"), kbpEy = $("#kbp-eyebrow"), kbpAll = $("[data-kbp-all]");

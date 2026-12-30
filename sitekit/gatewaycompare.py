@@ -70,7 +70,7 @@ def body():
     mix_fields = "".join(
         '<label class="gw-mix-l" for="gw-mix-%s"><span>%s</span>'
         '<span class="fc-input-row"><input id="gw-mix-%s" class="fc-input gw-mix-in" type="text" inputmode="decimal" '
-        'autocomplete="off" value="%s"><span class="fc-unit">%%</span></span></label>' % (k, label, k, v)
+        'autocomplete="off" value="%s" aria-describedby="gw-error"><span class="fc-unit">%%</span></span></label>' % (k, label, k, v)
         for k, label, v in (
             ("credit", "國內信用卡", "60"),
             ("atm", "ATM", "20"),
@@ -119,7 +119,7 @@ def body():
 <option value="applepay">Apple Pay</option>
 <option value="mix">混合情境（自訂比例）</option>
 </select>
-<div class="gw-mix" id="gw-mix" hidden>
+<div class="gw-mix" id="gw-mix" hidden role="group" aria-describedby="gw-error">
 <p class="fc-hint">依「筆數」比例分配，合計需為 100%%。</p>
 <div class="gw-mix-grid">%(mix_fields)s</div>
 </div>

@@ -173,6 +173,9 @@
     if (x === null) return "—";
     return (x * 100).toFixed(2) + "%";
   }
+  function fmtMixTotal(total) {
+    return total.toFixed(3).replace(/\.?0+$/, "");
+  }
 
   var LABELS = { credit: "國內信用卡（一次付清）", atm: "ATM", cvs_code: "超商代碼", cvs_barcode: "超商條碼", applepay: "Apple Pay" };
 
@@ -190,11 +193,27 @@
     var summaryEl = document.getElementById("gw-summary");
     var mixInputs = MIX_KEYS.map(function (k) { return document.getElementById("gw-mix-" + k); });
     var out = function (name) { return box.querySelector('[data-gw-out="' + name + '"]'); };
+    if (mixBox) {
+      mixBox.setAttribute("role", "group");
+      mixBox.setAttribute("aria-describedby", "gw-error");
+    }
+    mixInputs.forEach(function (el) {
+      if (el && !el.getAttribute("aria-describedby")) el.setAttribute("aria-describedby", "gw-error");
+    });
 
-    function fail(msg) {
+    function clearInvalid() {
+      [amountEl, countEl].concat(mixInputs).forEach(function (el) {
+        if (el) el.removeAttribute("aria-invalid");
+      });
+      if (mixBox) mixBox.removeAttribute("aria-invalid");
+    }
+
+    function fail(msg, fields) {
       errEl.textContent = msg;
       errEl.hidden = false;
-      amountEl.setAttribute("aria-invalid", "true");
+      (fields || [amountEl]).forEach(function (el) {
+        if (el) el.setAttribute("aria-invalid", "true");
+      });
       ["ecpay-monthly", "ecpay-annual", "ecpay-rate", "neweb-monthly", "neweb-annual", "neweb-rate", "diff-monthly", "diff-annual"].forEach(function (name) {
         var el = out(name);
         if (el) el.textContent = "—";
@@ -209,44 +228,39 @@
     function render() {
       var amount = parseNumber(amountEl.value);
       var count = parseNumber(countEl.value);
+      var method = methodEl.value;
       errEl.hidden = true;
-      amountEl.removeAttribute("aria-invalid");
-      countEl.removeAttribute("aria-invalid");
+      clearInvalid();
+      mixBox.hidden = method !== "mix";
       if (amount === null) {
-        countEl.removeAttribute("aria-invalid");
-        fail("請輸入正確的月交易額；千分位須每三位一組，例如 1,000。");
+        fail("請輸入正確的月交易額；千分位須每三位一組，例如 1,000。", [amountEl]);
         return;
       }
       if (amount < 0 || amount > MAX_AMOUNT) {
-        countEl.removeAttribute("aria-invalid");
-        fail("請輸入 0～1,000,000,000 之間的月交易額（新台幣）。");
+        fail("請輸入 0～1,000,000,000 之間的月交易額（新台幣）。", [amountEl]);
         return;
       }
       if (count === null || count < 1 || count > MAX_COUNT || Math.floor(count) !== count) {
-        fail("請輸入 1～1,000,000 之間的整數月交易筆數；千分位須每三位一組，例如 1,000。");
-        countEl.setAttribute("aria-invalid", "true");
-        amountEl.removeAttribute("aria-invalid");
+        fail("請輸入 1～1,000,000 之間的整數月交易筆數；千分位須每三位一組，例如 1,000。", [countEl]);
         return;
       }
-      var method = methodEl.value;
       var mix = {};
       if (method === "mix") {
         var total = 0;
         for (var i = 0; i < MIX_KEYS.length; i++) {
           var v = parseNumber(mixInputs[i].value);
           if (v === null || v < 0 || v > 100) {
-            fail("混合情境的各付款方式比例請輸入 0～100 的數字。");
+            fail("混合情境的各付款方式比例請輸入 0～100 的數字。", [mixInputs[i], mixBox]);
             return;
           }
           mix[MIX_KEYS[i]] = v;
           total += v;
         }
         if (Math.abs(total - 100) > 0.001) {
-          fail("混合情境的比例合計需為 100%，目前為 " + fmt(total, Math.abs(total - Math.round(total)) > 1e-9 ? 1 : 0) + "%。");
+          fail("混合情境的比例合計需為 100%，目前為 " + fmtMixTotal(total) + "%。", mixInputs.concat([mixBox]));
           return;
         }
       }
-      mixBox.hidden = method !== "mix";
       var hasAtm = method === "atm" || (method === "mix" && mix.atm > 0);
       atmWrap.hidden = !hasAtm;
 

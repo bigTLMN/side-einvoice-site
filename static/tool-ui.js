@@ -1202,6 +1202,7 @@
     });
     $("[data-reset]", root).addEventListener("click", function () { tool.ackLossy = false; resetAll(tool); $("#jf-in").focus(); });
     bindCopy(tool, "[data-copy=jf-out]", function () { return $("#jf-out").textContent; }, false);
+    $("#jf-in").addEventListener("input", function () { tool.ackLossy = false; resetOutput(tool); });
     setupJump(tool);
     return tool;
   }
