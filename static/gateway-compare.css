@@ -28,3 +28,34 @@
 @media (max-width:640px){.gw-controls{grid-template-columns:minmax(0,1fr)}.gw-choose{grid-template-columns:minmax(0,1fr)}.gw-mix-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @container page (max-width:960px){.gw-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.gw-results{grid-template-columns:minmax(0,1fr)}}
 @container page (max-width:640px){.gw-controls{grid-template-columns:minmax(0,1fr)}.gw-choose{grid-template-columns:minmax(0,1fr)}.gw-mix-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+/* R10 compare：手機首屏收斂、標題縮短、查詢日期改為短註記 */
+.pg-gateway-compare .page-hero .wrap{padding-top:24px;padding-bottom:16px}
+.pg-gateway-compare .page-hero h1{margin:0 0 8px;text-wrap:balance;overflow-wrap:anywhere}
+.pg-gateway-compare .page-hero .lead{font-size:16.5px;line-height:1.55;max-width:42em;margin:0 0 10px}
+.pg-gateway-compare .page-hero .eyebrow{margin:0 0 6px}
+.pg-gateway-compare .page-hero .crumbs ol{margin-bottom:8px}
+.pg-gateway-compare .gw-baseline{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:0;padding:6px 10px;font-size:13.5px;line-height:1.45;max-width:100%}
+.pg-gateway-compare .gw-baseline strong{white-space:nowrap}
+.pg-gateway-compare .fc-page{padding-top:16px;padding-bottom:56px}
+.pg-gateway-compare .fc-sec{margin:0 0 32px}
+.pg-gateway-compare #summary-h{margin:0 0 10px;font-size:22px}
+.pg-gateway-compare .page-hero,.pg-gateway-compare .fc-page{max-width:100%}
+
+@media (max-width:640px){
+  .pg-gateway-compare .page-hero .wrap{padding-top:16px;padding-bottom:12px}
+  .pg-gateway-compare .page-hero h1{font-size:26px;line-height:1.3;margin:0 0 6px}
+  .pg-gateway-compare .page-hero .lead{font-size:15px;line-height:1.5;margin:0 0 8px}
+  .pg-gateway-compare .fc-page{padding-top:12px;padding-bottom:40px}
+  .pg-gateway-compare #summary-h{font-size:20px;margin:0 0 8px}
+  .pg-gateway-compare .fc-sec{margin:0 0 24px}
+}
+
+@media (max-width:390px){
+  .pg-gateway-compare .page-hero h1{font-size:24px;line-height:1.3}
+}
+
+@container page (max-width:640px){
+  .pg-gateway-compare .page-hero .wrap{padding-top:16px;padding-bottom:12px}
+  .pg-gateway-compare .fc-page{padding-top:12px}
+}

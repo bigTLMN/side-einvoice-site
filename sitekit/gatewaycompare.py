@@ -17,10 +17,10 @@
 
 PATH = "/compare/ecpay-vs-newebpay/"
 TITLE = "綠界 ECPay vs 藍新 NewebPay 手續費比較與試算"
-H1 = "綠界 ECPay vs 藍新 NewebPay 金流手續費比較＋手續費試算"
+H1 = "綠界 vs 藍新手續費比較試算"
 DESCRIPTION = (
     "比較綠界 ECPay 與藍新 NewebPay 的信用卡、ATM、超商代碼、超商條碼與行動支付公開手續費，"
-    "輸入月交易額與筆數即可試算兩家估算手續費與差額。費率查詢日期：2026-12-28，實際以官方最新公告為準。"
+    "輸入月交易額與筆數即可試算兩家估算手續費與差額。費率查詢日期：2026-12-28，費率依商店條件而異，以官方公告為準。"
 )
 UPDATED = "2026-12-28"
 BASELINE = "2026-12-28"
@@ -82,8 +82,8 @@ def body():
 <nav class="crumbs" aria-label="麵包屑"><ol><li><a href="/">首頁</a></li><li><a href="/compare/ecpay-vs-newebpay/" aria-current="page">綠界 vs 藍新手續費比較</a></li></ol></nav>
 <p class="eyebrow">金流服務商選型</p>
 <h1>%(h1)s</h1>
-<p class="lead">整理綠界 ECPay 與藍新 NewebPay 官方公開的收款手續費，涵蓋信用卡、ATM 虛擬帳號、超商代碼、超商條碼、行動支付、年費與提領手續費；輸入每月交易額與交易筆數，即可估算兩家的手續費與差額。</p>
-<p class="fc-disclaimer gw-baseline"><strong>費率查詢日期：%(baseline)s</strong>　以下費率皆於當日在兩家官方公開頁面核對；實際費率、撥款天期與收款額度可能依商店條件調整，以官方最新公告與合約為準。</p>
+<p class="lead">比較綠界與藍新公開手續費，輸入月交易額與筆數即可試算差額。</p>
+<p class="fc-disclaimer gw-baseline"><strong>費率查詢日期：%(baseline)s</strong><span class="gw-baseline-note">費率依商店條件而異，以官方公告為準</span></p>
 </div></section>
 
 <div class="wrap page fc-page gw-page">
