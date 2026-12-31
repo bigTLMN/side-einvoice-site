@@ -52,3 +52,47 @@
 @media (max-width:640px){.fc-controls{grid-template-columns:minmax(0,1fr);padding:16px}.fc-needs{grid-template-columns:minmax(0,1fr)}.fc-page{padding-top:24px}.fc-fee{font-size:26px}}
 @container page (max-width:960px){.fc-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fc-needs{grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr))}.fc-results{grid-template-columns:minmax(0,1fr)}}
 @container page (max-width:640px){.fc-controls{grid-template-columns:minmax(0,1fr);padding:16px}.fc-needs{grid-template-columns:minmax(0,1fr)}.fc-page{padding-top:24px}.fc-fee{font-size:26px}}
+
+/* R10 pricing：手機首屏收斂、標題縮短、觸控 44px */
+.pg-pricing-calculator .page-hero .wrap{padding-top:24px;padding-bottom:16px}
+.pg-pricing-calculator .page-hero h1{margin:0 0 8px;text-wrap:balance;overflow-wrap:anywhere}
+.pg-pricing-calculator .page-hero .lead{font-size:16.5px;line-height:1.55;max-width:28em;margin:0 0 10px}
+.pg-pricing-calculator .page-hero .eyebrow{margin:0 0 6px}
+.pg-pricing-calculator .page-hero .crumbs ol{margin-bottom:8px}
+.pg-pricing-calculator .fc-disclaimer{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:0;padding:6px 10px;font-size:13.5px;line-height:1.45;max-width:100%}
+.pg-pricing-calculator .fc-baseline{white-space:nowrap}
+.pg-pricing-calculator .fc-page{padding-top:16px;padding-bottom:56px}
+.pg-pricing-calculator .fc-sec{margin:0 0 32px}
+.pg-pricing-calculator #calc-h{margin:0 0 10px;font-size:22px}
+.pg-pricing-calculator .fc-summary{margin:12px 0 10px}
+.pg-pricing-calculator .page-hero,.pg-pricing-calculator .fc-page{max-width:100%}
+.pg-pricing-calculator .fc-chip{min-height:44px;padding:0 14px}
+.pg-pricing-calculator .fc-check{min-height:44px;align-items:center;padding:4px 0}
+.pg-pricing-calculator .fc-check input{width:20px;height:20px;margin-top:0}
+.pg-pricing-calculator .fc-input{min-height:44px;height:46px}
+.pg-pricing-calculator .fc-range{min-height:44px;height:44px}
+.pg-pricing-calculator .fc-src{display:inline-flex;align-items:center;min-height:44px}
+.pg-pricing-calculator .crumbs a{min-height:44px;min-width:44px;justify-content:center;padding-left:6px;padding-right:6px}
+.pg-pricing-calculator .fc-page a,.pg-pricing-calculator .ftr a,.pg-pricing-calculator .ftr .brand{display:inline-flex;align-items:center;min-height:44px}
+.pg-pricing-calculator .ftr ul a{width:100%}
+.pg-pricing-calculator .fc-check input{width:22px;height:22px}
+
+@media (max-width:640px){
+  .pg-pricing-calculator .page-hero .wrap{padding-top:16px;padding-bottom:12px}
+  .pg-pricing-calculator .page-hero h1{font-size:26px;line-height:1.3;margin:0 0 6px}
+  .pg-pricing-calculator .page-hero .lead{font-size:15px;line-height:1.5;margin:0 0 8px}
+  .pg-pricing-calculator .fc-page{padding-top:12px;padding-bottom:40px}
+  .pg-pricing-calculator .fc-controls{padding:14px;gap:14px}
+  .pg-pricing-calculator #calc-h{font-size:20px;margin:0 0 8px}
+  .pg-pricing-calculator .fc-sec{margin:0 0 24px}
+}
+
+@media (max-width:390px){
+  .pg-pricing-calculator .page-hero h1{font-size:24px;line-height:1.3}
+  .pg-pricing-calculator .fc-controls{padding:12px}
+}
+
+@container page (max-width:640px){
+  .pg-pricing-calculator .page-hero .wrap{padding-top:16px;padding-bottom:12px}
+  .pg-pricing-calculator .fc-page{padding-top:12px}
+}

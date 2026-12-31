@@ -11,7 +11,7 @@
 
 PATH = "/pricing-calculator/"
 TITLE = "電子發票加值中心費率比較與月張數試算器"
-H1 = "電子發票加值中心費率比較＋月發票張數試算器"
+H1 = "加值中心費率比較試算"
 DESCRIPTION = (
     "輸入每月開立張數與 B2C、B2B、API 串接需求，即時比較 ezPay、綠界 ECPay、光貿 Amego 電子發票加值中心的公開費率與估算月費。"
     "參考公開費率，查詢基準日 2026-12-28，實際以各家官網最新公告為準。"
@@ -55,8 +55,8 @@ def body():
 <nav class="crumbs" aria-label="麵包屑"><ol><li><a href="/">首頁</a></li><li><a href="/pricing-calculator/" aria-current="page">費率比較試算</a></li></ol></nav>
 <p class="eyebrow">電子發票加值中心選型</p>
 <h1>%(h1)s</h1>
-<p class="lead">輸入每月預計開立的發票張數，並勾選 B2C、B2B 或 API 串接需求，即可比較 ezPay、綠界 ECPay、光貿 Amego 三家電子發票加值中心的公開方案與估算月費，協助中小企業與電商挑選合適方案。</p>
-<p class="fc-disclaimer"><strong>參考公開費率／實際以各家官網最新公告為準</strong>　查詢基準日：%(baseline)s</p>
+<p class="lead">輸入每月開立張數與需求，比較 ezPay、綠界、光貿的公開費率與估算月費。</p>
+<p class="fc-disclaimer"><strong>參考公開費率／實際以各家官網最新公告為準</strong><span class="fc-baseline">查詢基準日：%(baseline)s</span></p>
 </div></section>
 
 <div class="wrap page fc-page">
