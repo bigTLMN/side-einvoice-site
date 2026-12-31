@@ -561,6 +561,9 @@
       $$("[data-enc-only]", root).forEach(function (x) { x.hidden = dec; });
       $$("[data-dec-only]", root).forEach(function (x) { x.hidden = !dec; });
       $("[data-run-label]", root).textContent = dec ? "解密 TradeInfo" : "加密 TradeInfo";
+      var encIcon = $("[data-run-icon=enc]", root), decIcon = $("[data-run-icon=dec]", root);
+      if (encIcon) { if (dec) encIcon.setAttribute("hidden", ""); else encIcon.removeAttribute("hidden"); }
+      if (decIcon) { if (dec) decIcon.removeAttribute("hidden"); else decIcon.setAttribute("hidden", ""); }
       resetOutput(tool);
     }
     $$("input[name=ti-mode]", root).forEach(function (r) { r.addEventListener("change", applyMode); });

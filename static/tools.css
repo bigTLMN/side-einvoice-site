@@ -580,3 +580,61 @@ select.tk-input{height:42px;cursor:pointer}
   [data-tool=aes] .tk-grid{grid-template-columns:minmax(0,1fr)}
   [data-tool=aes] .tk-val,[data-tool=aes] .tk-ta,[data-tool=aes] .tk-example{overflow-wrap:anywhere;word-break:break-all}
 }
+
+/* R13 tradeinfo：藍新 TradeInfo 工具手機首屏、精簡說明與觸控尺寸 */
+.tk-ti-page{max-width:100%;min-width:0;padding-top:12px}
+.tk-ti-page .crumbs ol{margin:0 0 6px}
+.tk-ti-page .crumbs a{min-height:44px;min-width:44px;justify-content:center;padding-left:6px;padding-right:6px}
+.tk-ti-page .tk-hd{margin:0 0 8px}
+.tk-ti-page .tk-hd h1{font-size:clamp(22px,5.4vw,32px);margin:0;color:#0F766E}
+.tk-ti-page .tk-lead{margin:6px 0 0;font-size:15px;line-height:1.5;color:#475569}
+.tk-ti-page .tk-hint,.tk-ti-page .tk-empty,.ti-privacy-line,.ti-privacy-more,.ti-privacy-more p,.ti-privacy-more li{color:#475569}
+.ti-privacy{margin:0 0 10px;min-width:0}
+.ti-privacy-line{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600;line-height:1.4;color:#475569}
+.ti-privacy-line .ic,.ti-privacy-line svg{width:20px;height:20px;flex:none;color:#0F766E}
+.ti-privacy-more{margin:0}
+.ti-privacy-more summary{cursor:pointer;color:#475569;font-weight:600;min-height:44px;display:flex;align-items:center;padding:8px 0;box-sizing:border-box;width:100%;list-style:none}
+.ti-privacy-more summary::-webkit-details-marker{display:none}
+.ti-privacy-chevron{width:16px;height:16px;flex:none;transition:transform .15s ease}
+.ti-privacy-line .ti-privacy-chevron{width:16px;height:16px;margin-left:auto;color:inherit}
+.ti-privacy-more[open] .ti-privacy-chevron{transform:rotate(180deg)}
+.ti-privacy-more p{margin:8px 0 0;font-size:13.5px;line-height:1.7}
+.ti-privacy-more ul{margin:8px 0 2px;padding-left:1.2em;font-size:13.5px;line-height:1.7}
+.ti-privacy-more li+li{margin-top:4px}
+[data-tool=tradeinfo]{max-width:100%;min-width:0}
+[data-tool=tradeinfo] .tk-grid,[data-tool=tradeinfo] .tk-panel,[data-tool=tradeinfo] .tk-field,[data-tool=tradeinfo] .tk-outrow,[data-tool=tradeinfo] .tk-val,[data-tool=tradeinfo] .tk-ta{min-width:0;max-width:100%}
+[data-tool=tradeinfo] .ic{width:20px;height:20px}
+[data-tool=tradeinfo] .btn .ic{width:20px;height:20px}
+[data-tool=tradeinfo] .tk-tabs [role=tab]{min-height:44px;min-width:44px}
+[data-tool=tradeinfo] .tk-seg-o span{min-height:44px;min-width:44px}
+[data-tool=tradeinfo] .tk-check{min-height:44px}
+[data-tool=tradeinfo] .tk-input{min-height:44px}
+[data-tool=tradeinfo] input.tk-input{height:44px}
+[data-tool=tradeinfo] .tk-kv .tk-input{height:44px;min-height:44px}
+[data-tool=tradeinfo] .tk-btn{min-height:44px;min-width:44px}
+[data-tool=tradeinfo] .tk-btn-sm{min-height:44px;min-width:44px}
+[data-tool=tradeinfo] .tk-reveal{min-height:44px;min-width:44px}
+[data-tool=tradeinfo] .btn{min-height:44px;height:44px}
+[data-tool=tradeinfo] .btn-sm{min-height:44px;height:44px}
+[data-tool=tradeinfo] .btn-primary{background:#0F766E;color:#fff}
+[data-tool=tradeinfo] .tk-val,[data-tool=tradeinfo] .tk-ta{overflow-wrap:anywhere;word-break:break-all;min-width:0;max-width:100%}
+[data-theme=dark] .tk-ti-page .tk-hd h1,[data-theme=dark] .ti-privacy-line .ic,[data-theme=dark] .ti-privacy-more summary,[data-theme=dark] [data-tool=tradeinfo] .tk-tabs [role=tab][aria-selected=true]{color:#5EEAD4}
+[data-theme=dark] .tk-ti-page .tk-lead,[data-theme=dark] .tk-ti-page .tk-hint,[data-theme=dark] .tk-ti-page .tk-empty,[data-theme=dark] .ti-privacy-line,[data-theme=dark] .ti-privacy-more,[data-theme=dark] .ti-privacy-more p,[data-theme=dark] .ti-privacy-more li,[data-theme=dark] [data-tool=tradeinfo] .tk-tabs [role=tab],[data-theme=dark] [data-tool=tradeinfo] .tk-seg-o span{color:#CBD5E1}
+[data-theme=dark] [data-tool=tradeinfo] .btn-primary{background:#0F766E;color:#fff}
+@media (min-width:960px){
+  [data-tool=tradeinfo] .tk-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@media (max-width:959px){
+  [data-tool=tradeinfo] .tk-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .tk-ti-page{padding-left:16px;padding-right:16px;padding-top:10px}
+  .tk-ti-page .tk-panel{padding:16px}
+  [data-tool=tradeinfo] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=tradeinfo] .tk-actions .btn{white-space:normal;height:auto;min-height:44px}
+}
+@media (max-width:390px){
+  .tk-ti-page,.tk-ti-page .tk-panel,[data-tool=tradeinfo],[data-tool=tradeinfo] .tk-grid{max-width:100%;min-width:0}
+  [data-tool=tradeinfo] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=tradeinfo] .tk-val,[data-tool=tradeinfo] .tk-ta,[data-tool=tradeinfo] .tk-example{overflow-wrap:anywhere;word-break:break-all}
+}

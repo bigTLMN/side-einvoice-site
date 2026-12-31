@@ -1389,6 +1389,11 @@ def main():
                                    "在瀏覽器本機加密或解密綠界電子發票 Data。",
                                    [], widget, docs_html, aside,
                                    compact=True, page_class="tk-aes-page")
+            elif w == "tradeinfo":
+                body = tool_layout(crumbs, "藍新金流 TradeInfo 加解密工具",
+                                   "在瀏覽器本機加密或解密藍新 MPG TradeInfo。",
+                                   [], widget, docs_html, aside,
+                                   compact=True, page_class="tk-ti-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])

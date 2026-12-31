@@ -335,6 +335,43 @@ def aes_widget():
     return _aes_privacy() + widget
 
 
+def _ti_key(fid, label, hint, bytes_need):
+    meter = ('<span class="tk-meter" data-keymeter="%s" data-keyneed="%d" aria-live="polite"></span>'
+             % (fid, int(bytes_need)))
+    return ('<div class="tk-field tk-key"><div class="tk-lrow"><label class="tk-lbl" for="{id}">{label}</label>{meter}</div>'
+            '<div class="tk-key-row"><input id="{id}" class="tk-input tk-mono" type="password" data-sensitive-input {nofill} aria-describedby="{id}-hint">'
+            '<button type="button" class="tk-btn tk-reveal" data-reveal="{id}" aria-pressed="false" aria-controls="{id}" aria-label="顯示 {label}">'
+            '{eye}<span data-reveal-label>顯示</span></button></div>'
+            '<p class="tk-hint" id="{id}-hint">{hint}</p></div>').format(
+        id=fid, label=esc(label), hint=hint, nofill=NOFILL, meter=meter, eye=icon("eye", size=20))
+
+
+def _ti_copy(target, sensitive=False):
+    extra = ' data-sensitive="1"' if sensitive else ""
+    return ('<button type="button" class="tk-btn" data-copy="%s"%s>%s<span data-btn-label>複製</span></button>'
+            % (target, extra, icon("copy", size=20)))
+
+
+def _ti_privacy():
+    items = [
+        "計算都在這個分頁的瀏覽器內完成，計算時不會發出網路請求，也不會上傳輸入內容。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
+        "本工具僅實作藍新 MPG 幕前支付文件版本 MPG_1.1.1（程式版本 1.6）的 TradeInfo 規格，其他藍新產品線請以官方文件為準。",
+    ]
+    chevron = ('<svg class="ti-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="ti-privacy">'
+            '<details class="ti-privacy-more">'
+            '<summary class="ti-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=20), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
+
+
 def tradeinfo_widget():
     fmt_tabs = _fmt_tabs("ti", "TradeInfo 參數輸入格式")
     panels = _fmt_panels(
@@ -351,11 +388,13 @@ def tradeinfo_widget():
         "ti-hex", "TradeInfo 密文（小寫十六進位）", "藍新回傳或你產生的 TradeInfo Hex 字串。空白與換行會被忽略。",
         rows=6, placeholder="ff91c8aa01379e4d...")
     body = "".join([
-        key_input("ti-key", "HashKey", "藍新 MPG HashKey，必須剛好 32 個 UTF-8 位元組（AES-256）。", bytes_meter=True, bytes_need=32),
-        key_input("ti-iv", "HashIV", "藍新 MPG HashIV，必須剛好 16 個 UTF-8 位元組。", bytes_meter=True, bytes_need=16),
+        _ti_key("ti-key", "HashKey", "藍新 MPG HashKey，必須剛好 32 個 UTF-8 位元組（AES-256）。", 32),
+        _ti_key("ti-iv", "HashIV", "藍新 MPG HashIV，必須剛好 16 個 UTF-8 位元組。", 16),
         '<div class="tk-field" data-enc-only><div class="tk-lbl">交易參數</div>', fmt_tabs, panels, "</div>",
         enc_opts, dec,
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>加密 TradeInfo</span></button>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run>%s%s<span data-run-label>加密 TradeInfo</span></button>'
+        % (icon("lock", size=20).replace("<svg ", '<svg data-run-icon="enc" ', 1),
+           icon("unlock", size=20).replace("<svg ", '<svg data-run-icon="dec" hidden ', 1)),
         example_button("載入官方 MPG 範例"), reset_button(), jump_result_button(), "</div>",
         example_note("藍新金流 MPG 技術串接手冊（文件版本 MPG_1.1.1、程式版本 1.6）公開範例："
                      "HashKey／HashIV 為文件中的測試字串，MerchantID 3430112，不是正式商店資料。"),
@@ -363,13 +402,13 @@ def tradeinfo_widget():
     result = "".join([
         '<div class="tk-verdict" data-verdict hidden role="status"></div>',
         '<div class="tk-outrow" data-enc-out><div class="tk-lrow"><span class="tk-lbl" id="ti-info-l">TradeInfo（小寫 Hex）</span>',
-        copy_button("ti-info", sensitive=True), '</div>',
+        _ti_copy("ti-info", sensitive=True), '</div>',
         '<output id="ti-info" class="tk-val tk-mono" aria-labelledby="ti-info-l"></output></div>',
         '<div class="tk-outrow" data-sha-out hidden><div class="tk-lrow"><span class="tk-lbl" id="ti-sha-l">TradeSha（大寫）</span>',
-        copy_button("ti-sha"), '</div>',
+        _ti_copy("ti-sha"), '</div>',
         '<output id="ti-sha" class="tk-val tk-mono" aria-labelledby="ti-sha-l"></output></div>',
         '<div class="tk-outrow" data-dec-out hidden><div class="tk-lrow"><span class="tk-lbl" id="ti-plain-l">解密原文</span>',
-        copy_button("ti-plain", sensitive=True), '</div>',
+        _ti_copy("ti-plain", sensitive=True), '</div>',
         '<output id="ti-plain" class="tk-val tk-mono" aria-labelledby="ti-plain-l"></output></div>',
         '<div class="tk-outrow" data-dec-table hidden><div class="tk-lrow"><span class="tk-lbl">解析後的參數</span></div>'
         '<div class="tk-kv-wrap"><table class="tk-kv"><thead><tr><th scope="col">名稱</th><th scope="col">值</th></tr></thead>'
@@ -382,7 +421,7 @@ def tradeinfo_widget():
         nocrypto(),
         input_panel("ti-in-h", "輸入", seg("ti-mode", "模式", [("enc", "加密"), ("dec", "解密")]), body),
         output_panel("ti-out-h", "結果", "輸入 HashKey、HashIV 與參數（或密文）後執行，TradeInfo 與步驟會顯示在這裡。", result, footer))
-    return privacy_notice(["本工具僅實作藍新 MPG 幕前支付文件版本 MPG_1.1.1（程式版本 1.6）的 TradeInfo 規格，其他藍新產品線請以官方文件為準。"]) + widget
+    return _ti_privacy() + widget
 
 
 def tradesha_widget():
