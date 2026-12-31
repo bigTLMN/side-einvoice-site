@@ -467,3 +467,61 @@ select.tk-input{height:42px;cursor:pointer}
 @media (max-width:390px){
   [data-tool=cmv] .tk-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* R8 newebpay：藍新 MPG 加解密與驗簽首屏、手機間距、圖示與對比 */
+.tk-np-page{max-width:100%;min-width:0;padding-top:12px}
+.tk-np-page .crumbs ol{margin:0 0 6px}
+.tk-np-page .tk-hd{margin:0 0 8px}
+.tk-np-page .tk-hd h1{font-size:clamp(22px,5.4vw,32px);margin:0;color:#0F766E}
+.tk-np-page .tk-lead{margin:6px 0 0;font-size:15px;line-height:1.5;color:#475569}
+.tk-np-page .tk-hint,.tk-np-page .tk-empty,.np-privacy-line,.np-privacy-more,.np-privacy-more p,.np-privacy-more li,.np-privacy-warn{color:#475569}
+.np-privacy{margin:0 0 10px;min-width:0}
+.np-privacy-warn{margin:0 0 4px;font-size:14px;font-weight:600;line-height:1.5}
+.np-privacy-line{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600;line-height:1.4;color:#475569}
+.np-privacy-line .ic,.np-privacy-line svg{width:20px;height:20px;flex:none;color:#0F766E}
+.np-privacy-more{margin:0}
+.np-privacy-more summary{cursor:pointer;color:#475569;font-weight:600;min-height:44px;display:flex;align-items:center;padding:8px 0;box-sizing:border-box;width:100%;list-style:none}
+.np-privacy-more summary::-webkit-details-marker{display:none}
+.np-privacy-chevron{width:16px;height:16px;flex:none;transition:transform .15s ease}
+.np-privacy-line .np-privacy-chevron{width:16px;height:16px;margin-left:auto;color:inherit}
+.np-privacy-more[open] .np-privacy-chevron{transform:rotate(180deg)}
+.np-privacy-more p{margin:8px 0 0;font-size:13.5px;line-height:1.7}
+.np-privacy-more ul{margin:8px 0 2px;padding-left:1.2em;font-size:13.5px;line-height:1.7}
+.np-privacy-more li+li{margin-top:4px}
+[data-tool=newebmpg]{max-width:100%;min-width:0}
+[data-tool=newebmpg] .tk-grid,[data-tool=newebmpg] .tk-panel,[data-tool=newebmpg] .tk-field,[data-tool=newebmpg] .tk-outrow,[data-tool=newebmpg] .tk-val,[data-tool=newebmpg] .tk-ta{min-width:0;max-width:100%}
+[data-tool=newebmpg] .ic{width:20px;height:20px}
+[data-tool=newebmpg] .btn .ic{width:20px;height:20px}
+[data-tool=newebmpg] .tk-tabs [role=tab]{min-height:44px;min-width:44px}
+[data-tool=newebmpg] .tk-seg-o span{min-height:44px;min-width:44px}
+[data-tool=newebmpg] .tk-input{min-height:44px}
+[data-tool=newebmpg] input.tk-input{height:44px}
+[data-tool=newebmpg] .tk-kv .tk-input{height:44px;min-height:44px}
+[data-tool=newebmpg] .tk-btn{min-height:44px;min-width:44px}
+[data-tool=newebmpg] .tk-btn-sm{min-height:44px;min-width:44px}
+[data-tool=newebmpg] .tk-reveal{min-height:44px;min-width:44px}
+[data-tool=newebmpg] .btn{min-height:44px;height:44px}
+[data-tool=newebmpg] .btn-sm{min-height:44px;height:44px}
+[data-tool=newebmpg] .btn-primary{background:#0F766E;color:#fff}
+[data-tool=newebmpg] .tk-val{overflow-wrap:anywhere;word-break:break-all;min-width:0;max-width:100%}
+[data-tool=newebmpg] .tk-ta{overflow-wrap:anywhere;word-break:break-all;white-space:pre-wrap}
+[data-theme=dark] .tk-np-page .tk-hd h1,[data-theme=dark] .np-privacy-line .ic,[data-theme=dark] .np-privacy-more summary,[data-theme=dark] [data-tool=newebmpg] .tk-tabs [role=tab][aria-selected=true]{color:#5EEAD4}
+[data-theme=dark] .tk-np-page .tk-lead,[data-theme=dark] .tk-np-page .tk-hint,[data-theme=dark] .tk-np-page .tk-empty,[data-theme=dark] .np-privacy-line,[data-theme=dark] .np-privacy-more,[data-theme=dark] .np-privacy-more p,[data-theme=dark] .np-privacy-more li,[data-theme=dark] .np-privacy-warn,[data-theme=dark] [data-tool=newebmpg] .tk-tabs [role=tab],[data-theme=dark] [data-tool=newebmpg] .tk-seg-o span{color:#CBD5E1}
+[data-theme=dark] [data-tool=newebmpg] .btn-primary{background:#0F766E;color:#fff}
+@media (min-width:960px){
+  [data-tool=newebmpg] .tk-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@media (max-width:959px){
+  [data-tool=newebmpg] .tk-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .tk-np-page{padding-left:16px;padding-right:16px;padding-top:10px}
+  .tk-np-page .tk-panel{padding:16px}
+  [data-tool=newebmpg] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=newebmpg] .tk-actions .btn{white-space:normal;height:auto;min-height:44px}
+}
+@media (max-width:390px){
+  .tk-np-page,.tk-np-page .tk-panel,[data-tool=newebmpg],[data-tool=newebmpg] .tk-grid{max-width:100%;min-width:0}
+  [data-tool=newebmpg] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=newebmpg] .tk-val,[data-tool=newebmpg] .tk-ta,[data-tool=newebmpg] .tk-example{overflow-wrap:anywhere;word-break:break-all}
+}

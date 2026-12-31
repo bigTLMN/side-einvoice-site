@@ -74,6 +74,13 @@
   }
 
   /* ---------- Key Input：顯示／遮蔽、位元組計數（data-keyneed，預設 16） ---------- */
+  function syncRevealName(b, show) {
+    var current = b.getAttribute("aria-label");
+    if (!current) return;
+    var rest = current.replace(/^(顯示|隱藏)\s*/, "");
+    if (rest === current) return;
+    b.setAttribute("aria-label", (show ? "隱藏 " : "顯示 ") + rest);
+  }
   function setupKeys(tool) {
     $$("[data-reveal]", tool.root).forEach(function (b) {
       var inp = document.getElementById(b.getAttribute("data-reveal"));
@@ -84,6 +91,7 @@
         var revealLab = b.querySelector("[data-reveal-label]");
         if (revealLab) revealLab.textContent = show ? "隱藏" : "顯示";
         else b.textContent = show ? "隱藏" : "顯示";
+        syncRevealName(b, show);
       });
     });
     $$("[data-keymeter]", tool.root).forEach(function (m) {
@@ -105,6 +113,7 @@
       var resetLab = b.querySelector("[data-reveal-label]");
       if (resetLab) resetLab.textContent = "顯示";
       else b.textContent = "顯示";
+      syncRevealName(b, false);
     });
   }
   function refreshMeters(tool) {
@@ -201,6 +210,8 @@
     var c = $("[data-confirm]", tool.root); if (c) c.hidden = true;
     $$("output", tool.root).forEach(function (o) { o.textContent = ""; });
     $$("pre.tk-pre[id]", tool.root).forEach(function (o) { if (o.id) o.textContent = ""; });
+    $$("[data-dec-rows]", tool.root).forEach(function (tb) { clear(tb); });
+    $$("[data-dec-table]", tool.root).forEach(function (box) { box.hidden = true; });
     var hints = $("[data-hints]", tool.root); if (hints) hints.hidden = true;
     var vo = $("[data-verify-out]", tool.root); if (vo) vo.hidden = true;
     var jump = $("[data-jump-result]", tool.root); if (jump) jump.hidden = true;
@@ -1657,13 +1668,23 @@
     var getFmt = setupFmtTabs(root, function () { tool.gen++; resetOutput(tool); });
     tool.field = function (k) { return { key: $("#np-key"), iv: $("#np-iv"), params: $("#np-json"), data: $("#np-hex") }[k] || null; };
     tool.fields = function () { return [$("#np-key"), $("#np-iv"), $("#np-json"), $("#np-form"), $("#np-hex"), $("#np-sha-in")]; };
-    tool.resetExtra = function () { tool.gen++; kv.setRows([]); };
+    tool.resetExtra = function () {
+      tool.gen++;
+      kv.setRows([]);
+      var decRows = $("[data-dec-rows]", root);
+      if (decRows) clear(decRows);
+      var decTable = $("[data-dec-table]", root);
+      if (decTable) decTable.hidden = true;
+    };
     function applyMode() {
       tool.gen++;
       var dec = modeOf(tool) === "dec";
       $$("[data-enc-only]", root).forEach(function (x) { x.hidden = dec; });
       $$("[data-dec-only]", root).forEach(function (x) { x.hidden = !dec; });
       $("[data-run-label]", root).textContent = dec ? "解密並驗證 TradeSha" : "加密並計算 TradeSha";
+      var encIcon = $("[data-run-icon=enc]", root), decIcon = $("[data-run-icon=dec]", root);
+      if (encIcon) { if (dec) encIcon.setAttribute("hidden", ""); else encIcon.removeAttribute("hidden"); }
+      if (decIcon) { if (dec) decIcon.removeAttribute("hidden"); else decIcon.setAttribute("hidden", ""); }
       resetOutput(tool);
     }
     $$("input[name=np-mode]", root).forEach(function (r) { r.addEventListener("change", applyMode); });

@@ -304,27 +304,23 @@ class CmvUiPreserveIconTests(unittest.TestCase):
         self.assertIn('data-run-icon="verify"', _cmv_html())
         self.assertIn("checkMacValue", _read(ROOT / "static" / "tool-core.js"))
 
-    def test_reveal_toggle_keeps_stable_name_or_drops_aria_pressed(self):
+    def test_reveal_accessible_name_matches_visible_hide_label(self):
         html = _cmv_html()
         reveal = re.search(r'<button[^>]*data-reveal="cmv-key"[^>]*>', html)
         self.assertIsNotNone(reveal)
         tag = reveal.group(0)
+        self.assertIn('aria-label="顯示 HashKey"', tag)
         ui = _read(UI)
+        helper = re.search(r"function syncRevealName\([\s\S]*?\n  function setupKeys", ui)
         setup = re.search(r"function setupKeys\([\s\S]*?\n  function maskKeys", ui)
         reset = re.search(r"function maskKeys\([\s\S]*?\n  function refreshMeters", ui)
+        self.assertIsNotNone(helper)
         self.assertIsNotNone(setup)
         self.assertIsNotNone(reset)
-        mutates_name = (
-            'setAttribute("aria-label"' in setup.group(0)
-            or 'setAttribute("aria-label"' in reset.group(0)
-            or "隱藏 HashKey" in ui
-        )
-        keeps_pressed = 'aria-pressed' in tag or 'setAttribute("aria-pressed"' in setup.group(0)
-        if keeps_pressed:
-            self.assertIn('aria-label="顯示 HashKey"', tag)
-            self.assertFalse(mutates_name)
-        else:
-            self.assertNotIn("aria-pressed", tag)
+        self.assertIn('setAttribute("aria-label"', helper.group(0))
+        self.assertIn("隱藏", helper.group(0))
+        self.assertIn("syncRevealName", setup.group(0))
+        self.assertIn("syncRevealName", reset.group(0))
         import sys
 
         sys.path.insert(0, str(ROOT))
