@@ -1593,3 +1593,55 @@ a.pv-name .ic{width:14px;height:14px;color:var(--brand);flex:none}
 .kb-prov .fchip[data-filter=provider][aria-pressed=true],
 [data-theme=dark] .kb-fpanel .fchip[data-filter=provider][aria-pressed=true],
 [data-theme=dark] .kb-prov .fchip[aria-pressed=true]{background:#CCFBF1;color:#0D655E;border-color:#0D655E}
+
+/* R4 services：首屏、摘要卡圖示、流程徽章 */
+.pg-services .page-hero .wrap{padding-top:24px;padding-bottom:28px}
+.pg-services .page-hero h1{margin:0 0 8px}
+.pg-services .page-hero .lead{font-size:16.5px;line-height:1.55;max-width:28em;margin:0 0 16px}
+.pg-services .page-hero .crumbs ol{margin-bottom:10px}
+.svc-hero-act{gap:8px}
+.svc-hero-act .btn{min-height:44px;height:44px}
+.svc-hero-act .btn .ic{width:18px;height:18px;flex:none}
+.svc-hero-act .btn:hover .ic{transform:none}
+.svc-jump{margin-top:18px;gap:10px}
+.svc-jump a{display:grid;grid-template-columns:44px minmax(0,1fr);gap:2px 12px;align-items:center;min-height:44px;min-width:0;padding:12px}
+.svc-jump-ic{grid-row:span 2;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#CCFBF1;color:#0D655E}
+.svc-jump .svc-jump-ic{color:#0D655E}
+.svc-jump-ic .ic{width:20px;height:20px;margin:0;vertical-align:0}
+.svc-jump b{grid-column:2;min-width:0}
+.svc-jump a>span:not(.svc-jump-ic){grid-column:2;min-width:0}
+[data-theme=dark] .svc-jump-ic{background:#0F3B3A;color:#5EEAD4}
+[data-theme=dark] .svc-jump .svc-jump-ic{color:#5EEAD4}
+.pg-services .pr-n{width:44px;height:44px;min-width:44px;min-height:44px;color:#0D655E;background:#CCFBF1;border:1px solid #99F6E4}
+[data-theme=dark] .pg-services .pr-n{color:#5EEAD4;background:#0F3B3A;border-color:#115E59}
+.pg-services .process,.pg-services .svc-flow{min-width:0}
+.pg-services .process li,.pg-services .svc-flow li{min-width:0}
+.pg-services .svc-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pg-services .svc-page,.pg-services .page-hero,.pg-services .svc-jump,.pg-services .svc-hero-act{max-width:100%}
+
+@media (max-width:899px){
+  .pg-services .svc-steps{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .pg-services .page-hero .wrap{padding-top:16px;padding-bottom:20px}
+  .pg-services .page-hero h1{font-size:28px;margin:0 0 6px}
+  .pg-services .page-hero .lead{font-size:15px;line-height:1.5;margin:0 0 12px}
+  .svc-hero-act{display:flex;flex-wrap:wrap;gap:8px}
+  .svc-hero-act .btn{padding:0 10px;font-size:14px;white-space:nowrap;min-width:0}
+  .svc-hero-act .btn-primary{flex:1 1 100%;justify-content:center}
+  .svc-hero-act .btn-ghost{flex:1 1 calc(50% - 4px);justify-content:center}
+  .svc-jump{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+  .svc-jump a{grid-template-columns:minmax(0,1fr);justify-items:start;align-items:start;min-height:44px;padding:12px;gap:6px}
+  .svc-jump-ic{grid-row:auto}
+  .svc-jump b,.svc-jump a>span:not(.svc-jump-ic){grid-column:1}
+  .svc-jump b{font-size:14px;line-height:1.35}
+  .svc-jump a>span:not(.svc-jump-ic){font-size:12.5px}
+  .pg-services .process li,.pg-services .svc-flow li{min-width:0;grid-template-columns:44px minmax(0,1fr)}
+}
+
+@container page (max-width:640px){
+  .pg-services .page-hero .wrap{padding-top:16px;padding-bottom:20px}
+  .svc-hero-act{flex-wrap:wrap}
+  .svc-jump{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pg-services .process li{min-width:0}
+}
