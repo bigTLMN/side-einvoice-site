@@ -557,8 +557,9 @@ class EventsHttpTests(EventServerMixin, unittest.TestCase):
         directory = Path(self.events_dir)
         log = self.today_log()
         self.assertTrue(log.is_file())
-        self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
-        self.assertEqual(stat.S_IMODE(log.stat().st_mode), 0o600)
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(log.stat().st_mode), 0o600)
         row = self.read_events()[-1]
         self.assertRegex(row["ts"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 

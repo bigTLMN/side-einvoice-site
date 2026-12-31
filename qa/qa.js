@@ -235,16 +235,31 @@ const results = []; const R = (name, status, detail) => { results.push({ name, s
         const inner = el => { const c = getComputedStyle(el); return el.getBoundingClientRect().left + parseFloat(c.paddingLeft); };
         return { wrapW: Math.round(r('.hero-grid').width), wrapL: Math.round(inner(document.querySelector('.hero-grid'))), hdrL: Math.round(inner(document.querySelector('.hdr-in'))), kbL: Math.round(inner(document.querySelector('.sec-kb .wrap'))),
           h1: parseFloat(cs('.hero h1').fontSize), nav: parseFloat(cs('.nav a').fontSize), sub: parseFloat(cs('.hero-sub').fontSize), logo: Math.round(r('.logo').width),
-          btnBg: cs('.hero .btn-primary').backgroundColor, btnFg: cs('.hero .btn-primary').color, hdrBtn: cs('.hdr .btn-primary') ? cs('.hdr .btn-primary').backgroundColor : '',
-          feats: [...document.querySelectorAll('.hero-feats b')].map(x => x.textContent), featTxt: document.querySelector('.hero-feats').textContent, hasCount: /\d+\s*篇/.test(document.querySelector('.hero-copy').textContent) };
+          btnBg: cs('.hero-cta-card.is-primary').backgroundColor, btnFg: cs('.hero-cta-card.is-primary').color, hdrBtn: cs('.hdr .btn-primary') ? cs('.hdr .btn-primary').backgroundColor : '',
+          feats: [...document.querySelectorAll('.hero-feats b')].map(x => x.textContent), featTxt: document.querySelector('.hero-feats').textContent,
+          h1Text: document.querySelector('.hero h1').textContent, subText: document.querySelector('.hero-sub').textContent,
+          articleCount: (document.querySelector('.hero-cta a[href="/articles/"] small') || {}).textContent || '' };
       });
       await ctx.close();
     }
     const L = out['1440light'], X = out['1920light'], D = out['1440dark'];
     R('P0 desktop container widened + nav/hero/sections share one left edge (1920/1440/1280)', X.wrapW >= 1280 && [X, L, out['1280light']].every(o => Math.abs(o.wrapL - o.hdrL) <= 1 && Math.abs(o.kbL - o.hdrL) <= 1) ? 'PASS' : 'FAIL', JSON.stringify([X, L, out['1280light']].map(o => [o.wrapW, o.hdrL, o.wrapL, o.kbL])));
     R('P0 type scale: hero h1 48-60px, nav 14-16px, subtitle 16-18.5px, logo enlarged', [X, L].every(o => o.h1 >= 48 && o.h1 <= 60 && o.nav >= 14 && o.nav <= 16 && o.sub >= 16 && o.sub <= 18.5 && o.logo >= 32) ? 'PASS' : 'FAIL', 'h1 ' + X.h1 + '/' + L.h1 + ' nav ' + L.nav + ' sub ' + L.sub + ' logo ' + L.logo);
-    R('P2 hero: no article-count metric; 3 features 實作導向/多語言範例/測試與上線 with real languages', !L.hasCount && L.feats.join() === '實作導向,多語言範例,測試與上線' && /Node\.js/.test(L.featTxt) && /Python/.test(L.featTxt) && /PHP/.test(L.featTxt) ? 'PASS' : 'FAIL', L.feats.join());
+    R('P2 hero: article card shows dynamic count; title/subtitle have no stats; 3 features 實作導向/多語言範例/測試與上線 with real languages', /\d+\s*篇/.test(L.articleCount) && !/\d/.test(L.h1Text) && !/\d/.test(L.subText) && L.feats.join() === '實作導向,多語言範例,測試與上線' && /Node\.js/.test(L.featTxt) && /Python/.test(L.featTxt) && /PHP/.test(L.featTxt) ? 'PASS' : 'FAIL', L.feats.join() + ' count=' + L.articleCount);
     R('P4 primary CTA: light #0F766E/white, dark #14B8A6/dark text, header CTA same', L.btnBg === 'rgb(15, 118, 110)' && L.btnFg === 'rgb(255, 255, 255)' && D.btnBg === 'rgb(20, 184, 166)' && D.btnFg === 'rgb(4, 47, 46)' && L.hdrBtn === L.btnBg ? 'PASS' : 'FAIL', [L.btnBg, L.btnFg, D.btnBg, D.btnFg, L.hdrBtn].join(' '));
+    try {
+      const mctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const mp2 = await mctx.newPage();
+      await mp2.goto(BASE + '/', { waitUntil: 'networkidle' });
+      const mob = await mp2.evaluate(() => {
+        const cards = [...document.querySelectorAll('.hero-cta a.hero-cta-card')].map(a => { const r = a.getBoundingClientRect(); return { href: a.getAttribute('href'), h: Math.round(r.height), w: Math.round(r.width), bottom: Math.round(r.bottom) }; });
+        const h1 = document.querySelector('.hero h1'); const lines = h1.innerText.split('\n').map(s => s.trim()).filter(Boolean);
+        const flow = document.querySelector('[data-flow]'); const flowTop = flow ? Math.round(flow.getBoundingClientRect().top) : 9999;
+        return { cards, lines, flowTop, h1Size: parseFloat(getComputedStyle(h1).fontSize), overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 };
+      });
+      R('R1 mobile CTA hrefs and >=44px targets', mob.cards.length === 3 && mob.cards[0].href === '/tools/' && mob.cards[1].href === '/articles/' && mob.cards[2].href === '/services/' && mob.cards.every(c => c.h >= 44 && c.w >= 44) ? 'PASS' : 'FAIL', JSON.stringify(mob.cards));
+      R('R1 390 first screen: two-line title, CTAs visible, flow top <=650, no overflow', mob.lines.length === 2 && mob.cards.every(c => c.bottom <= 844) && mob.flowTop <= 650 && !mob.overflow && mob.h1Size >= 30 && mob.h1Size <= 32 ? 'PASS' : 'FAIL', JSON.stringify(mob));
+      await mctx.close();
+    } catch (e) { R('R1 mobile hero checks', 'FAIL', e.message.slice(0, 160)); }
     const ctx = await b.newContext({ viewport: { width: 1920, height: 900 } }); const pg = await ctx.newPage();
     await pg.goto(BASE + '/articles/ecpay-einvoice-api-tutorial/', { waitUntil: 'networkidle' });
     const pw = await pg.evaluate(() => { const c = document.querySelector('.content'); const p = c.querySelector('p'); return { w: Math.round(c.getBoundingClientRect().width), fs: parseFloat(getComputedStyle(p).fontSize), ch: Math.round(c.getBoundingClientRect().width / parseFloat(getComputedStyle(p).fontSize)) }; });

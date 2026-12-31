@@ -503,7 +503,7 @@
     var finalReq = elReq.innerHTML, finalRes = elRes.innerHTML;
     function step(k) {
       var s = STEPS[k];
-      elStep.textContent = "STEP " + s[0]; elEv.textContent = s[1];
+      elStep.textContent = "步驟 " + s[0]; elEv.textContent = s[1];
       elReq.innerHTML = s[2] === null ? finalReq : s[2]; elRes.innerHTML = s[3] === null ? finalRes : s[3];
     }
     function setNode(id, st) { $$('[data-node="' + id + '"]', fig).forEach(function (n) { n.setAttribute("data-state", st); }); }
@@ -586,7 +586,7 @@
     if (fx && tg) tg.addEventListener("click", function () {
       var o = tg.getAttribute("aria-expanded") !== "true";
       tg.setAttribute("aria-expanded", o ? "true" : "false"); fx.classList.toggle("code-open", o);
-      $("[data-fx-code-label]", tg).textContent = o ? "收合 Request / Response 範例" : "查看 Request / Response 範例";
+      $("[data-fx-code-label]", tg).textContent = o ? "收合請求／回應範例" : "查看請求／回應範例";
     });
     var lpt = $("[data-lp-toggle]"), lpw = $(".lp-wrap");
     if (lpt && lpw) lpt.addEventListener("click", function () {
