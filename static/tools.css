@@ -84,7 +84,7 @@ legend.tk-lbl{margin:0 0 6px}
 .tk-seg-o input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
 .tk-seg-o span{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border-radius:7px;font-size:14px;font-weight:600;color:var(--text-2)}
 .tk-seg-o input:checked+span{background:var(--surface);color:var(--brand);box-shadow:var(--sh-1);outline:1px solid var(--border)}
-[data-theme=dark] .tk-seg-o input:checked+span{color:#5EEAD4;background:var(--surface-2)}
+[data-theme=dark] .tk-seg-o input:checked+span{color:#FFFFFF;background:#0F766E;outline:1px solid #0F766E}
 .tk-seg-o input:focus-visible+span{outline:2px solid var(--focus);outline-offset:1px}
 
 /* 輸入格式分頁 */
@@ -355,4 +355,63 @@ select.tk-input{height:42px;cursor:pointer}
   .tk-panel{padding:14px 14px 16px}
   .tk-pre,.tk-pre-tall{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}
   .tk-ta{white-space:pre-wrap;overflow-wrap:anywhere}
+}
+
+/* R6 vat：台灣 5% 營業稅試算頁首屏、操作列與結果層級 */
+.tk-vat-page{max-width:100%;padding-top:12px}
+.tk-vat-page .crumbs ol{margin:0 0 6px}
+.tk-vat-page .tk-hd{margin:0 0 8px}
+.tk-vat-page .tk-hd h1{font-size:clamp(22px,5.4vw,32px);margin:0;color:#0F766E}
+.tk-vat-page .tk-hint,.tk-vat-page .tk-empty,.vat-kpi-l{color:#475569}
+.vat-privacy{display:flex;align-items:center;gap:8px;margin:0 0 12px;color:#475569;font-size:14px;font-weight:600;line-height:1.4}
+.vat-privacy .ic,.vat-privacy svg{width:18px;height:18px;flex:none;color:#0F766E}
+[data-tool=vat]{max-width:100%;min-width:0}
+[data-tool=vat] .ic{width:20px;height:20px}
+[data-tool=vat] .tk-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex-wrap:nowrap;gap:4px;margin:0 0 12px;border-bottom:0}
+[data-tool=vat] .tk-tabs [role=tab]{min-height:44px;min-width:44px;padding:8px 6px;border:1px solid var(--border-strong);border-radius:var(--r-md);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#475569;background:var(--surface)}
+[data-tool=vat] .tk-tabs [role=tab][aria-selected=true]{color:#0F766E;border-color:#0F766E;background:var(--accent-soft);border-bottom-color:#0F766E}
+[data-tool=vat] .tk-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;flex-wrap:nowrap}
+[data-tool=vat] .tk-seg-o{min-width:0}
+[data-tool=vat] .tk-seg-o span{min-height:44px;min-width:44px;width:100%;justify-content:center;padding:0 8px;color:#475569;white-space:nowrap}
+[data-tool=vat] .tk-seg-o input:checked+span{color:#0F766E}
+[data-tool=vat] .tk-input{min-height:44px;height:44px}
+[data-tool=vat] select.tk-input{min-height:44px;height:44px}
+[data-tool=vat] .tk-btn{min-height:44px;min-width:44px}
+[data-tool=vat] .tk-btn-sm{min-height:44px;min-width:44px}
+[data-tool=vat] .btn{min-height:44px;height:44px}
+[data-tool=vat] .btn-sm{min-height:44px;height:44px}
+[data-tool=vat] .btn-primary{background:#0F766E;color:#fff}
+[data-tool=vat] .tk-panel{min-width:0;max-width:100%}
+[data-tool=vat] .tk-kv-wrap{max-width:100%}
+.vat-kpis{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:0 0 12px}
+.vat-kpi{min-width:0;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)}
+.vat-kpi-l{display:block;font-size:13px;font-weight:700;margin:0 0 4px}
+.vat-kpi-n{display:block;font-size:22px;font-weight:800;line-height:1.2;color:var(--text);overflow-wrap:anywhere}
+.vat-kpi-taxed{border-color:#0F766E;background:color-mix(in srgb,#0F766E 8%,var(--surface));font-weight:800}
+.vat-kpi-taxed .vat-kpi-n{font-size:32px;font-weight:800;color:#0F766E}
+.vat-notes{margin:12px 0 0;border-top:1px dashed var(--border-strong);padding-top:8px}
+.vat-notes summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-weight:700;color:#475569;list-style:none}
+.vat-notes summary::-webkit-details-marker{display:none}
+.vat-notes-chevron{width:16px;height:16px;flex:none;transition:transform .15s ease}
+.vat-notes[open] .vat-notes-chevron{transform:rotate(180deg)}
+.vat-notes p{margin:8px 0 0;color:#475569;font-size:13.5px;line-height:1.7}
+[data-theme=dark] .tk-vat-page .tk-hd h1,[data-theme=dark] .vat-privacy .ic,[data-theme=dark] [data-tool=vat] .tk-tabs [role=tab][aria-selected=true],[data-theme=dark] .vat-kpi-taxed .vat-kpi-n{color:#5EEAD4}
+[data-theme=dark] .tk-vat-page .tk-hint,[data-theme=dark] .tk-vat-page .tk-empty,[data-theme=dark] .vat-privacy,[data-theme=dark] .vat-kpi-l,[data-theme=dark] [data-tool=vat] .tk-tabs [role=tab],[data-theme=dark] [data-tool=vat] .tk-seg-o span,[data-theme=dark] .vat-notes summary,[data-theme=dark] .vat-notes p{color:#CBD5E1}
+[data-theme=dark] [data-tool=vat] .tk-seg{background:#172339}
+[data-theme=dark] [data-tool=vat] .tk-seg-o input:checked+span{color:#FFFFFF;background:#0F766E;outline:1px solid #0F766E}
+[data-theme=dark] [data-tool=vat] .btn-primary{background:#0F766E;color:#fff}
+[data-theme=dark] .vat-kpi-taxed{border-color:#5EEAD4}
+@media (min-width:1280px){
+  [data-tool=vat] .tk-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .vat-kpis{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)}
+  .vat-kpi-taxed{grid-column:auto}
+}
+@media (max-width:640px){
+  .tk-vat-page{padding-left:16px;padding-right:16px;padding-top:10px}
+  .tk-vat-page .tk-panel{padding:12px}
+  [data-tool=vat] .tk-tabs [role=tab]{font-size:13.5px;padding:8px 4px}
+}
+@media (max-width:390px){
+  [data-tool=vat] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  .vat-kpis{grid-template-columns:minmax(0,1fr)}
 }

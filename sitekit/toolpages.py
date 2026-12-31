@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """工具互動區塊（用 sitekit.toolkit 的共用元件組成）。"""
+from sitekit.icons import icon
 from sitekit.toolkit import (esc, NOFILL, copy_button, example_button, example_note, input_panel, jump_result_button,
                              key_input, messages, nocrypto, output_panel, privacy_notice, reset_button, seg,
                              steps_block, textarea)
@@ -802,21 +803,13 @@ def vat_widget():
     single = (
         '<div class="tk-tabp" role="tabpanel" id="vat-p-single" aria-labelledby="vat-tab-single" data-vpanel="single">'
         + seg("vat-single-mode", "換算方向", [("untaxed", "未稅 → 含稅"), ("taxed", "含稅 → 未稅")])
-        + _vat_num("vat-amount", "金額（新台幣元）", "輸入後即時換算。可含千分位逗號，最多兩位小數。", "例如 1000")
-        + '<div class="tk-row tk-samples" role="group" aria-label="單筆範例">'
-        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="untaxed:1000">未稅 1,000</button>'
-        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="untaxed:10">未稅 10（0.5 進位）</button>'
-        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="taxed:1050">含稅 1,050</button>'
-        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="taxed:100">含稅 100</button>'
-        '</div></div>')
+        + _vat_num("vat-amount", "金額（新台幣元）", "可含千分位逗號，最多兩位小數。", "例如 1000")
+        + "</div>")
     allow = (
         '<div class="tk-tabp" role="tabpanel" id="vat-p-allow" aria-labelledby="vat-tab-allow" data-vpanel="allow" hidden>'
         + seg("vat-allow-mode", "折讓金額基準", [("taxed", "含稅折讓金額"), ("untaxed", "未稅折讓金額")])
-        + _vat_num("vat-allow", "折讓金額（退貨或折讓，新台幣元）", "輸入退貨或折讓金額後即時試算折讓的未稅金額與 5% 稅額。", "例如 525")
-        + '<div class="tk-row tk-samples" role="group" aria-label="折讓範例">'
-        '<button type="button" class="tk-btn tk-btn-sm" data-allow-sample="taxed:525">含稅折讓 525</button>'
-        '<button type="button" class="tk-btn tk-btn-sm" data-allow-sample="untaxed:500">未稅折讓 500</button>'
-        '</div></div>')
+        + _vat_num("vat-allow", "折讓金額（新台幣元）", "輸入退貨或折讓金額後試算未稅金額與 5% 稅額。", "例如 525")
+        + "</div>")
     order = (
         '<div class="tk-tabp" role="tabpanel" id="vat-p-order" aria-labelledby="vat-tab-order" data-vpanel="order" hidden>'
         + seg("vat-order-mode", "品項單價的預設基準", [("untaxed", "未稅"), ("taxed", "含稅")])
@@ -825,30 +818,46 @@ def vat_widget():
         '<tbody data-vat-rows></tbody></table></div>'
         '<div class="tk-row tk-row-tight"><button type="button" class="tk-btn" data-vat-add>新增品項</button>'
         '<span class="tk-hint tk-inline">空白列會略過；數量空白視為 1。每列可個別選擇含稅或未稅。</span></div>'
-        + _vat_num("vat-discount", "整單折扣金額（選填）", "依各品項金額比例分攤；分攤後不足整數元的尾差依下方設定歸屬。折扣基準與品項預設基準相同，即使各列都改成另一種基準也一樣。", "例如 100")
+        + _vat_num("vat-discount", "整單折扣金額（選填）", "依各品項金額比例分攤；尾差依下方設定歸屬。折扣一律依品項預設基準，即使各列改選含稅或未稅也一樣。", "例如 100")
         + '<div class="tk-field"><label class="tk-lbl" for="vat-remainder">折扣分攤尾差歸屬</label>'
         '<select id="vat-remainder" class="tk-input"><option value="last">最後一筆品項</option><option value="largest">金額最大的品項</option></select></div>'
-        '<div class="tk-row tk-samples" role="group" aria-label="多品項範例">'
+        "</div>")
+    samples = "".join([
+        '<div class="tk-row tk-samples" role="group" aria-label="單筆範例" data-vsamples="single">'
+        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="untaxed:1000">未稅 1,000</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="untaxed:10">未稅 10（0.5 進位）</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="taxed:1050">含稅 1,050</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-single-sample="taxed:100">含稅 100</button>'
+        "</div>",
+        '<div class="tk-row tk-samples" role="group" aria-label="折讓範例" data-vsamples="allow" hidden>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-allow-sample="taxed:525">含稅折讓 525</button>'
+        '<button type="button" class="tk-btn tk-btn-sm" data-allow-sample="untaxed:500">未稅折讓 500</button>'
+        "</div>",
+        '<div class="tk-row tk-samples" role="group" aria-label="多品項範例" data-vsamples="order" hidden>'
         '<button type="button" class="tk-btn tk-btn-sm" data-order-sample="diff">含 1 元尾差＋整單折扣範例</button>'
         '<button type="button" class="tk-btn tk-btn-sm" data-order-sample="basic">一般多品項範例</button>'
         '<button type="button" class="tk-btn tk-btn-sm" data-order-sample="mixed">含稅／未稅混合範例</button>'
-        '</div></div>')
+        "</div>",
+    ])
     body = "".join([
-        _mode_tabs30("vat", "試算模式", [("single", "含稅／未稅換算"), ("allow", "折讓稅額試算"), ("order", "多品項與整單折扣")]),
+        _mode_tabs30("vat", "試算模式", [("single", "含稅換算"), ("allow", "折讓試算"), ("order", "多品項")]),
         single, allow, order,
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>試算</span></button>',
+        '<div class="tk-actions vat-actions"><button type="button" class="btn btn-primary" data-run>',
+        icon("calculator", size=20),
+        '<span data-run-label>試算</span></button>',
         reset_button(), jump_result_button(), "</div>",
+        samples,
         messages()])
     result = "".join([
         '<div class="tk-verdict" data-verdict hidden role="status"></div>',
-        '<div data-vat-simple>',
-        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="vat-u-l">未稅金額</span></div>'
-        '<output id="vat-u" class="tk-val tk-mono" aria-labelledby="vat-u-l"></output></div>',
-        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="vat-t-l">營業稅 5%</span></div>'
-        '<output id="vat-t" class="tk-val tk-mono" aria-labelledby="vat-t-l"></output></div>',
-        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="vat-g-l">含稅金額</span></div>'
-        '<output id="vat-g" class="tk-val tk-mono" aria-labelledby="vat-g-l"></output></div>',
-        '</div>',
+        '<div class="vat-kpis" data-vat-simple>',
+        '<div class="vat-kpi vat-kpi-taxed"><span class="vat-kpi-l" id="vat-g-l">含稅金額</span>'
+        '<output id="vat-g" class="vat-kpi-n" aria-labelledby="vat-g-l"></output></div>',
+        '<div class="vat-kpi"><span class="vat-kpi-l" id="vat-u-l">未稅金額</span>'
+        '<output id="vat-u" class="vat-kpi-n vat-kpi-n-sm" aria-labelledby="vat-u-l"></output></div>',
+        '<div class="vat-kpi"><span class="vat-kpi-l" id="vat-t-l">營業稅 5%</span>'
+        '<output id="vat-t" class="vat-kpi-n vat-kpi-n-sm" aria-labelledby="vat-t-l"></output></div>',
+        "</div>",
         '<div data-vat-order-out hidden>',
         '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl">品項明細與分攤結果</span>'
         '<button type="button" class="tk-btn" data-csv>匯出 CSV</button></div>'
@@ -863,12 +872,17 @@ def vat_widget():
         '<tbody data-vat-cmp-rows></tbody></table></div>'
         '<div class="tk-verdict" data-vat-diff role="status"></div>'
         '<p class="tk-hint" data-vat-rem></p></div>',
-        '</div>',
+        "</div>",
         '<div class="tk-notes" data-notes hidden></div>'])
-    footer = ('<p class="tk-disclaimer"><strong>注意：</strong>本工具依一般 5% 營業稅與四捨五入到整數元的方式試算，僅供開發與對帳參考。'
-              '實際申報、發票記載方式與進位規則，請以財政部規定、會計師意見與你使用的加值中心規格為準。</p>')
+    footer = ('<details class="vat-notes"><summary>進位與申報說明'
+              '<svg class="vat-notes-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">'
+              '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+              '</summary>'
+              '<p>本工具依一般 5% 營業稅與四捨五入到整數元的方式試算，僅供開發與對帳參考。'
+              '實際申報、發票記載方式與進位規則，請以財政部規定、會計師意見與你使用的加值中心規格為準。</p></details>')
+    privacy = '<p class="vat-privacy">%s<span>僅在本機計算</span></p>' % icon("shield", size=18)
     widget = '<div class="tk" data-tool="vat">%s<div class="tk-grid">%s%s</div></div>' % (
-        privacy_notice(["本工具的試算完全以 JavaScript 在瀏覽器內完成，不使用 Web Crypto，也不會把輸入送到伺服器。"]),
+        privacy,
         input_panel("vat-in-h", "輸入", "", body),
-        output_panel("vat-out-h", "試算結果", "輸入金額或品項後，未稅金額、稅額、含稅金額與尾差比較會顯示在這裡。", result, footer))
+        output_panel("vat-out-h", "試算結果", "輸入金額後，含稅金額、未稅金額與稅額會顯示在這裡。", result, footer))
     return widget
