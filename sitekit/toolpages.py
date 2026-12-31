@@ -424,20 +424,59 @@ def tradeinfo_widget():
     return _ti_privacy() + widget
 
 
+def _ts_key(fid, label, hint, bytes_need):
+    meter = ('<span class="tk-meter" data-keymeter="%s" data-keyneed="%d" aria-live="polite"></span>'
+             % (fid, int(bytes_need)))
+    return ('<div class="tk-field tk-key"><div class="tk-lrow"><label class="tk-lbl" for="{id}">{label}</label>{meter}</div>'
+            '<div class="tk-key-row"><input id="{id}" class="tk-input tk-mono" type="password" data-sensitive-input {nofill} aria-describedby="{id}-hint">'
+            '<button type="button" class="tk-btn tk-reveal" data-reveal="{id}" aria-pressed="false" aria-controls="{id}" aria-label="顯示 {label}">'
+            '{eye}<span data-reveal-label>顯示</span></button></div>'
+            '<p class="tk-hint" id="{id}-hint">{hint}</p></div>').format(
+        id=fid, label=esc(label), hint=hint, nofill=NOFILL, meter=meter, eye=icon("eye", size=20))
+
+
+def _ts_copy(target, sensitive=False):
+    extra = ' data-sensitive="1"' if sensitive else ""
+    return ('<button type="button" class="tk-btn" data-copy="%s"%s>%s<span data-btn-label>複製</span></button>'
+            % (target, extra, icon("copy", size=20)))
+
+
+def _ts_privacy():
+    items = [
+        "計算都在這個分頁的瀏覽器內完成，計算時不會發出網路請求，也不會上傳輸入內容。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
+        "本工具僅對照藍新 MPG 幕前支付 MPG_1.1.1／程式 1.6 的 TradeSha 計算方式。",
+    ]
+    chevron = ('<svg class="ts-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="ts-privacy">'
+            '<details class="ts-privacy-more">'
+            '<summary class="ts-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=20), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
+
+
 def tradesha_widget():
     verify = ('<div class="tk-field" data-verify-only hidden><label class="tk-lbl" for="ts-supplied">待驗證的 TradeSha</label>'
               '<input id="ts-supplied" class="tk-input tk-mono" type="text" data-sensitive-input %s aria-describedby="ts-supplied-hint">'
               '<p class="tk-hint" id="ts-supplied-hint">通常為 64 字元大寫十六進位。</p></div>') % NOFILL
     body = "".join([
-        key_input("ts-key", "HashKey", "藍新 MPG HashKey（32 位元組）。", bytes_meter=True, bytes_need=32),
-        key_input("ts-iv", "HashIV", "藍新 MPG HashIV（16 位元組）。", bytes_meter=True, bytes_need=16),
+        _ts_key("ts-key", "HashKey", "藍新 MPG HashKey（32 位元組）。", 32),
+        _ts_key("ts-iv", "HashIV", "藍新 MPG HashIV（16 位元組）。", 16),
         '<div class="tk-field"><label class="tk-lbl" for="ts-info">TradeInfo</label>'
         '<textarea id="ts-info" class="tk-input tk-mono tk-ta" rows="6" data-sensitive-input %s aria-describedby="ts-info-hint" '
         'placeholder="ff91c8aa01379e4d..."></textarea>'
         '<p class="tk-hint" id="ts-info-hint">請貼上完整 TradeInfo 字串（大小寫依原文計算，不會自動改寫）。'
         '若還沒有密文，可先用<a href="/tools/newebpay-tradeinfo/">TradeInfo 加解密工具</a>產生。</p></div>' % NOFILL,
         verify,
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>計算 TradeSha</span></button>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run>%s%s<span data-run-label>計算 TradeSha</span></button>'
+        % (icon("hash", size=20).replace("<svg ", '<svg data-run-icon="calc" ', 1),
+           icon("check", size=20).replace("<svg ", '<svg data-run-icon="verify" hidden ', 1)),
         example_button("載入官方 MPG 範例"), reset_button(), jump_result_button(), "</div>",
         example_note("藍新 MPG_1.1.1 公開範例：預期 TradeSha 為 "
                      "EA0A6CC37F40C1EA5692E7CBB8AE097653DF3E91365E6A9CD7E91312413C7BB8。"),
@@ -445,12 +484,12 @@ def tradesha_widget():
     result = "".join([
         '<div class="tk-verdict" data-verdict hidden role="status"></div>',
         '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="ts-result-l">TradeSha（本機計算）</span>',
-        copy_button("ts-result"), '</div>',
+        _ts_copy("ts-result"), '</div>',
         '<output id="ts-result" class="tk-val tk-mono" aria-labelledby="ts-result-l"></output></div>',
         '<div class="tk-outrow" data-verify-out hidden><div class="tk-lrow"><span class="tk-lbl" id="ts-sup-l">待驗證的值</span></div>',
         '<output id="ts-supplied-out" class="tk-val tk-mono" aria-labelledby="ts-sup-l"></output></div>',
         '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="ts-comb-l">組合字串（金鑰已遮蔽）</span>',
-        copy_button("ts-combined", sensitive=True), '</div>',
+        _ts_copy("ts-combined", sensitive=True), '</div>',
         '<output id="ts-combined" class="tk-val tk-mono" aria-labelledby="ts-comb-l"></output></div>',
         '<div class="tk-notes" data-notes hidden></div>',
         steps_block()])
@@ -460,7 +499,7 @@ def tradesha_widget():
         nocrypto(),
         input_panel("ts-in-h", "輸入", seg("ts-mode", "模式", [("calc", "計算"), ("verify", "驗證")]), body),
         output_panel("ts-out-h", "結果", "輸入金鑰與 TradeInfo 後執行，TradeSha 會顯示在這裡。", result, footer))
-    return privacy_notice(["本工具僅對照藍新 MPG 幕前支付 MPG_1.1.1／程式 1.6 的 TradeSha 計算方式。"]) + widget
+    return _ts_privacy() + widget
 
 
 def invoice_req_widget():
