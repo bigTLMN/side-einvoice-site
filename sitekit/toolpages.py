@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """工具互動區塊（用 sitekit.toolkit 的共用元件組成）。"""
 from sitekit.icons import icon
-from sitekit.toolkit import (esc, NOFILL, copy_button, example_button, example_note, input_panel, jump_result_button,
-                             key_input, messages, nocrypto, output_panel, privacy_notice, reset_button, seg,
-                             steps_block, textarea)
+from sitekit.toolkit import (esc, NOFILL, PRIVACY_TEXT, copy_button, example_button, example_note, input_panel,
+                             jump_result_button, key_input, messages, nocrypto, output_panel, privacy_notice,
+                             reset_button, seg, steps_block, textarea)
 
 
 def _fmt_tabs(prefix, label="交易參數輸入格式"):
@@ -26,6 +26,39 @@ def _fmt_panels(prefix, json_hint, json_ph, form_hint, form_ph):
         prefix, prefix, textarea("%s-form" % prefix, "application/x-www-form-urlencoded 表單字串", form_hint,
                                  rows=7, placeholder=form_ph, hidden_label=True))
     return p_json + p_table + p_form
+
+
+def _cmv_key(fid, label, hint):
+    return ('<div class="tk-field tk-key"><div class="tk-lrow"><label class="tk-lbl" for="{id}">{label}</label></div>'
+            '<div class="tk-key-row"><input id="{id}" class="tk-input tk-mono" type="password" data-sensitive-input {nofill} aria-describedby="{id}-hint">'
+            '<button type="button" class="tk-btn tk-reveal" data-reveal="{id}" aria-pressed="false" aria-controls="{id}" aria-label="顯示 {label}">'
+            '{eye}<span data-reveal-label>顯示</span></button></div>'
+            '<p class="tk-hint" id="{id}-hint">{hint}</p></div>').format(
+        id=fid, label=esc(label), hint=hint, nofill=NOFILL, eye=icon("eye", size=22))
+
+
+def _cmv_copy(target):
+    return ('<button type="button" class="tk-btn" data-copy="%s">%s<span data-btn-label>複製</span></button>'
+            % (target, icon("copy", size=22)))
+
+
+def _cmv_privacy():
+    items = [
+        "計算都在這個分頁內於本機完成，計算時不會發出網路請求。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
+        "MD5 檢查碼以本機純 JavaScript 計算；SHA-256 使用瀏覽器 Web Crypto。兩者都不會發出網路請求。",
+    ]
+    chevron = ('<svg class="cmv-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="cmv-privacy"><details class="cmv-privacy-more">'
+            '<summary class="cmv-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=22), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
 
 
 def cmv_widget():
@@ -56,11 +89,13 @@ def cmv_widget():
     body = ("".join([
         '<div class="tk-field"><div class="tk-lbl">EncryptType</div>', enc,
         '<p class="tk-hint">預設 SHA256，對應全方位金流目前使用的檢查碼。MD5 用於綠界物流等仍採 MD5 的 API。</p></div>',
-        key_input("cmv-key", "HashKey", "HashKey。預設遮蔽，請優先使用測試環境金鑰。"),
-        key_input("cmv-iv", "HashIV", "HashIV。"),
+        _cmv_key("cmv-key", "HashKey", "HashKey。預設遮蔽，請優先使用測試環境金鑰。"),
+        _cmv_key("cmv-iv", "HashIV", "HashIV。"),
         '<div class="tk-field"><div class="tk-lbl" id="cmv-fmt-l">交易參數</div>', fmt_tabs, panels, "</div>",
         verify,
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>計算 CheckMacValue</span></button>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run>%s%s<span data-run-label>計算 CheckMacValue</span></button>'
+        % (icon("hash", size=22).replace("<svg ", '<svg data-run-icon="calc" ', 1),
+           icon("check", size=22).replace("<svg ", '<svg data-run-icon="verify" hidden ', 1)),
         example_button(),
         '<button type="button" class="btn btn-ghost btn-sm" data-example-md5>載入 MD5 測試範例</button>',
         reset_button(), jump_result_button(), "</div>",
@@ -70,7 +105,7 @@ def cmv_widget():
         messages()]))
     result = ("".join([
         '<div class="tk-verdict" data-verdict hidden role="status"></div>',
-        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="cmv-result-l">CheckMacValue（本機計算）</span>', copy_button("cmv-result"), '</div>',
+        '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="cmv-result-l">CheckMacValue（本機計算）</span>', _cmv_copy("cmv-result"), '</div>',
         '<output id="cmv-result" class="tk-val tk-mono" aria-labelledby="cmv-result-l"></output></div>',
         '<p class="tk-hint" data-cmv-algo hidden></p>',
         '<div class="tk-outrow" data-verify-out hidden><div class="tk-lrow"><span class="tk-lbl" id="cmv-sup-l">待驗證的值</span></div>',
@@ -94,8 +129,8 @@ def cmv_widget():
             error=False,
         ),
         input_panel("cmv-in-h", "輸入", seg("cmv-mode", "模式", [("calc", "計算"), ("verify", "驗證")]), body),
-        output_panel("cmv-out-h", "結果", "輸入金鑰與交易參數後按「計算」，CheckMacValue 與每一步的中間結果會顯示在這裡。", result, footer))
-    return privacy_notice(["MD5 檢查碼以本機純 JavaScript 計算；SHA-256 仍使用瀏覽器 Web Crypto。兩者都不會發出網路請求。"]) + widget
+        output_panel("cmv-out-h", "結果", "計算後，檢查碼會顯示在這裡。", result, footer))
+    return _cmv_privacy() + widget
 
 
 def _inv_field(fid, label, hint="", inputmode=""):

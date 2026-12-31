@@ -51,6 +51,13 @@
     box.hidden = !show;
   }
   function flash(btn, text) {
+    var lab = btn.querySelector("[data-btn-label]");
+    if (lab) {
+      var oldLab = btn.getAttribute("data-label") || lab.textContent;
+      btn.setAttribute("data-label", oldLab); lab.textContent = text; btn.classList.add("is-done");
+      clearTimeout(btn._t); btn._t = setTimeout(function () { lab.textContent = oldLab; btn.classList.remove("is-done"); }, 1600);
+      return;
+    }
     var old = btn.getAttribute("data-label") || btn.textContent;
     btn.setAttribute("data-label", old); btn.textContent = text; btn.classList.add("is-done");
     clearTimeout(btn._t); btn._t = setTimeout(function () { btn.textContent = old; btn.classList.remove("is-done"); }, 1600);
@@ -73,7 +80,10 @@
       b.addEventListener("click", function () {
         var show = inp.type === "password";
         inp.type = show ? "text" : "password";
-        b.setAttribute("aria-pressed", show ? "true" : "false"); b.textContent = show ? "隱藏" : "顯示";
+        b.setAttribute("aria-pressed", show ? "true" : "false");
+        var revealLab = b.querySelector("[data-reveal-label]");
+        if (revealLab) revealLab.textContent = show ? "隱藏" : "顯示";
+        else b.textContent = show ? "隱藏" : "顯示";
       });
     });
     $$("[data-keymeter]", tool.root).forEach(function (m) {
@@ -91,7 +101,10 @@
   function maskKeys(tool) {
     $$("[data-reveal]", tool.root).forEach(function (b) {
       var inp = document.getElementById(b.getAttribute("data-reveal"));
-      inp.type = "password"; b.setAttribute("aria-pressed", "false"); b.textContent = "顯示";
+      inp.type = "password"; b.setAttribute("aria-pressed", "false");
+      var resetLab = b.querySelector("[data-reveal-label]");
+      if (resetLab) resetLab.textContent = "顯示";
+      else b.textContent = "顯示";
     });
   }
   function refreshMeters(tool) {
@@ -317,6 +330,9 @@
       var verify = modeOf(tool) === "verify";
       $$("[data-verify-only]", root).forEach(function (x) { x.hidden = !verify; });
       $("[data-run-label]", root).textContent = verify ? "驗證 CheckMacValue" : "計算 CheckMacValue";
+      var calcIcon = $("[data-run-icon=calc]", root), verifyIcon = $("[data-run-icon=verify]", root);
+      if (calcIcon) { if (verify) calcIcon.setAttribute("hidden", ""); else calcIcon.removeAttribute("hidden"); }
+      if (verifyIcon) { if (verify) verifyIcon.removeAttribute("hidden"); else verifyIcon.setAttribute("hidden", ""); }
       resetOutput(tool);
     }
     $$("input[name=cmv-mode]", root).forEach(function (r) { r.addEventListener("change", applyMode); });

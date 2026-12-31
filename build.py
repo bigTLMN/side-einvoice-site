@@ -1376,6 +1376,9 @@ def main():
             if w == "vat":
                 body = tool_layout(crumbs, "台灣 5% 營業稅試算", "", [], widget, docs_html, aside,
                                    compact=True, page_class="tk-vat-page")
+            elif w == "cmv":
+                body = tool_layout(crumbs, "綠界檢查碼計算器", "", [], widget, docs_html, aside,
+                                   compact=True, page_class="tk-cmv-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
