@@ -1762,8 +1762,8 @@
     function purposeMatch(li, purpose) {
       if (!purpose) return true;
       var p = li.getAttribute("data-purpose") || "";
-      if (p === purpose) return true;
-      // 篩選選項為 payment|einvoice|debug（category）；data-purpose 可能是 checksum|crypto|packet|debug
+      if (p) return p === purpose;
+      // 僅在缺少 data-purpose 時才回退文字比對，避免 category=debug 誤中格式化／統編等工具
       var text = " " + (li.getAttribute("data-text") || "") + " ";
       return text.indexOf(" " + purpose + " ") >= 0;
     }
@@ -1784,7 +1784,7 @@
         var any = $$(".tk-hub-item", sec).some(function (li) { return !li.hidden; });
         sec.hidden = !any;
       });
-      if (count) count.textContent = "顯示 " + n + " / " + items.length + " 個工具";
+      if (count) count.textContent = "顯示 " + n + "／" + items.length + " 個工具";
       if (empty) empty.hidden = n > 0;
     }
     if (q) q.addEventListener("input", apply);

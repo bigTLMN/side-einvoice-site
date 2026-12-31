@@ -1,9 +1,15 @@
 /* 開發工具頁面樣式（只在 /tools/ 頁面載入）。沿用 style.css 的 Design Tokens。 */
 .tk-page{padding-top:28px;padding-bottom:72px;min-width:0;max-width:100%}
+[data-tools-hub].tk-page{padding-top:16px}
 .tk-page .wrap,.tk-page .tk-grid,.tk-page .tk-panel,.tk-page .tk-field,.tk-page .tk-steps-wrap,.tk-page .tk-step{min-width:0;max-width:100%}
 .tk-hd{margin:0 0 18px;max-width:60em}
 .tk-hd h1{font-size:clamp(26px,3vw,34px);margin:0 0 8px;letter-spacing:-.02em;font-weight:800}
 .tk-lead{color:var(--text-2);margin:0 0 12px;font-size:16.5px}
+[data-tools-hub] .tk-hd{margin:0 0 10px}
+[data-tools-hub] .tk-hd h1{font-size:clamp(24px,3vw,32px);margin:0 0 4px}
+[data-tools-hub] .tk-lead{margin:0;font-size:15px;line-height:1.5}
+[data-tools-hub] .crumbs ol{margin:0 0 6px}
+[data-tools-hub] .crumbs a{min-height:36px;padding:4px 2px}
 .tk-chips{display:flex;flex-wrap:wrap;gap:6px}
 .tk-noscript{display:block;margin:0 0 16px}
 .tk-offscreen{position:fixed;left:-9999px;top:0;opacity:0}
@@ -16,6 +22,16 @@
 .tk-privacy-more summary{cursor:pointer;color:var(--link);font-weight:600;width:max-content;max-width:100%;min-height:44px;display:inline-flex;align-items:center;padding:10px 4px 10px 0;box-sizing:border-box}
 .tk-privacy-more ul{margin:8px 0 2px;padding-left:1.2em;color:var(--text-2)}
 .tk-privacy-more li+li{margin-top:4px}
+[data-tools-hub] .tk-privacy{padding:4px 12px;margin:0 0 12px;font-size:14px;line-height:1.5}
+[data-tools-hub] .tk-privacy-more{margin:0}
+[data-tools-hub] .tk-privacy-more summary{width:100%;gap:10px;padding:6px 0;color:var(--text);min-height:44px}
+[data-tools-hub] .tk-privacy-more summary .ic{width:20px;height:20px;color:var(--c-tip);flex:none}
+[data-tools-hub] .tk-privacy-more summary{flex-wrap:wrap}
+[data-tools-hub] .tk-privacy-copy{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;min-width:0}
+[data-tools-hub] .tk-privacy-h{margin:0;font-size:14px}
+[data-tools-hub] .tk-privacy-hint{font-weight:600;color:var(--text-2);font-size:13px}
+[data-tools-hub] .tk-privacy-lead{margin:8px 0 0}
+[data-tools-hub] .tk-privacy-more ul{margin:8px 0 8px}
 
 /* Tool Layout：桌面雙欄，900px 以下上下排列 */
 .tk-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
@@ -151,17 +167,37 @@ legend.tk-lbl{margin:0 0 6px}
 .tk-cta h2{font-size:15px;margin:0 0 6px}
 
 /* 工具首頁 */
-.tk-index-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:0 0 32px;padding:0;list-style:none}
-@media (max-width:760px){.tk-index-grid{grid-template-columns:minmax(0,1fr)}}
-.tk-card{display:flex;flex-direction:column;gap:8px;height:100%;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);padding:18px 20px;box-shadow:var(--sh-1)}
-.tk-card h3{margin:0;font-size:18px}
-.tk-card h3 a{color:var(--text)}
-.tk-card p{margin:0;color:var(--text-2);font-size:14.5px}
+.tk-index-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 32px;padding:0;list-style:none}
+@media (max-width:1099px){.tk-index-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.tk-index-grid{grid-template-columns:minmax(0,1fr);gap:12px}}
+.tk-card{position:relative;display:flex;flex-direction:column;gap:8px;height:100%;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface);padding:16px;box-shadow:var(--sh-1)}
+.tk-card:hover{border-color:var(--brand);box-shadow:var(--sh-2)}
+.tk-card:active{background:var(--surface-2)}
+.tk-card:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.tk-card-top{display:flex;align-items:center;gap:10px;min-width:0}
+.tk-card-ic{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;flex:none;background:var(--surface-2);color:var(--text-2)}
+.tk-card-ic .ic{width:24px;height:24px}
+.tk-prov-ecpay .tk-card-ic,.tk-prov-ecpay .tk-cat{color:var(--c-tip);background:var(--c-tip-bg)}
+.tk-prov-newebpay .tk-card-ic,.tk-prov-newebpay .tk-cat{color:var(--c-note);background:var(--c-note-bg)}
+.tk-prov-generic .tk-card-ic,.tk-prov-generic .tk-cat{color:var(--text-2);background:var(--surface-2)}
+.tk-card h3{margin:0;font-size:18px;font-weight:700}
+.tk-card h3 a,.tk-card-link{color:var(--text)}
+.tk-card-link:focus,.tk-card-link:focus-visible{outline:none}
+.tk-card-link::after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit}
+.tk-card p,.tk-card-desc{margin:0;color:var(--text-2);font-size:14.5px}
+.tk-card-desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5}
 .tk-card .tk-chips{margin-top:2px}
-.tk-card-ft{margin-top:auto;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:8px}
-.tk-card-ft .tk-tut{font-size:13.5px}
+.tk-card-ft{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding-top:8px}
+.tk-tuts{position:relative;z-index:2;min-width:0;flex:1 1 160px}
+.tk-tuts summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;font-size:13.5px;font-weight:700;color:var(--link);list-style:none}
+.tk-tuts summary::-webkit-details-marker{display:none}
+.tk-tuts-list{display:flex;flex-direction:column;gap:2px;padding:0 0 4px}
+.tk-card-ft .tk-tut,.tk-tut{position:relative;z-index:2;font-size:13.5px;min-height:44px;display:inline-flex;align-items:center}
+.tk-card-go{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--brand);font-weight:700;font-size:14px;margin-left:auto}
+.tk-card-go .ic{width:16px;height:16px}
 .tk-sec-h{font-size:20px;margin:28px 0 12px;font-weight:800}
-.tk-cat{margin:0 0 6px;font-family:var(--mono);font-size:12px;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;font-weight:600}
+[data-tools-hub] .tk-sec-h{font-size:18px;margin:16px 0 10px}
+.tk-cat{margin:0;font-size:12.5px;letter-spacing:0;color:var(--muted);font-weight:700;padding:4px 8px;border-radius:999px;line-height:1.3}
 
 /* 文章頁的工具入口（低干擾） */
 .tool-entry{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:18px 0 0;padding:12px 16px;border:1px solid var(--border);border-left:3px solid var(--brand);border-radius:var(--r-md);background:var(--surface)}
@@ -240,10 +276,18 @@ select.tk-input{height:42px;cursor:pointer}
 .tk-uc-list code{font-family:var(--mono);font-size:12px}
 
 /* 工具首頁：搜尋／篩選／分類 */
-.tk-hub-filters{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,.8fr) auto;gap:10px;align-items:end;margin:0 0 20px;padding:14px 16px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
-@media (max-width:900px){.tk-hub-filters{grid-template-columns:1fr 1fr}}
-@media (max-width:640px){.tk-hub-filters{grid-template-columns:1fr}}
-.tk-filter-l{display:grid;gap:4px;font-size:12.5px;font-weight:700;color:var(--text-2)}
+.tk-hub-filters{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,.8fr) auto;gap:10px;align-items:end;margin:0 0 16px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+.tk-hub-q{position:relative;min-width:0}
+.tk-hub-q .ic{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--muted);pointer-events:none}
+.tk-hub-q .tk-input{padding-left:40px}
+[data-tools-hub] #tk-tool-q{height:48px}
+[data-tools-hub] select.tk-input{height:44px}
+@media (max-width:900px){.tk-hub-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media (max-width:760px){
+  .tk-hub-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:10px}
+  .tk-hub-q,.tk-hub-count{grid-column:1/-1}
+}
+.tk-filter-l{display:grid;gap:4px;font-size:12.5px;font-weight:700;color:var(--text-2);min-width:0}
 .tk-hub-count{margin:0;font-size:13.5px;color:var(--muted);align-self:center;white-space:nowrap}
 .tk-hub-cat{margin:0 0 8px}
 .tk-hub-empty{margin:8px 0 24px;padding:12px 14px;border:1px dashed var(--border-strong);border-radius:var(--r-md);color:var(--muted);font-size:14.5px}
@@ -261,12 +305,12 @@ select.tk-input{height:42px;cursor:pointer}
 }
 
 /* 工具首頁：常用工具專區與雙層方案（限定選擇器） */
-.tk-hub-featured{margin:0 0 22px;padding:16px 18px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
-.tk-hub-featured .tk-sec-h{margin:0 0 12px}
-.tk-hub-featured-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.tk-hub-featured-list a{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2);color:var(--text)}
+.tk-hub-featured{margin:0 0 16px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+.tk-hub-featured .tk-sec-h{margin:0 0 10px}
+.tk-hub-featured-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tk-hub-featured-list a{display:flex;align-items:center;min-height:44px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2);color:var(--text)}
 .tk-hub-featured-list a:hover{border-color:var(--brand);text-decoration:none}
-.tk-hub-featured-list strong{font-size:15px;color:var(--link)}
+.tk-hub-featured-list strong{font-size:14.5px;color:var(--link)}
 .tk-hub-featured-list span{font-size:13.5px;color:var(--text-2);line-height:1.55}
 .tk-funnel{margin:36px 0 8px;padding:20px 0 0;border-top:1px solid var(--border)}
 .tk-funnel-lead{margin:0 0 16px;color:var(--text-2);font-size:15px;line-height:1.7}
@@ -279,7 +323,8 @@ select.tk-input{height:42px;cursor:pointer}
 .tk-funnel-act{display:flex;flex-wrap:wrap;gap:8px}
 .tk-items-inv{min-width:760px}
 @media (max-width:760px){
-  .tk-hub-featured-list,.tk-funnel-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tools-hub]{padding-left:16px;padding-right:16px}
+  .tk-funnel-grid{grid-template-columns:minmax(0,1fr)}
 }
 /* 工具首頁：金流手續費比較入口（樣式同首頁 fc-entry，工具頁未載入 fee-calculator.css） */
 .gw-tools-entry{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin:28px 0 8px;padding:16px 18px;border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
@@ -288,10 +333,17 @@ select.tk-input{height:42px;cursor:pointer}
 .gw-tools-entry h2{margin:0 0 6px}
 @container page (max-width:1100px){.tk-docwrap{grid-template-columns:minmax(0,1fr);gap:24px}.tk-aside{position:static}}
 @container page (max-width:959px){.tk-grid{grid-template-columns:minmax(0,1fr)}}
-@container page (max-width:900px){.tk-hub-filters{grid-template-columns:1fr 1fr}}
-@container page (max-width:760px){.tk-index-grid,.tk-hub-featured-list,.tk-funnel-grid{grid-template-columns:minmax(0,1fr)}}
+@container page (max-width:1099px){.tk-index-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container page (max-width:900px){.tk-hub-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@container page (max-width:760px){
+  .tk-index-grid,.tk-funnel-grid{grid-template-columns:minmax(0,1fr)}
+  .tk-hub-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .tk-hub-q,.tk-hub-count{grid-column:1/-1}
+  [data-tools-hub]{padding-left:16px;padding-right:16px}
+}
 @container page (max-width:640px){
-  .tk-grid-2,.tk-err-filters,.tk-hub-filters{grid-template-columns:1fr}
+  .tk-grid-2,.tk-err-filters{grid-template-columns:1fr}
+  .tk-hub-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .tk-page{padding-top:18px}
   .tk-panel{padding:14px 14px 16px}
   .tk-pre,.tk-pre-tall{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}
