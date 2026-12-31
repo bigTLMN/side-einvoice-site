@@ -321,13 +321,39 @@ def article_primary(a):
     return topics[0] if topics else None
 
 
+def provider_badge(pid):
+    p = PROVIDER[pid]
+    lab = "%s %s" % (p["name"], p["en"]) if p["name"] != p["en"] else p["name"]
+    return '<span class="badge">%s</span>' % esc(lab)
+
+
 def badges(a, n=2):
     out = []
     if a["primary"]:
         out.append('<span class="badge badge-topic">%s</span>' % esc(TOPIC[a["primary"]]["name"]))
     for p in a["providers"][:1]:
-        out.append('<span class="badge">%s %s</span>' % (esc(PROVIDER[p]["name"]), esc(PROVIDER[p]["en"])) if PROVIDER[p]["name"] != PROVIDER[p]["en"] else '<span class="badge">%s</span>' % esc(PROVIDER[p]["name"]))
+        out.append(provider_badge(p))
     return "".join(out[:n])
+
+
+def index_provider_ids(a):
+    """索引卡片優先顯示標題對應的服務商；比較文列出標題命中的全部服務商。"""
+    title = (a.get("title") or "").lower()
+    hits = []
+    for pid in a["providers"]:
+        p = PROVIDER[pid]
+        keys = [p["name"], p["en"]] + list(p.get("keywords") or [])
+        if any(k and k.lower() in title for k in keys):
+            hits.append(pid)
+    return hits or list(a["providers"])
+
+
+def index_badges(a):
+    out = [provider_badge(pid) for pid in index_provider_ids(a)]
+    if a["primary"]:
+        out.append('<span class="badge badge-topic">%s%s</span>' % (
+            icon(TOPIC[a["primary"]]["icon"]), esc(TOPIC[a["primary"]]["name"])))
+    return "".join(out)
 
 
 def meta_line(a):
@@ -336,15 +362,17 @@ def meta_line(a):
         icon("calendar"), upd, upd.replace("-", "/"), icon("clock"), a["minutes"]))
 
 
-def card(a, cls="acard", heading="h3"):
+def card(a, cls="acard", heading="h3", index=False):
+    go = "閱讀教學" if index else "閱讀"
+    badge_html = index_badges(a) if index else badges(a)
     return ('<li class="%s" data-topics="%s" data-providers="%s" data-langs="%s" data-date="%s" data-order="%d" '
             'data-text="%s"><a class="acard-link" href="%s"><div class="acard-cover">%s</div>'
             '<div class="acard-body"><div class="badges">%s</div><%s class="acard-t">%s</%s><p class="acard-d">%s</p>'
-            '<div class="acard-meta">%s<span class="acard-go">閱讀%s</span></div></div></a></li>') % (
+            '<div class="acard-meta">%s<span class="acard-go">%s%s</span></div></div></a></li>') % (
         cls, " ".join(a["topics_l"]), " ".join(a["providers"]), " ".join(a["langs"]), a["updated"], a["order"],
         esc(" ".join([a["title"], a["description"], " ".join(a["tags"])]).lower()), aurl(a),
-        cover_svg(a["motif"], a["slug"], a["title"]), badges(a), heading, esc(a["title"]), heading,
-        esc(a["description"]), meta_line(a), icon("arrow"))
+        cover_svg(a["motif"], a["slug"], a["title"]), badge_html, heading, esc(a["title"]), heading,
+        esc(a["description"]), meta_line(a), go, icon("arrow"))
 
 
 # ---------------------------------------------------------------- 版面
@@ -968,10 +996,18 @@ TOPIC_TITLE = {"einvoice": "電子發票串接教學", "payment": "金流支付�
 
 
 def list_page(articles, featured, topic_paths, featured_slug=None):
+    def prov_btn(v, lab, n):
+        return ('<button type="button" class="fchip" data-filter="provider" data-value="%s" aria-pressed="false">'
+                '<span class="fchip-t">%s</span>%s<span class="fchip-n">%d</span></button>' % (
+                    esc(v), esc(lab), icon("check", "ic fchip-check"), n))
     def group(name, key, opts):
-        btns = "".join('<button type="button" class="fchip" data-filter="%s" data-value="%s" aria-pressed="false">%s<span class="fchip-n">%d</span></button>' % (
-            key, esc(v), esc(lab), n) for v, lab, n in opts if n)
-        return ('<fieldset class="fgroup"><legend>%s</legend><div class="fchips">%s</div></fieldset>' % (name, btns)) if btns else ""
+        if key == "provider":
+            btns = "".join(prov_btn(v, lab, n) for v, lab, n in opts if n)
+        else:
+            btns = "".join('<button type="button" class="fchip" data-filter="%s" data-value="%s" aria-pressed="false"><span class="fchip-t">%s</span><span class="fchip-n">%d</span></button>' % (
+                key, esc(v), esc(lab), n) for v, lab, n in opts if n)
+        extra = " fgroup-provider" if key == "provider" else ""
+        return ('<fieldset class="fgroup%s"><legend>%s</legend><div class="fchips">%s</div></fieldset>' % (extra, name, btns)) if btns else ""
     topic_opts = [(t["id"], t["name"], sum(1 for a in articles if t["id"] in a["topics_l"])) for t in TOPICS]
     prov_opts = [(p["id"], "%s %s" % (p["name"], p["en"]) if p["name"] != p["en"] else p["name"], sum(1 for a in articles if p["id"] in a["providers"])) for p in PROVIDERS]
     all_langs = []
@@ -980,9 +1016,10 @@ def list_page(articles, featured, topic_paths, featured_slug=None):
             if l not in all_langs:
                 all_langs.append(l)
     lang_opts = [(l, l, sum(1 for a in articles if l in a["langs"])) for l in all_langs]
+    prov_grid = "".join(prov_btn(v, lab, n) for v, lab, n in prov_opts if n)
     pm = SITE["pages"]["articles"]
     def list_card(a):
-        html = card(a)
+        html = card(a, index=True)
         # 未篩選的靜態 HTML：精選已在 kb-feat-list 顯示，grid 內同篇先 hidden，避免無 JS 重複
         if featured_slug and a["slug"] == featured_slug:
             html = html.replace('<li class="acard"', '<li class="acard" hidden', 1)
@@ -1000,10 +1037,11 @@ def list_page(articles, featured, topic_paths, featured_slug=None):
 <div class="kb-title"><h1 id="kb-h1" data-default="教學文章">教學文章</h1><a class="kb-back" href="/articles/" data-kb-back hidden>{iback}全部文章</a></div>
 <p class="lead" id="kb-lead" data-default="{desc}">{desc}</p>
 <form class="kb-search" role="search" onsubmit="return false"><label class="sr-only" for="kb-q">搜尋文章</label>{isearch}<input id="kb-q" type="search" placeholder="搜尋標題、摘要或標籤" autocomplete="off"><button type="button" class="kb-k" data-search-open aria-label="開啟全站搜尋">全文搜尋 <kbd data-kbd>Ctrl K</kbd></button></form>
+<div class="kb-prov" role="group" aria-label="依服務商篩選">{provgrid}</div>
 <p class="kb-stats" id="kb-stats" data-default="{n} 篇教學 · {tn} 個技術主題 · 依官方文件整理並附參考資料">{n} 篇教學 · {tn} 個技術主題 · 依官方文件整理並附參考資料</p>
 </div></section>
 <div class="wrap kb">
-<aside class="kb-filters" aria-label="篩選文章"><div class="kb-fhd"><span class="kb-ftitle">{ifilter}篩選</span><button type="button" class="kb-ftoggle" data-filter-toggle aria-expanded="false" aria-controls="kb-fpanel">{ifilter}<span class="kb-ftoggle-t">更多篩選</span><span class="kb-ftoggle-n" data-filter-n></span></button><button type="button" class="link-btn" data-filter-clear hidden>清除篩選</button></div><div class="kb-fpanel" id="kb-fpanel">{g1}{g2}{g3}</div><div class="kb-quick" role="group" aria-label="常用分類"><span class="kb-quick-k">常用分類</span>{quick}</div></aside>
+<aside class="kb-filters" aria-label="篩選文章"><div class="kb-fhd"><span class="kb-ftitle">{ifilter}篩選</span><button type="button" class="kb-ftoggle" data-filter-toggle aria-expanded="false" aria-controls="kb-fpanel">{ifilter}<span class="kb-ftoggle-t">更多篩選</span><span class="kb-ftoggle-n" data-filter-n></span></button><button type="button" class="link-btn" data-filter-clear hidden>清除篩選</button></div><div class="kb-fpanel" id="kb-fpanel">{g2}{g1}{g3}</div><div class="kb-quick" role="group" aria-label="常用分類"><span class="kb-quick-k">常用分類</span>{quick}</div></aside>
 <section class="kb-results" aria-label="文章列表">
 <div class="kb-bar"><p class="kb-count" aria-live="polite">共 {n} 篇</p><div class="kb-tools"><div class="kb-view" role="group" aria-label="檢視模式"><button type="button" class="kb-vbtn" data-view="card" aria-pressed="true" title="卡片模式">{igrid}<span>卡片</span></button><button type="button" class="kb-vbtn" data-view="list" aria-pressed="false" title="緊湊列表模式">{ilist}<span>列表</span></button></div><label class="kb-sort">排序<select id="kb-sort"><option value="order">學習順序</option><option value="date">最近更新</option></select></label></div></div>
 <div class="kb-featured" data-featured>{feat}</div>
@@ -1015,8 +1053,8 @@ def list_page(articles, featured, topic_paths, featured_slug=None):
 <section class="wrap kb-path" aria-labelledby="kbp-h"><div class="sec-head"><p class="eyebrow" id="kbp-eyebrow" data-default="學習路徑">學習路徑</p><h2 id="kbp-h" class="sec-h" data-default="不知道從哪裡開始？照順序讀">不知道從哪裡開始？照順序讀</h2></div><div id="kbp-body">{path}</div><p class="kbp-all" data-kbp-all hidden><a class="link-arrow" href="/articles/">看完整學習路徑與全部文章{iarrow}</a></p>{tpls}</section>
 <script type="application/json" id="kb-ctx-data">{ctx}</script>""".format(
         desc=esc(pm["description"]), isearch=icon("search"), n=len(articles), tn=sum(1 for t in topic_opts if t[2]),
-        ifilter=icon("filter"), g1=group("技術主題", "topic", topic_opts), g2=group("服務商", "provider", prov_opts),
-        g3=group("範例語言", "lang", lang_opts), feat=featured, cards=cards, path="{{path}}", quick=quick,
+        ifilter=icon("filter"), g2=group("服務商", "provider", prov_opts), g1=group("技術主題", "topic", topic_opts),
+        g3=group("範例語言", "lang", lang_opts), feat=featured, cards=cards, path="{{path}}", quick=quick, provgrid=prov_grid,
         iback=icon("arrow-left"), igrid=icon("layers"), ilist=icon("list"), iarrow=icon("arrow"), tpls=tpls,
         ctx=json.dumps(ctx, ensure_ascii=False).replace("</", "<\\/"))
 
@@ -1204,7 +1242,7 @@ def main():
             ))
         write(pm["path"], layout(pm["title"], pm["description"], pm["path"], pg, extra_head=extra, page=key))
     # 文章列表
-    feat_html = ('<ul class="kb-feat-list">%s</ul>' % card(featured, "acard acard-feat", "h2")) if featured else ""
+    feat_html = ('<ul class="kb-feat-list">%s</ul>' % card(featured, "acard acard-feat", "h2", index=True)) if featured else ""
     topic_paths = {t["id"]: topic_path_html(t["id"], bys, heads) for t in TOPICS}
     lst = list_page(articles, feat_html, topic_paths, featured["slug"] if featured else None).replace("{{path}}", learning_path_html(bys, heads, compact=True))
     articles_extra = "\n".join((

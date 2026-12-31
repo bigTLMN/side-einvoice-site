@@ -411,7 +411,9 @@
       var filtering = !!(state.topic || state.provider || state.lang || terms.length);
       $$(".fchip").forEach(function (b) { b.setAttribute("aria-pressed", state[b.getAttribute("data-filter")] === b.getAttribute("data-value") ? "true" : "false"); });
       clearBtns.forEach(function (b) { if (b.closest(".kb-fhd")) b.hidden = !filtering; });
-      var nActive = ["provider", "lang"].filter(function (k) { return state[k]; }).length, nEl = $("[data-filter-n]");
+      var nActive = ["lang"].filter(function (k) { return state[k]; }).length, nEl = $("[data-filter-n]");
+      var provOnPage = $(".kb-prov") || window.matchMedia("(min-width:1101px)").matches;
+      if (state.provider && !provOnPage) nActive += 1;
       if (nEl) nEl.textContent = nActive ? String(nActive) : "";
       var key = sortSel.value;
       cards.sort(function (a, b) {
