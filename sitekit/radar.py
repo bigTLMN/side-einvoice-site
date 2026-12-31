@@ -14,7 +14,7 @@ ISSUES_DIR = os.path.join(ROOT, "content", "radar", "issues")
 PATH = "/radar/"
 FEED_PATH = "/radar/feed.xml"
 TITLE = "API 異動雷達"
-H1 = "台灣金流與電子發票 API 異動雷達"
+H1 = "金流與電子發票異動雷達"
 DESCRIPTION = (
     "追蹤綠界、藍新、ezPay 與財政部電子發票的公開文件、SDK 發行與作業公告。"
     "每則都附官方來源，方便串接前核對版本、檢查碼、加解密與通知規則。"
@@ -200,14 +200,13 @@ def index_body(issues, contact):
     line_id = contact.get("line_id") or ""
     return """<section class="page-hero"><div class="wrap">
 <nav class="crumbs" aria-label="麵包屑"><ol><li><a href="/">首頁</a></li><li><a href="/radar/" aria-current="page">API 異動雷達</a></li></ol></nav>
-<p class="eyebrow">公開來源情報</p>
 <h1>%s</h1>
-<p class="lead">%s</p>
-<p class="radar-hero-act"><a class="btn btn-primary" href="/radar/feed.xml">訂閱 RSS</a>
-<a class="btn btn-ghost" href="/tools/">使用免費檢查工具</a>
-<a class="btn btn-ghost" href="/about/#contact">聯絡我們</a></p>
+<p class="lead">追蹤綠界、藍新、ezPay 與財政部公開文件。<br>每則附官方來源，方便串接前核對版本。</p>
+<p class="radar-hero-act"><a class="btn btn-primary" href="/radar/feed.xml"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8"/><circle cx="6" cy="18" r="1.2"/></svg>訂閱 RSS</a>
+<a class="btn btn-ghost" href="/tools/"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3l7.5-7.5"/><path d="M14.5 6.5 17 4l3 3-2.5 2.5"/></svg>免費檢查工具</a></p>
 </section>
 <div class="wrap page radar-page">
+%s
 <section class="radar-value" aria-labelledby="radar-value-h">
 <h2 id="radar-value-h" class="sec-h">這份雷達在幫你看什麼</h2>
 <ul class="radar-points">
@@ -217,7 +216,6 @@ def index_body(issues, contact):
 </ul>
 <p class="radar-tools">常用入口：<a href="/tools/ecpay-checkmacvalue/">CheckMacValue 計算器</a>、<a href="/tools/ecpay-invoice-aes/">電子發票 AES 工具</a>、<a href="/tools/newebpay-mpg-crypto/">藍新 MPG 加解密</a>、<a href="/tools/api-error-codes/">API 錯誤代碼</a>、<a href="/articles/">技術教學</a>。</p>
 </section>
-%s
 <section class="radar-archive" aria-labelledby="radar-arch-h">
 <h2 id="radar-arch-h" class="sec-h">歷史期別</h2>
 <ul class="radar-arch">%s</ul>
@@ -228,7 +226,6 @@ def index_body(issues, contact):
 </section>
 </div>""" % (
         esc(H1),
-        esc(DESCRIPTION),
         latest_html,
         archive or "<li>目前尚無期別。</li>",
         esc(email),

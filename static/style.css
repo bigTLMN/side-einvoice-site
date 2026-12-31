@@ -1645,3 +1645,50 @@ a.pv-name .ic{width:14px;height:14px;color:var(--brand);flex:none}
   .svc-jump{grid-template-columns:repeat(2,minmax(0,1fr))}
   .pg-services .process li{min-width:0}
 }
+
+/* R5 radar：首屏收斂、異動清單優先、CTA 層級 */
+.pg-radar .page-hero .wrap{padding-top:24px;padding-bottom:28px}
+.pg-radar .page-hero h1{margin:0 0 8px}
+.pg-radar .page-hero .lead{font-size:16.5px;line-height:1.55;max-width:28em;margin:0 0 14px}
+.pg-radar .page-hero .crumbs ol{margin-bottom:8px}
+.pg-radar .radar-page{padding-top:20px;padding-bottom:56px}
+.pg-radar .radar-latest{margin-top:0}
+.pg-radar .radar-latest .sec-head{margin-bottom:12px}
+.pg-radar .radar-latest .sec-h{font-size:22px;margin:0 0 6px}
+.pg-radar .radar-latest .sec-sub{margin:0;font-size:15px;line-height:1.55}
+.radar-hero-act{gap:8px;margin:0}
+.radar-hero-act .btn{min-height:44px;height:44px;min-width:0}
+.radar-hero-act .btn .ic{width:18px;height:18px;flex:none}
+.radar-hero-act .btn:hover .ic{transform:none}
+.radar-points{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.radar-points li{min-width:0}
+.radar-points span{overflow-wrap:anywhere}
+.pg-radar .radar-item-t a,
+.pg-radar .radar-src a,
+.pg-radar .radar-rel a,
+.pg-radar .radar-tools a,
+.pg-radar .radar-latest .link-arrow,
+.pg-radar .radar-sub a{display:inline-flex;align-items:center;min-height:44px}
+.pg-radar .page-hero,.pg-radar .radar-hero-act{max-width:100%}
+.pg-radar .radar-item,.pg-radar .radar-filters,.pg-radar .radar-list{min-width:0;max-width:100%}
+
+@media (max-width:899px){
+  .radar-points{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .pg-radar .page-hero .wrap{padding-top:16px;padding-bottom:18px}
+  .pg-radar .page-hero h1{font-size:26px;line-height:1.3;margin:0 0 6px}
+  .pg-radar .page-hero .lead{font-size:15px;line-height:1.5;margin:0 0 12px}
+  .pg-radar .radar-page{padding-top:12px}
+  .pg-radar .radar-latest .sec-h{font-size:20px}
+  .pg-radar .radar-latest .sec-sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .radar-hero-act{display:flex;flex-wrap:wrap;gap:8px}
+  .radar-hero-act .btn{flex:1 1 auto;justify-content:center;padding:8px 10px;font-size:14px;white-space:normal;height:auto;min-height:44px;text-align:center}
+  .radar-points{grid-template-columns:minmax(0,1fr)}
+}
+
+@container page (max-width:640px){
+  .pg-radar .page-hero .wrap{padding-top:16px;padding-bottom:18px}
+  .radar-hero-act{flex-wrap:wrap}
+  .radar-points{grid-template-columns:minmax(0,1fr)}
+}
