@@ -662,6 +662,9 @@
       var verify = modeOf(tool) === "verify";
       $$("[data-verify-only]", root).forEach(function (x) { x.hidden = !verify; });
       $("[data-run-label]", root).textContent = verify ? "驗證 TradeSha" : "計算 TradeSha";
+      var calcIcon = $("[data-run-icon=calc]", root), verifyIcon = $("[data-run-icon=verify]", root);
+      if (calcIcon) { if (verify) calcIcon.setAttribute("hidden", ""); else calcIcon.removeAttribute("hidden"); }
+      if (verifyIcon) { if (verify) verifyIcon.removeAttribute("hidden"); else verifyIcon.setAttribute("hidden", ""); }
       resetOutput(tool);
     }
     $$("input[name=ts-mode]", root).forEach(function (r) { r.addEventListener("change", applyMode); });

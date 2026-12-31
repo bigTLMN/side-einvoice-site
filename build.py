@@ -1394,6 +1394,11 @@ def main():
                                    "在瀏覽器本機加密或解密藍新 MPG TradeInfo。",
                                    [], widget, docs_html, aside,
                                    compact=True, page_class="tk-ti-page")
+            elif w == "tradesha":
+                body = tool_layout(crumbs, "藍新金流 TradeSha 計算器",
+                                   "在瀏覽器本機計算或驗證藍新 MPG TradeSha。",
+                                   [], widget, docs_html, aside,
+                                   compact=True, page_class="tk-ts-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
