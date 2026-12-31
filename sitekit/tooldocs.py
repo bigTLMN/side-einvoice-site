@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """工具頁可索引說明文字（靜態 HTML，不含使用者輸入）。"""
+from sitekit.icons import icon
 from sitekit.toolkit import esc
 
 
@@ -451,6 +452,24 @@ def docs_for(widget):
     return fn() if fn else ""
 
 
+WIDGET_ICONS = {
+    "cmv": "hash",
+    "tradesha": "hash",
+    "aes": "lock",
+    "tradeinfo": "lock",
+    "invreq": "invoice",
+    "invpayload": "invoice",
+    "webhook": "webhook",
+    "errcodes": "bug",
+    "jsonfmt": "code",
+    "urlcodec": "link",
+    "taxid": "shield",
+    "newebmpg": "layers",
+    "ecinv": "flask",
+    "vat": "calculator",
+}
+
+
 def index_body(tools, aurl_fn, articles_by_slug):
     """工具首頁：分類、搜尋／篩選、已上線工具（無 Coming Soon）。"""
     n = len(tools)
@@ -465,12 +484,14 @@ def index_body(tools, aurl_fn, articles_by_slug):
     ]
 
     def card_html(t):
-        chips = "".join('<span class="chip">%s</span>' % esc(c) for c in t.get("chips", []))
+        visible_chips = [c for c in t.get("chips", []) if c != "本機運算"][:2]
+        chips = "".join('<span class="chip">%s</span>' % esc(c) for c in visible_chips)
         arts = []
         for slug in t.get("articles", []):
             a = articles_by_slug.get(slug)
             if a:
-                arts.append('<a class="tk-tut" href="%s">相關教學</a>' % aurl_fn(a))
+                label = a.get("short") or a.get("title") or slug
+                arts.append('<a class="tk-tut" href="%s">%s</a>' % (aurl_fn(a), esc(label)))
         purpose = t.get("category") or ""
         provider = t.get("provider") or ""
         text = " ".join([
@@ -479,14 +500,34 @@ def index_body(tools, aurl_fn, articles_by_slug):
             provider, purpose,
         ]).lower()
         purpose_v = t.get("purpose") or purpose
+        widget = t.get("widget") or ""
+        icon_name = WIDGET_ICONS.get(widget, "wrench")
+        if provider == "ecpay":
+            prov_cls = "tk-prov-ecpay"
+        elif provider == "newebpay":
+            prov_cls = "tk-prov-newebpay"
+        else:
+            prov_cls = "tk-prov-generic"
+        title = t.get("short") or t["title"]
+        tuts = ""
+        if arts:
+            tuts = (
+                '<details class="tk-tuts"><summary>相關教學</summary>'
+                '<div class="tk-tuts-list">%s</div></details>' % "".join(arts)
+            )
         return (
             '<li class="tk-hub-item" data-tool-card data-provider="%s" data-purpose="%s" data-text="%s">'
-            '<article class="tk-card"><p class="tk-cat">%s</p><h3><a href="/tools/%s/">%s</a></h3>'
-            '<p>%s</p><div class="tk-chips">%s</div>'
-            '<div class="tk-card-ft"><a class="btn btn-primary btn-sm" href="/tools/%s/">開啟工具</a>%s</div></article></li>'
-            % (esc(provider), esc(purpose_v), esc(text), esc(t.get("category_label", "")),
-               esc(t["slug"]), esc(t["title"]), esc(t["description"]), chips,
-               esc(t["slug"]), "".join(arts))
+            '<article class="tk-card %s">'
+            '<div class="tk-card-top"><span class="tk-card-ic">%s</span>'
+            '<p class="tk-cat">%s</p></div>'
+            '<h3><a class="tk-card-link" href="/tools/%s/">%s</a></h3>'
+            '<p class="tk-card-desc">%s</p><div class="tk-chips">%s</div>'
+            '<div class="tk-card-ft">%s<span class="tk-card-go">開啟工具 %s</span></div>'
+            '</article></li>'
+            % (esc(provider), esc(purpose_v), esc(text), prov_cls,
+               icon(icon_name), esc(t.get("category_label", "")),
+               esc(t["slug"]), esc(title), esc(t["description"]), chips,
+               tuts, icon("arrow"))
         )
 
     sections = []
@@ -513,12 +554,18 @@ def index_body(tools, aurl_fn, articles_by_slug):
 
     privacy = (
         '<aside class="tk-privacy" aria-labelledby="tools-privacy-h">'
-        '<p class="tk-privacy-h" id="tools-privacy-h">本機運算與資料隱私</p>'
+        '<details class="tk-privacy-more">'
+        '<summary>%s<span class="tk-privacy-copy">'
+        '<span class="tk-privacy-h" id="tools-privacy-h">本機運算・不上傳資料</span>'
+        '<span class="tk-privacy-hint">請使用測試金鑰</span>'
+        '</span></summary>'
         '<p class="tk-privacy-lead">本工具供 API 開發與測試使用，請優先使用測試環境金鑰及虛構交易資料。'
         '運算於瀏覽器本機完成，工具不會上傳或持久化保存您的輸入內容。</p>'
         '<ul><li>SHA-256 與 AES 使用瀏覽器內建 Web Crypto API；MD5 檢查碼以本機純 JavaScript 計算。都不會把金鑰或交易資料送到伺服器。</li>'
         '<li>不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存敏感輸入。</li>'
-        '<li>請勿輸入正式環境金鑰或真實客戶資料。</li></ul></aside>'
+        '<li>請勿輸入正式環境金鑰或真實客戶資料。</li></ul>'
+        '</details></aside>'
+        % icon("shield")
     )
     rel = []
     seen = set()
@@ -539,9 +586,11 @@ def index_body(tools, aurl_fn, articles_by_slug):
 
     filters = (
         '<div class="tk-hub-filters" role="search">'
+        '<div class="tk-hub-q">'
         '<label class="sr-only" for="tk-tool-q">搜尋工具</label>'
-        '<input id="tk-tool-q" class="tk-input" type="search" placeholder="搜尋工具名稱或關鍵字" '
-        'data-tool-search autocomplete="off" spellcheck="false">'
+        '%s'
+        '<input id="tk-tool-q" class="tk-input" type="search" placeholder="搜尋 CheckMacValue、AES、統編…" '
+        'data-tool-search autocomplete="off" spellcheck="false"></div>'
         '<label class="tk-filter-l" for="tk-filter-provider">服務商'
         '<select id="tk-filter-provider" class="tk-input" data-filter-provider>'
         '<option value="">全部服務商</option>'
@@ -556,18 +605,18 @@ def index_body(tools, aurl_fn, articles_by_slug):
         '<option value="packet">API 封包</option>'
         '<option value="debug">Webhook／除錯</option>'
         '<option value="lookup">代碼查詢</option>'
-        '<option value="format">格式化／編碼</option></select></label>'
-        '<p class="tk-hub-count" data-hub-count aria-live="polite">共 %d 個工具</p></div>' % n
+        '<option value="format">格式化／編碼</option>'
+        '<option value="calc">稅額試算</option></select></label>'
+        '<p class="tk-hub-count" data-hub-count aria-live="polite">顯示 %d／%d 個工具</p></div>'
+        % (icon("search"), n, n)
     )
 
     featured = (
         '<section class="tk-hub-featured" aria-labelledby="hub-featured-h">'
         '<h2 class="tk-sec-h" id="hub-featured-h">常用免費工具</h2>'
         '<ul class="tk-hub-featured-list">'
-        '<li><a href="/tools/ecpay-checkmacvalue/"><strong>CheckMacValue 線上驗算器（SHA256／MD5）</strong>'
-        '<span>本機計算或驗證綠界檢查碼，支援全方位金流 SHA256 與物流等 MD5。</span></a></li>'
-        '<li><a href="/tools/einvoice-payload/"><strong>電子發票開立／作廢／折讓 JSON Payload 產生器</strong>'
-        '<span>組出綠界 B2C 發票 Data JSON，不做 AES 加密，方便對照欄位。</span></a></li>'
+        '<li><a href="/tools/ecpay-checkmacvalue/"><strong>CheckMacValue ↗</strong></a></li>'
+        '<li><a href="/tools/einvoice-payload/"><strong>發票 JSON ↗</strong></a></li>'
         '</ul></section>'
     )
     funnel = monetization_html("tools")
@@ -583,14 +632,11 @@ def index_body(tools, aurl_fn, articles_by_slug):
         '<nav class="crumbs" aria-label="麵包屑"><ol><li><a href="/">首頁</a></li>'
         '<li><a href="/tools/" aria-current="page">開發者工具</a></li></ol></nav>'
         '<header class="tk-hd"><h1>開發者工具箱</h1>'
-        '<p class="tk-lead">台灣金流與電子發票串接常用的檢查碼、加解密與封包除錯工具。'
-        '涵蓋綠界與藍新，全部在瀏覽器本機運算，方便對照官方規格。</p>'
-        '<div class="tk-chips"><span class="chip">綠界 ECPay</span><span class="chip">藍新 NewebPay</span>'
-        '<span class="chip">本機運算</span><span class="chip">不上傳資料</span></div></header>%s%s%s'
+        '<p class="tk-lead">綠界、藍新與電子發票串接工具，全部在瀏覽器本機運算。</p></header>%s%s%s'
         '%s'
         '<p class="tk-hub-empty" data-hub-empty hidden>沒有符合篩選條件的工具。</p>'
         '%s%s%s</div>'
-    ) % (privacy, featured, filters, "".join(sections), fee_compare, related, funnel)
+    ) % (privacy, filters, featured, "".join(sections), fee_compare, related, funnel)
 
 
 def monetization_html(kind="tools"):

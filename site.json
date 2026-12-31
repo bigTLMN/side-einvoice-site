@@ -3,7 +3,7 @@
   "home_title": "台灣發票金流串接筆記｜綠界・藍新・ezPay API 教學與免費檢查碼工具",
   "base_url": "https://einvoice.tmfdesk.com",
   "description": "自架網站的電子發票、金流、物流串接教學與代串接服務：綠界、藍新、ezPay、Amego 等台灣服務商的 API 實作筆記，以及從測試環境到上線維護的完整協助。",
-  "asset_version": "29",
+  "asset_version": "30",
   "nav": [
     [
       "/articles/",
@@ -430,7 +430,7 @@
       "category": "debug",
       "category_label": "通用 · API 除錯",
       "purpose": "format",
-      "chips": ["Pretty／Minify", "Token 保留", "本機運算"],
+      "chips": ["JSON 格式化／壓縮", "Token 保留", "本機運算"],
       "widget": "jsonfmt",
       "articles": ["ecpay-einvoice-api-tutorial", "ecpay-einvoice-aes-cbc-guide"],
       "related_tools": ["ecpay-invoice-aes", "ecpay-invoice-request", "webhook-inspector"],
@@ -442,7 +442,7 @@
     {
       "slug": "url-encode-decode",
       "title": "URL Encode／Decode 編碼轉換工具",
-      "short": "URL Encode／Decode",
+      "short": "URL 編碼／解碼",
       "description": "區分 URI Component、表單編碼、綠界 CheckMacValue Encode 與電子發票百分比編碼；本機轉換，不自動抓取網址。",
       "status": "live",
       "provider": "",
