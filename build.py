@@ -1373,7 +1373,11 @@ def main():
             crumbs = ('<li><a href="/">首頁</a></li><li><a href="/tools/">開發者工具</a></li>'
                       '<li><a href="%s" aria-current="page">%s</a></li>' % (path, esc(t.get("short") or t["title"])))
             aside = tooldocs.tool_aside(t, arts, aurl, [(x[0], x[1], x[2]) for x in t.get("docs", [])], tools_by_slug, CONTACT)
-            body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
+            if w == "vat":
+                body = tool_layout(crumbs, "台灣 5% 營業稅試算", "", [], widget, docs_html, aside,
+                                   compact=True, page_class="tk-vat-page")
+            else:
+                body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
             ld = {
                 "@context": "https://schema.org", "@type": "WebApplication",

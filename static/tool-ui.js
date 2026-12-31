@@ -1964,6 +1964,7 @@
         b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1;
       });
       $$("[data-vpanel]", root).forEach(function (p) { p.hidden = p.getAttribute("data-vpanel") !== m; });
+      $$("[data-vsamples]", root).forEach(function (p) { p.hidden = p.getAttribute("data-vsamples") !== m; });
       run(true);
     }
     $$("[data-vmode]", root).forEach(function (b, i, all) {
@@ -1978,7 +1979,7 @@
     });
     function fmt(c) { return C.vatFmt(c) + " 元"; }
     function showPanels(kind) {
-      $("[data-vat-simple]", root).hidden = kind === "order";
+      $("[data-vat-simple]", root).hidden = false;
       $("[data-vat-order-out]", root).hidden = kind !== "order";
     }
     function cell(tr, text, tag) { var td = el(tag || "td", null, text); tr.appendChild(td); return td; }
@@ -2005,7 +2006,8 @@
             ? "含稅 " + C.vatFmt(r.input) + "（含稅金額含小數，稅額四捨五入到整數元）→ 稅額 = 四捨五入(" + C.vatFmt(r.input) + " × 0.05 ÷ 1.05) = " + C.vatFmt(r.tax) + "；未稅 = 含稅 − 稅額 = " + C.vatFmt(r.untaxed) + "。"
             : "含稅 " + C.vatFmt(r.input) + " → 未稅 = 四捨五入(" + C.vatFmt(r.input) + " ÷ 1.05) = " + C.vatFmt(r.untaxed) + "；稅額 = 含稅 − 未稅 = " + C.vatFmt(r.tax) + "。")
           : "未稅 " + C.vatFmt(r.input) + " → 稅額 = 四捨五入(" + C.vatFmt(r.input) + " × 0.05) = " + C.vatFmt(r.tax) + "；含稅 = 未稅 ＋ 稅額 = " + C.vatFmt(r.taxed) + "。";
-        verdict(tool, "ok", (isAllow ? "折讓試算完成。" : "換算完成。") + how);
+        verdict(tool, "ok", isAllow ? "折讓試算完成。" : "換算完成。");
+        notes(tool, [how]);
         showResult(tool, true); return;
       }
       var rows = readRows();
@@ -2016,6 +2018,7 @@
       if (!o.ok) { setMsgs(tool, o.errors, o.warnings); return; }
       setMsgs(tool, [], o.warnings);
       tool.lastOrder = o;
+      renderSimple({ untaxed: o.sum.untaxed, tax: o.sum.tax, taxed: o.sum.taxed }, ["未稅合計", "稅額合計", "含稅合計"]);
       showPanels("order");
       var tb = $("[data-vat-out-rows]", root), tf = $("[data-vat-out-foot]", root);
       clear(tb); clear(tf);

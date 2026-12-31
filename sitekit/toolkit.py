@@ -134,10 +134,15 @@ def official_docs(docs, heading="官方技術文件", hid="tk-docs-h"):
     return '<section class="tk-docs" aria-labelledby="%s"><h2 class="tk-h2" id="%s">%s</h2><ul class="tk-doc-list">%s</ul></section>' % (hid, hid, esc(heading), li)
 
 
-def tool_layout(crumbs_html, title, lead, chips, widget, docs_html, aside_html=""):
+def tool_layout(crumbs_html, title, lead, chips, widget, docs_html, aside_html="", compact=False, page_class=""):
     """Tool Layout：麵包屑、精簡標題、隱私聲明、輸入／輸出雙欄、說明文件。不放大型 Hero。"""
     chip = "".join('<span class="chip">%s</span>' % esc(c) for c in chips)
-    return ('<div class="wrap tk-page"><nav class="crumbs" aria-label="麵包屑"><ol>%s</ol></nav>'
-            '<header class="tk-hd"><h1>%s</h1><p class="tk-lead">%s</p><div class="tk-chips">%s</div></header>'
-            '%s%s<div class="tk-docwrap"><div class="tk-doc content">%s</div>%s</div></div>') % (
-        crumbs_html, esc(title), lead, chip, noscript(), widget, docs_html, aside_html)
+    wrap_cls = "wrap tk-page" + ((" " + page_class) if page_class else "")
+    if compact:
+        header = '<header class="tk-hd"><h1>%s</h1></header>' % esc(title)
+    else:
+        header = ('<header class="tk-hd"><h1>%s</h1><p class="tk-lead">%s</p><div class="tk-chips">%s</div></header>'
+                  % (esc(title), lead, chip))
+    return ('<div class="%s"><nav class="crumbs" aria-label="麵包屑"><ol>%s</ol></nav>'
+            '%s%s%s<div class="tk-docwrap"><div class="tk-doc content">%s</div>%s</div></div>') % (
+        wrap_cls, crumbs_html, header, noscript(), widget, docs_html, aside_html)
