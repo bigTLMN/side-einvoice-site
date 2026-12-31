@@ -271,6 +271,35 @@ def invpayload_widget():
     ], compute_note="本工具只在這個分頁組出 JSON，不會發出網路請求。") + widget
 
 
+def _aes_key(fid, label, hint):
+    meter = ('<span class="tk-meter" data-keymeter="%s" data-keyneed="16" aria-live="polite"></span>' % fid)
+    return ('<div class="tk-field tk-key"><div class="tk-lrow"><label class="tk-lbl" for="{id}">{label}</label>{meter}</div>'
+            '<div class="tk-key-row"><input id="{id}" class="tk-input tk-mono" type="password" data-sensitive-input {nofill} aria-describedby="{id}-hint">'
+            '<button type="button" class="tk-btn tk-reveal" data-reveal="{id}" aria-pressed="false" aria-controls="{id}" aria-label="顯示 {label}">'
+            '{eye}<span data-reveal-label>顯示</span></button></div>'
+            '<p class="tk-hint" id="{id}-hint">{hint}</p></div>').format(
+        id=fid, label=esc(label), hint=hint, nofill=NOFILL, meter=meter, eye=icon("eye", size=20))
+
+
+def _aes_privacy():
+    items = [
+        "計算都在這個分頁的瀏覽器內完成，計算時不會發出網路請求，也不會上傳輸入內容。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
+    ]
+    chevron = ('<svg class="aes-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="aes-privacy">'
+            '<details class="aes-privacy-more">'
+            '<summary class="aes-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=20), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
+
+
 def aes_widget():
     enc = ('<div data-enc-only>%s<div class="tk-row tk-row-tight"><button type="button" class="tk-btn" data-json-format>格式化 JSON</button>'
            '<button type="button" class="tk-btn" data-json-compact>壓縮 JSON</button><span class="tk-hint tk-inline">只有按下時才會改寫輸入框；加密使用輸入框中的原文。</span></div></div>') % textarea(
@@ -284,10 +313,12 @@ def aes_widget():
             '<label class="tk-seg-o"><input type="radio" name="aes-case" value="lower"><span>小寫（%7b）</span></label></div>'
             '<p class="tk-hint">官方文件兩種都提供了測試向量，密文會不同，但綠界解密後的 JSON 相同。這個選項只改變 %XX 中的十六進位字母，不會改動 JSON 內容裡的英文字母。</p></fieldset>')
     body = "".join([
-        key_input("aes-key", "HashKey", "電子發票的 HashKey，必須剛好 16 個位元組（AES-128 金鑰）。", bytes_meter=True, bytes_need=16),
-        key_input("aes-iv", "HashIV", "電子發票的 HashIV，必須剛好 16 個位元組（CBC 初始向量）。", bytes_meter=True, bytes_need=16),
+        _aes_key("aes-key", "HashKey", "電子發票的 HashKey，必須剛好 16 個位元組（AES-128 金鑰）。"),
+        _aes_key("aes-iv", "HashIV", "電子發票的 HashIV，必須剛好 16 個位元組（CBC 初始向量）。"),
         enc, dec, case,
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>加密</span></button>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run>%s%s<span data-run-label>加密</span></button>'
+        % (icon("lock", size=20).replace("<svg ", '<svg data-run-icon="enc" ', 1),
+           icon("unlock", size=20).replace("<svg ", '<svg data-run-icon="dec" hidden ', 1)),
         example_button(), reset_button(), jump_result_button(), "</div>",
         example_note("綠界「參數加密方式說明」文件中的 B2C 電子發票範例（特店編號 2000132，HashKey／HashIV 為官方公開的測試金鑰），與金流的測試金鑰不同，不是正式商店資料。"),
         messages()])
@@ -301,7 +332,7 @@ def aes_widget():
         nocrypto(),
         input_panel("aes-in-h", "輸入", seg("aes-mode", "模式", [("enc", "加密"), ("dec", "解密")]), body),
         output_panel("aes-out-h", "結果", "輸入 HashKey、HashIV 與 JSON 明文（或密文）後執行，結果與中間值會顯示在這裡。", result, footer))
-    return privacy_notice() + widget
+    return _aes_privacy() + widget
 
 
 def tradeinfo_widget():

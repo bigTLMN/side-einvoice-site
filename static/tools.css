@@ -525,3 +525,58 @@ select.tk-input{height:42px;cursor:pointer}
   [data-tool=newebmpg] .tk-grid{grid-template-columns:minmax(0,1fr)}
   [data-tool=newebmpg] .tk-val,[data-tool=newebmpg] .tk-ta,[data-tool=newebmpg] .tk-example{overflow-wrap:anywhere;word-break:break-all}
 }
+
+/* R12 aes：綠界電子發票 AES 工具手機首屏、精簡說明與觸控尺寸 */
+.tk-aes-page{max-width:100%;min-width:0;padding-top:12px}
+.tk-aes-page .crumbs ol{margin:0 0 6px}
+.tk-aes-page .crumbs a{min-height:44px;min-width:44px;justify-content:center;padding-left:6px;padding-right:6px}
+.tk-aes-page .tk-hd{margin:0 0 8px}
+.tk-aes-page .tk-hd h1{font-size:clamp(22px,5.4vw,32px);margin:0;color:#0F766E}
+.tk-aes-page .tk-lead{margin:6px 0 0;font-size:15px;line-height:1.5;color:#475569}
+.tk-aes-page .tk-hint,.tk-aes-page .tk-empty,.aes-privacy-line,.aes-privacy-more,.aes-privacy-more p,.aes-privacy-more li{color:#475569}
+.aes-privacy{margin:0 0 10px;min-width:0}
+.aes-privacy-line{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600;line-height:1.4;color:#475569}
+.aes-privacy-line .ic,.aes-privacy-line svg{width:20px;height:20px;flex:none;color:#0F766E}
+.aes-privacy-more{margin:0}
+.aes-privacy-more summary{cursor:pointer;color:#475569;font-weight:600;min-height:44px;display:flex;align-items:center;padding:8px 0;box-sizing:border-box;width:100%;list-style:none}
+.aes-privacy-more summary::-webkit-details-marker{display:none}
+.aes-privacy-chevron{width:16px;height:16px;flex:none;transition:transform .15s ease}
+.aes-privacy-line .aes-privacy-chevron{width:16px;height:16px;margin-left:auto;color:inherit}
+.aes-privacy-more[open] .aes-privacy-chevron{transform:rotate(180deg)}
+.aes-privacy-more p{margin:8px 0 0;font-size:13.5px;line-height:1.7}
+.aes-privacy-more ul{margin:8px 0 2px;padding-left:1.2em;font-size:13.5px;line-height:1.7}
+.aes-privacy-more li+li{margin-top:4px}
+[data-tool=aes]{max-width:100%;min-width:0}
+[data-tool=aes] .tk-grid,[data-tool=aes] .tk-panel,[data-tool=aes] .tk-field,[data-tool=aes] .tk-outrow,[data-tool=aes] .tk-val,[data-tool=aes] .tk-ta{min-width:0;max-width:100%}
+[data-tool=aes] .ic{width:20px;height:20px}
+[data-tool=aes] .btn .ic{width:20px;height:20px}
+[data-tool=aes] .tk-seg-o span{min-height:44px;min-width:44px}
+[data-tool=aes] .tk-input{min-height:44px}
+[data-tool=aes] input.tk-input{height:44px}
+[data-tool=aes] .tk-btn{min-height:44px;min-width:44px}
+[data-tool=aes] .tk-btn-sm{min-height:44px;min-width:44px}
+[data-tool=aes] .tk-reveal{min-height:44px;min-width:44px}
+[data-tool=aes] .btn{min-height:44px;height:44px}
+[data-tool=aes] .btn-sm{min-height:44px;height:44px}
+[data-tool=aes] .btn-primary{background:#0F766E;color:#fff}
+[data-tool=aes] .tk-val,[data-tool=aes] .tk-ta{overflow-wrap:anywhere;word-break:break-all;min-width:0;max-width:100%}
+[data-theme=dark] .tk-aes-page .tk-hd h1,[data-theme=dark] .aes-privacy-line .ic,[data-theme=dark] .aes-privacy-more summary{color:#5EEAD4}
+[data-theme=dark] .tk-aes-page .tk-lead,[data-theme=dark] .tk-aes-page .tk-hint,[data-theme=dark] .tk-aes-page .tk-empty,[data-theme=dark] .aes-privacy-line,[data-theme=dark] .aes-privacy-more,[data-theme=dark] .aes-privacy-more p,[data-theme=dark] .aes-privacy-more li,[data-theme=dark] [data-tool=aes] .tk-seg-o span{color:#CBD5E1}
+[data-theme=dark] [data-tool=aes] .btn-primary{background:#0F766E;color:#fff}
+@media (min-width:960px){
+  [data-tool=aes] .tk-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@media (max-width:959px){
+  [data-tool=aes] .tk-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .tk-aes-page{padding-left:16px;padding-right:16px;padding-top:10px}
+  .tk-aes-page .tk-panel{padding:16px}
+  [data-tool=aes] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=aes] .tk-actions .btn{white-space:normal;height:auto;min-height:44px}
+}
+@media (max-width:390px){
+  .tk-aes-page,.tk-aes-page .tk-panel,[data-tool=aes],[data-tool=aes] .tk-grid{max-width:100%;min-width:0}
+  [data-tool=aes] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=aes] .tk-val,[data-tool=aes] .tk-ta,[data-tool=aes] .tk-example{overflow-wrap:anywhere;word-break:break-all}
+}

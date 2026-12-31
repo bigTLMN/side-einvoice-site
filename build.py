@@ -1384,6 +1384,11 @@ def main():
                                    "在瀏覽器本機加解密 TradeInfo，並計算與驗證 TradeSha。",
                                    [], widget, docs_html, aside,
                                    compact=True, page_class="tk-np-page")
+            elif w == "aes":
+                body = tool_layout(crumbs, "綠界電子發票 AES 加解密工具",
+                                   "在瀏覽器本機加密或解密綠界電子發票 Data。",
+                                   [], widget, docs_html, aside,
+                                   compact=True, page_class="tk-aes-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
