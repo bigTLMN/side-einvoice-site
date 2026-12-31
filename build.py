@@ -1379,6 +1379,11 @@ def main():
             elif w == "cmv":
                 body = tool_layout(crumbs, "綠界檢查碼計算器", "", [], widget, docs_html, aside,
                                    compact=True, page_class="tk-cmv-page")
+            elif w == "newebmpg":
+                body = tool_layout(crumbs, "藍新 MPG 加解密與驗簽",
+                                   "在瀏覽器本機加解密 TradeInfo，並計算與驗證 TradeSha。",
+                                   [], widget, docs_html, aside,
+                                   compact=True, page_class="tk-np-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
