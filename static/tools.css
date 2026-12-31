@@ -415,3 +415,55 @@ select.tk-input{height:42px;cursor:pointer}
   [data-tool=vat] .tk-grid{grid-template-columns:minmax(0,1fr)}
   .vat-kpis{grid-template-columns:minmax(0,1fr)}
 }
+
+/* R7 cmv：綠界檢查碼計算器首屏、單欄操作與對比 */
+.tk-cmv-page{max-width:100%;min-width:0;padding-top:12px}
+.tk-cmv-page .crumbs ol{margin:0 0 6px}
+.tk-cmv-page .tk-hd{margin:0 0 8px}
+.tk-cmv-page .tk-hd h1{font-size:clamp(22px,5.4vw,32px);margin:0;color:#0F766E}
+.tk-cmv-page .tk-hint,.tk-cmv-page .tk-empty,.cmv-privacy-line,.cmv-privacy-more,.cmv-privacy-more p,.cmv-privacy-more li{color:#475569}
+.cmv-privacy{margin:0 0 10px;min-width:0}
+.cmv-privacy-line{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600;line-height:1.4;color:#475569}
+.cmv-privacy-line .ic,.cmv-privacy-line svg{width:22px;height:22px;flex:none;color:#0F766E}
+.cmv-privacy-more{margin:0}
+.cmv-privacy-more summary{cursor:pointer;color:#475569;font-weight:600;min-height:44px;display:flex;align-items:center;padding:8px 0;box-sizing:border-box;width:100%;list-style:none}
+.cmv-privacy-more summary::-webkit-details-marker{display:none}
+.cmv-privacy-chevron{width:16px;height:16px;flex:none;transition:transform .15s ease}
+.cmv-privacy-line .cmv-privacy-chevron{width:16px;height:16px;margin-left:auto;color:inherit}
+.cmv-privacy-more[open] .cmv-privacy-chevron{transform:rotate(180deg)}
+.cmv-privacy-more p{margin:8px 0 0;font-size:13.5px;line-height:1.7}
+.cmv-privacy-more ul{margin:8px 0 2px;padding-left:1.2em;font-size:13.5px;line-height:1.7}
+.cmv-privacy-more li+li{margin-top:4px}
+[data-tool=cmv]{max-width:100%;min-width:0}
+[data-tool=cmv] .tk-grid,[data-tool=cmv] .tk-panel,[data-tool=cmv] .tk-field,[data-tool=cmv] .tk-outrow,[data-tool=cmv] .tk-val{min-width:0;max-width:100%}
+[data-tool=cmv] .ic{width:22px;height:22px}
+[data-tool=cmv] .btn .ic{width:22px;height:22px}
+[data-tool=cmv] .tk-tabs [role=tab]{min-height:44px;min-width:44px}
+[data-tool=cmv] .tk-seg-o span{min-height:44px;min-width:44px}
+[data-tool=cmv] .tk-input{min-height:44px}
+[data-tool=cmv] input.tk-input{height:44px}
+[data-tool=cmv] .tk-kv .tk-input{height:44px;min-height:44px}
+[data-tool=cmv] .tk-btn{min-height:44px;min-width:44px}
+[data-tool=cmv] .tk-btn-sm{min-height:44px;min-width:44px}
+[data-tool=cmv] .tk-reveal{min-height:44px;min-width:44px}
+[data-tool=cmv] .btn{min-height:44px;height:44px}
+[data-tool=cmv] .btn-sm{min-height:44px;height:44px}
+[data-tool=cmv] .btn-primary{background:#0F766E;color:#fff}
+[data-tool=cmv] .tk-val{overflow-wrap:anywhere;word-break:break-all;min-width:0;max-width:100%}
+[data-theme=dark] .tk-cmv-page .tk-hd h1,[data-theme=dark] .cmv-privacy-line .ic,[data-theme=dark] .cmv-privacy-more summary,[data-theme=dark] [data-tool=cmv] .tk-tabs [role=tab][aria-selected=true]{color:#5EEAD4}
+[data-theme=dark] .tk-cmv-page .tk-hint,[data-theme=dark] .tk-cmv-page .tk-empty,[data-theme=dark] .cmv-privacy-line,[data-theme=dark] .cmv-privacy-more,[data-theme=dark] .cmv-privacy-more p,[data-theme=dark] .cmv-privacy-more li,[data-theme=dark] [data-tool=cmv] .tk-tabs [role=tab],[data-theme=dark] [data-tool=cmv] .tk-seg-o span{color:#CBD5E1}
+[data-theme=dark] [data-tool=cmv] .btn-primary{background:#0F766E;color:#fff}
+@media (min-width:960px){
+  [data-tool=cmv] .tk-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@media (max-width:959px){
+  [data-tool=cmv] .tk-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .tk-cmv-page{padding-left:16px;padding-right:16px;padding-top:10px}
+  .tk-cmv-page .tk-panel{padding:12px}
+  [data-tool=cmv] .tk-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:390px){
+  [data-tool=cmv] .tk-grid{grid-template-columns:minmax(0,1fr)}
+}
