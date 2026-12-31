@@ -1503,3 +1503,80 @@ a.pv-name .ic{width:14px;height:14px;color:var(--brand);flex:none}
   .hero-cta-card:not(.is-primary) .hero-cta-go{display:none}
   .hero-cta-card b{white-space:nowrap}
 }
+
+/* R3 articles：服務商置頂、索引卡片、觸控尺寸 */
+.kb-prov{display:none}
+.fchip{min-height:44px}
+.fchip-t{min-width:0}
+.fchip-check{display:none;width:16px;height:16px;flex:none}
+.fchip[aria-pressed=true] .fchip-check{display:inline-flex}
+.fchip[data-filter=provider]{min-height:44px}
+.kb-fpanel .fchip[data-filter=provider]{border:1px solid var(--border);background:var(--surface);color:var(--text);padding:8px 10px}
+.fchip[data-filter=provider][aria-pressed=true]{background:#CCFBF1;color:#0D655E;border-color:#0D655E;font-weight:600}
+.fchip[data-filter=provider][aria-pressed=true] .fchip-n{color:#0D655E}
+[data-theme=dark] .fchip[data-filter=provider][aria-pressed=true]{background:#CCFBF1;color:#0D655E;border-color:#0D655E}
+[data-theme=dark] .kb-prov .fchip[aria-pressed=true]{background:#CCFBF1;color:#0D655E}
+.kb-results .badge-topic{gap:4px;height:auto;min-height:24px;padding:2px 8px}
+.kb-results .badge-topic .ic{width:16px;height:16px}
+.kb-results .badges{flex-wrap:wrap}
+.kb-ftoggle{min-height:44px;height:44px}
+.kb-vbtn{min-height:44px;height:44px;min-width:44px}
+.kb-vbtn .ic{width:18px;height:18px}
+.kb-vbtn[aria-pressed=true]{background:#CCFBF1;color:#0D655E;border:1px solid #0D655E}
+[data-theme=dark] .kb-vbtn[aria-pressed=true]{background:#CCFBF1;color:#0D655E}
+.kb-sort select{min-height:44px;height:44px}
+.kb-quick .fchip{min-height:44px}
+.kb-bar{flex-wrap:wrap}
+.kb-tools{flex-wrap:wrap}
+
+@media (max-width:1100px){
+  .kb-prov{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 0;max-width:760px}
+  .kb-prov .fchip{width:100%;min-width:0;height:48px;min-height:48px;padding:0 10px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);color:var(--text);justify-content:flex-start;gap:6px}
+  .kb-prov .fchip .fchip-t{flex:1;overflow:hidden;text-overflow:ellipsis}
+  .kb-prov .fchip[aria-pressed=true]{background:#CCFBF1;color:#0D655E;border-color:#0D655E}
+  .kb-fpanel .fgroup-provider{display:none}
+  .kb-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+  .kb-quick{display:flex;flex:1 1 100%;flex-wrap:wrap;align-items:center;gap:8px;overflow:visible;padding:0;margin:0;order:-1;-webkit-mask-image:none;mask-image:none}
+  .kb-quick .fchip{flex:0 1 auto;min-height:44px;white-space:normal}
+  .kb-fhd{flex:1 1 auto;margin:0}
+  .kb-ftoggle{display:inline-flex;width:auto;min-width:44px;min-height:44px;height:44px;padding:0 12px;justify-content:center;position:relative}
+  .kb-ftoggle-t{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:nowrap}
+  .kb-ftoggle-n:not(:empty){position:static;min-width:0;height:auto;background:none;color:var(--brand);font-size:12px;line-height:1.2}
+  .kb-fpanel{flex-basis:100%;order:1}
+  .kb-bar{flex-wrap:wrap;align-items:center}
+  .kb-count{white-space:normal}
+  .kb-tools{flex-wrap:wrap;justify-content:flex-end}
+  .kb-fhd .link-btn{min-height:44px}
+}
+
+@media (max-width:899px){
+  .acard-feat .acard-link{display:flex;flex-direction:column}
+  .acard-feat .acard-body{order:-1;padding:16px}
+  .acard-feat .acard-cover{order:1}
+  .acard-feat .acard-d{-webkit-line-clamp:2}
+}
+
+@media (max-width:640px){
+  .kb-prov{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .kb-bar{flex-wrap:wrap}
+  .kb-quick{flex-wrap:wrap;gap:8px}
+  .kb-quick .fchip{min-height:44px;padding:8px 10px}
+  .kb-ftoggle{min-height:44px;height:44px;width:auto;padding:0 12px}
+  .kb-vbtn{min-height:44px;height:44px;min-width:44px;padding:0 10px;justify-content:center}
+  .kb-sort{font-size:13.5px}
+}
+
+@container page (max-width:1100px){
+  .kb-prov{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 0}
+  .kb-quick{flex-wrap:wrap}
+  .kb-bar{flex-wrap:wrap}
+  .kb-ftoggle{min-height:44px;height:44px}
+  .kb-vbtn{min-height:44px}
+  .kb-sort select{min-height:44px}
+  .fchip{min-height:44px}
+  .kb-quick .fchip{min-height:44px}
+}
+.kb-fpanel .fchip[data-filter=provider][aria-pressed=true],
+.kb-prov .fchip[data-filter=provider][aria-pressed=true],
+[data-theme=dark] .kb-fpanel .fchip[data-filter=provider][aria-pressed=true],
+[data-theme=dark] .kb-prov .fchip[aria-pressed=true]{background:#CCFBF1;color:#0D655E;border-color:#0D655E}
