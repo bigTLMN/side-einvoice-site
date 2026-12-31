@@ -639,10 +639,10 @@ a:hover .acard-go .ic{transform:translateX(3px)}
 .hero-cta-card small{display:inline-flex;align-items:center;align-self:flex-start;padding:1px 7px;border-radius:999px;background:var(--surface-2);font-size:12px;line-height:1.35;color:var(--muted);font-weight:600}
 .hero-cta-card.is-primary{background:#0F766E;border-color:transparent;color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.14) inset,0 8px 20px -10px rgba(15,118,110,.55)}
 .hero-cta-card.is-primary:hover{background:#0D655E;color:#fff}
-.hero-cta-card.is-primary small{background:rgba(255,255,255,.16);color:rgba(255,255,255,.92)}
+.hero-cta-card.is-primary small{background:rgba(4,47,46,.28);color:#fff}
 [data-theme=dark] .hero-cta-card.is-primary{background:#14B8A6;color:#042F2E}
 [data-theme=dark] .hero-cta-card.is-primary:hover{background:#2DD4BF;color:#042F2E}
-[data-theme=dark] .hero-cta-card.is-primary small{background:rgba(4,47,46,.14);color:rgba(4,47,46,.82)}
+[data-theme=dark] .hero-cta-card.is-primary small{background:rgba(255,255,255,.2);color:#042F2E}
 .hero-feats{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .hero-feats li{display:flex;flex-direction:column;gap:8px;min-width:0}
 .hero-feats b{display:block;font-size:15px;margin-bottom:2px;color:var(--text)}

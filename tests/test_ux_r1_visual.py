@@ -20,6 +20,90 @@ def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def _css_rules(css: str, selector: str) -> list[str]:
+    return re.findall(re.escape(selector) + r"\{([^}]*)\}", css)
+
+
+def _decl(block: str, prop: str) -> str:
+    match = re.search(r"(?:^|;)" + re.escape(prop) + r":\s*([^;]+)", block)
+    if not match:
+        raise AssertionError("missing CSS declaration: %s" % prop)
+    return match.group(1).strip()
+
+
+def _css_decl(css: str, selector: str, prop: str) -> str:
+    for block in _css_rules(css, selector):
+        if re.search(r"(?:^|;)" + re.escape(prop) + r":", block):
+            return _decl(block, prop)
+    raise AssertionError("missing CSS rule: %s { %s }" % (selector, prop))
+
+
+def _css_rule(css: str, selector: str) -> str:
+    rules = _css_rules(css, selector)
+    if not rules:
+        raise AssertionError("missing CSS rule: %s" % selector)
+    for block in rules:
+        if "background:" in block and "color:" in block:
+            return block
+    return rules[0]
+
+
+def _css_color(value: str) -> tuple[float, float, float, float]:
+    value = value.strip()
+    hex_match = re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value)
+    if hex_match:
+        raw = hex_match.group(1)
+        if len(raw) == 3:
+            raw = "".join(ch * 2 for ch in raw)
+        rgb = tuple(int(raw[i : i + 2], 16) for i in (0, 2, 4))
+        return (float(rgb[0]), float(rgb[1]), float(rgb[2]), 1.0)
+    rgba_match = re.fullmatch(
+        r"rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*([0-9.]+))?\s*\)",
+        value,
+    )
+    if not rgba_match:
+        raise AssertionError("unsupported CSS color: %s" % value)
+    alpha = float(rgba_match.group(4)) if rgba_match.group(4) is not None else 1.0
+    return (
+        float(rgba_match.group(1)),
+        float(rgba_match.group(2)),
+        float(rgba_match.group(3)),
+        alpha,
+    )
+
+
+def _composite(
+    fg: tuple[float, float, float, float], bg: tuple[float, float, float, float]
+) -> tuple[float, float, float, float]:
+    alpha = fg[3]
+    return (
+        fg[0] * alpha + bg[0] * (1.0 - alpha),
+        fg[1] * alpha + bg[1] * (1.0 - alpha),
+        fg[2] * alpha + bg[2] * (1.0 - alpha),
+        1.0,
+    )
+
+
+def _channel(value: float) -> float:
+    scaled = value / 255.0
+    if scaled <= 0.04045:
+        return scaled / 12.92
+    return ((scaled + 0.055) / 1.055) ** 2.4
+
+
+def _luminance(color: tuple[float, float, float, float]) -> float:
+    red, green, blue, _alpha = color
+    return 0.2126 * _channel(red) + 0.7152 * _channel(green) + 0.0722 * _channel(blue)
+
+
+def _contrast_ratio(
+    fg: tuple[float, float, float, float], bg: tuple[float, float, float, float]
+) -> float:
+    lighter = max(_luminance(fg), _luminance(bg))
+    darker = min(_luminance(fg), _luminance(bg))
+    return (lighter + 0.05) / (darker + 0.05)
+
+
 class HeroCopyAndCtaTests(unittest.TestCase):
     def test_hero_uses_two_line_title_and_short_eyebrow(self):
         home = _read(HOME_SRC)
@@ -119,6 +203,30 @@ class CssMobileErgonomicsTests(unittest.TestCase):
     def test_no_ai_disclaimer_in_changed_sources(self):
         for path in (HOME_SRC, CSS, BUILD, APP_JS):
             self.assertNotIn(AI_LABEL, _read(path), path.name)
+
+    def test_primary_cta_badge_contrast_meets_aa(self):
+        css = _read(CSS)
+        cases = (
+            ("light", ".hero-cta-card.is-primary", ".hero-cta-card.is-primary small"),
+            ("light-hover", ".hero-cta-card.is-primary:hover", ".hero-cta-card.is-primary small"),
+            ("dark", "[data-theme=dark] .hero-cta-card.is-primary", "[data-theme=dark] .hero-cta-card.is-primary small"),
+            (
+                "dark-hover",
+                "[data-theme=dark] .hero-cta-card.is-primary:hover",
+                "[data-theme=dark] .hero-cta-card.is-primary small",
+            ),
+        )
+        for name, card_sel, badge_sel in cases:
+            card_bg = _css_color(_css_decl(css, card_sel, "background"))
+            badge = _css_rule(css, badge_sel)
+            badge_bg = _composite(_css_color(_decl(badge, "background")), card_bg)
+            badge_fg = _composite(_css_color(_decl(badge, "color")), badge_bg)
+            ratio = _contrast_ratio(badge_fg, badge_bg)
+            self.assertGreaterEqual(
+                ratio,
+                4.5,
+                "%s primary CTA badge contrast %.2f:1 is below WCAG AA 4.5:1" % (name, ratio),
+            )
 
 
 class BuiltHomepageTests(unittest.TestCase):
