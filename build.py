@@ -658,12 +658,12 @@ def hero_flow():
     res = ('<span class="tok-num">200</span> OK\n'
            '{ <span class="tok-key">"invoice"</span>: <span class="tok-str">"issued"</span>, <span class="tok-key">"shipment"</span>: <span class="tok-str">"created"</span> }')
     return """<figure class="fx" data-flow aria-label="API 串接流程示意圖：購物網站建立訂單，呼叫金流 API，付款成功後金流端以 Webhook 通知你的伺服器，驗證簽章後再開立電子發票並建立物流單">
-<div class="fx-hd"><span class="fx-title"><span class="fx-live" aria-hidden="true"></span>API Integration Flow</span><span class="badge badge-demo">流程示意</span></div>
+<div class="fx-hd"><span class="fx-title"><span class="fx-live" aria-hidden="true"></span>API 串接流程</span><span class="badge badge-demo">流程示意</span></div>
 <div class="fx-graph">{d}{m}</div>
-<button type="button" class="fx-code-tg" data-fx-code-toggle aria-expanded="false" aria-controls="fx-code">{icode}<span data-fx-code-label>查看 Request / Response 範例</span></button>
+<button type="button" class="fx-code-tg" data-fx-code-toggle aria-expanded="false" aria-controls="fx-code">{icode}<span data-fx-code-label>查看請求／回應範例</span></button>
 <div class="fx-code" id="fx-code">
-<div class="fx-ch"><span class="fx-step" data-flow-step>STEP 6 / 6</span><span class="fx-ev" data-flow-ev>invoice.issued · shipment.created</span></div>
-<div class="fx-io"><div><span class="fx-k">Request</span><pre data-flow-req>{req}</pre></div><div><span class="fx-k">Response</span><pre data-flow-res>{res}</pre></div></div>
+<div class="fx-ch"><span class="fx-step" data-flow-step>步驟 6 / 6</span><span class="fx-ev" data-flow-ev>invoice.issued · shipment.created</span></div>
+<div class="fx-io"><div><span class="fx-k">請求</span><pre data-flow-req>{req}</pre></div><div><span class="fx-k">回應</span><pre data-flow-res>{res}</pre></div></div>
 </div>
 <figcaption class="fx-note">示意流程與假資料：路徑、欄位與事件名稱僅供說明，不代表任何服務商的實際 API 規格。</figcaption>
 </figure>""".format(d=_flow_svg("d"), m=_flow_svg("m"), req=req, res=res, icode=icon("code"))
@@ -675,9 +675,15 @@ def providers_html(articles):
         n = sum(1 for a in articles if p["id"] in a["providers"])
         name = "%s <span>%s</span>" % (esc(p["name"]), esc(p["en"])) if p["name"] != p["en"] else esc(p["name"])
         if n:
-            have.append('<li><a class="pv-name" href="/articles/?provider=%s">%s<small>%d 篇教學</small></a></li>' % (p["id"], name, n))
+            have.append(
+                '<li><a class="pv-name pv-card" href="/articles/?provider=%s">'
+                '<span class="pv-dot pv-dot-on" aria-hidden="true"></span>'
+                '<span class="pv-card-name">%s</span>'
+                '<small>%d 篇</small>%s</a></li>'
+                % (p["id"], name, n, icon("arrow"))
+            )
         else:
-            svc.append('<li><span class="pv-name">%s</span></li>' % name)
+            svc.append('<li><span class="pv-name pv-soon">%s</span></li>' % name)
     out = '<div class="pv-grp"><p class="pv-k"><span class="pv-dot pv-dot-on" aria-hidden="true"></span>已有教學</p><ul class="pv-list">%s</ul></div>' % "".join(have)
     if svc:
         out += ('<div class="pv-grp"><p class="pv-k"><span class="pv-dot" aria-hidden="true"></span>可協助串接・教學整理中</p>'
@@ -1138,6 +1144,8 @@ def main():
         "{{article_count}}": str(len(articles)),
         "{{tool_count}}": str(len(live_tools())),
         "{{icon_code}}": icon("code"), "{{icon_layers}}": icon("layers2"), "{{icon_flask}}": icon("flask"),
+        "{{icon_wrench}}": icon("wrench"), "{{icon_book}}": icon("book"), "{{icon_plug}}": icon("plug"),
+        "{{icon_arrow}}": icon("arrow"),
         "{{languages}}": " · ".join(langs_all),
         "{{latest_articles}}": '<ul class="kb-grid">%s</ul>' % "".join(card(a) for a in articles[:6]),
         "{{home_tools}}": home_tools_html(),
