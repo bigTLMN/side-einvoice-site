@@ -430,7 +430,7 @@
       "category": "debug",
       "category_label": "通用 · API 除錯",
       "purpose": "format",
-      "chips": ["Pretty／Minify", "Token 保留", "本機運算"],
+      "chips": ["JSON 格式化／壓縮", "Token 保留", "本機運算"],
       "widget": "jsonfmt",
       "articles": ["ecpay-einvoice-api-tutorial", "ecpay-einvoice-aes-cbc-guide"],
       "related_tools": ["ecpay-invoice-aes", "ecpay-invoice-request", "webhook-inspector"],
@@ -442,7 +442,7 @@
     {
       "slug": "url-encode-decode",
       "title": "URL Encode／Decode 編碼轉換工具",
-      "short": "URL Encode／Decode",
+      "short": "URL 編碼／解碼",
       "description": "區分 URI Component、表單編碼、綠界 CheckMacValue Encode 與電子發票百分比編碼；本機轉換，不自動抓取網址。",
       "status": "live",
       "provider": "",
