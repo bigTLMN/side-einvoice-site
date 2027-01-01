@@ -778,6 +778,27 @@ def jsonfmt_widget():
     return _jf_privacy() + widget
 
 
+def _uc_privacy():
+    items = [
+        "所有計算都在這個分頁內以瀏覽器內建的 Web Crypto API 執行，計算時不會發出網路請求。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
+        "轉換只在瀏覽器本機執行；不會自動 fetch 輸入中的 URL。",
+        "輸入與結果不會寫入本機儲存或送出伺服器。",
+    ]
+    chevron = ('<svg class="uc-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="uc-privacy">'
+            '<details class="uc-privacy-more">'
+            '<summary class="uc-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=20), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
+
+
 def urlcodec_widget():
     body = "".join([
         seg("uc-dir", "方向", [("encode", "Encode"), ("decode", "Decode")]),
@@ -794,7 +815,8 @@ def urlcodec_widget():
         '</div><p class="tk-hint">只改百分比編碼的十六進位字母，不改原文英文字母。</p></div>',
         textarea("uc-in", "輸入文字", "貼上要編碼或解碼的文字。不會自動存取輸入中的網址。",
                  rows=8, placeholder="促銷方案 A+B 測試"),
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>轉換</span></button>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run>%s<span data-run-label>轉換</span></button>'
+        % icon("link", size=20),
         example_button("載入測試範例"), reset_button(), jump_result_button(), "</div>",
         messages(),
         '<aside class="tk-uc-note" aria-labelledby="uc-note-h">'
@@ -819,10 +841,7 @@ def urlcodec_widget():
     widget = '<div class="tk" data-tool="urlcodec"><div class="tk-grid">%s%s</div></div>' % (
         input_panel("uc-in-h", "輸入", "", body),
         output_panel("uc-out-h", "結果", "選擇規格與方向後按「轉換」。", result, footer))
-    return privacy_notice([
-        "轉換只在瀏覽器本機執行；不會自動 fetch 輸入中的 URL。",
-        "輸入與結果不會寫入本機儲存或送出伺服器。",
-    ]) + widget
+    return _uc_privacy() + widget
 
 
 

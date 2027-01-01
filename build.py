@@ -1419,6 +1419,11 @@ def main():
                                    "在瀏覽器本機格式化、壓縮與驗證 JSON。",
                                    t.get("chips", []), widget, docs_html, aside,
                                    compact=True, page_class="tk-jf-page")
+            elif w == "urlcodec":
+                body = tool_layout(crumbs, "URL Encode／Decode 編碼轉換工具",
+                                   "在瀏覽器本機轉換 URL Encode／Decode。",
+                                   t.get("chips", []), widget, docs_html, aside,
+                                   compact=True, page_class="tk-uc-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
