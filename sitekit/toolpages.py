@@ -2,7 +2,7 @@
 """工具互動區塊（用 sitekit.toolkit 的共用元件組成）。"""
 from sitekit.icons import icon
 from sitekit.toolkit import (esc, NOFILL, PRIVACY_TEXT, copy_button, example_button, example_note, input_panel,
-                             jump_result_button, key_input, messages, nocrypto, output_panel, privacy_notice,
+                             jump_result_button, messages, nocrypto, output_panel,
                              reset_button, seg, steps_block, textarea)
 
 
@@ -1085,6 +1085,41 @@ def _mode_tabs30(prefix, label, items):
     return '<div class="tk-tabs" role="tablist" aria-label="%s" data-vmode-tabs>%s</div>' % (esc(label), btns)
 
 
+def _eci_key(fid, label, hint):
+    meter = ('<span class="tk-meter" data-keymeter="%s" data-keyneed="16" aria-live="polite"></span>' % fid)
+    return ('<div class="tk-field tk-key"><div class="tk-lrow"><label class="tk-lbl" for="{id}">{label}</label>{meter}</div>'
+            '<div class="tk-key-row"><input id="{id}" class="tk-input tk-mono" type="password" data-sensitive-input {nofill} aria-describedby="{id}-hint">'
+            '<button type="button" class="tk-btn tk-reveal" data-reveal="{id}" aria-pressed="false" aria-controls="{id}" aria-label="顯示 {label}">'
+            '{eye}<span data-reveal-label>顯示</span></button></div>'
+            '<p class="tk-hint" id="{id}-hint">{hint}</p></div>').format(
+        id=fid, label=esc(label), hint=hint, nofill=NOFILL, meter=meter, eye=icon("eye", size=20))
+
+
+def _eci_copy(target, sensitive=False):
+    extra = ' data-sensitive="1"' if sensitive else ""
+    return ('<button type="button" class="tk-btn" data-copy="%s"%s>%s<span data-btn-label>複製</span></button>'
+            % (target, extra, icon("copy", size=20)))
+
+
+def _eci_privacy():
+    items = [
+        "所有計算都在這個分頁內以瀏覽器內建的 Web Crypto API 執行，計算時不會發出網路請求。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
+    ]
+    chevron = ('<svg class="eci-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="eci-privacy">'
+            '<details class="eci-privacy-more">'
+            '<summary class="eci-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=20), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
+
+
 def ecinv_widget():
     enc = ('<div data-enc-only>%s<div class="tk-row tk-row-tight"><button type="button" class="tk-btn" data-json-format>格式化 JSON</button>'
            '<button type="button" class="tk-btn" data-json-compact>壓縮 JSON</button><span class="tk-hint tk-inline">只有按下時才會改寫輸入框；加密使用輸入框中的原文。</span></div></div>') % textarea(
@@ -1098,10 +1133,12 @@ def ecinv_widget():
             '<label class="tk-seg-o"><input type="radio" name="eci-case" value="lower"><span>小寫（%7b）</span></label></div>'
             '<p class="tk-hint">綠界官方文件兩種大小寫都提供了測試向量，密文不同但解密後的 JSON 相同。這個選項只改變 %XX 中的十六進位字母。</p></fieldset>')
     body = "".join([
-        key_input("eci-key", "HashKey", "綠界電子發票的 HashKey，必須剛好 16 個 ASCII 字元（AES-128 金鑰）。", bytes_meter=True, bytes_need=16),
-        key_input("eci-iv", "HashIV", "綠界電子發票的 HashIV，必須剛好 16 個 ASCII 字元（CBC 初始向量）。", bytes_meter=True, bytes_need=16),
+        _eci_key("eci-key", "HashKey", "綠界電子發票的 HashKey，必須剛好 16 個 ASCII 字元（AES-128 金鑰）。"),
+        _eci_key("eci-iv", "HashIV", "綠界電子發票的 HashIV，必須剛好 16 個 ASCII 字元（CBC 初始向量）。"),
         enc, dec, case,
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>加密</span></button>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run>%s%s<span data-run-label>加密</span></button>'
+        % (icon("lock", size=20).replace("<svg ", '<svg data-run-icon="enc" ', 1),
+           icon("unlock", size=20).replace("<svg ", '<svg data-run-icon="dec" hidden ', 1)),
         example_button("載入公開測試範例"), reset_button(), jump_result_button(), "</div>",
         example_note("公開測試用金鑰，請勿貼入正式環境密鑰。範例使用綠界「參數加密方式說明」文件公開的 B2C 電子發票測試 HashKey／HashIV，"
                      "JSON 內容為示範用的開立發票資料（含中文品名與特殊符號），不是真實交易資料。"),
@@ -1109,16 +1146,16 @@ def ecinv_widget():
     result = "".join([
         '<div class="tk-verdict" data-verdict hidden role="status"></div>',
         '<div class="tk-outrow" data-step1-out hidden><div class="tk-lrow"><span class="tk-lbl" id="eci-s1-l">步驟 ① URL Encode 結果</span>',
-        copy_button("eci-s1", sensitive=True), '</div>',
+        _eci_copy("eci-s1", sensitive=True), '</div>',
         '<output id="eci-s1" class="tk-val tk-mono" aria-labelledby="eci-s1-l"></output></div>',
         '<div class="tk-outrow" data-step2-out hidden><div class="tk-lrow"><span class="tk-lbl" id="eci-s2-l">步驟 ② Data（AES-128-CBC-PKCS7 ＋ Base64）</span>',
-        copy_button("eci-s2", sensitive=True), '</div>',
+        _eci_copy("eci-s2", sensitive=True), '</div>',
         '<output id="eci-s2" class="tk-val tk-mono" aria-labelledby="eci-s2-l"></output></div>',
         '<div class="tk-outrow" data-dec-pretty hidden><div class="tk-lrow"><span class="tk-lbl" id="eci-pretty-l">解密還原的 JSON（格式化）</span>',
-        copy_button("eci-pretty", sensitive=True), '</div>',
+        _eci_copy("eci-pretty", sensitive=True), '</div>',
         '<pre id="eci-pretty" class="tk-pre" tabindex="0" role="region" aria-labelledby="eci-pretty-l"></pre></div>',
         '<div class="tk-outrow" data-dec-raw hidden><div class="tk-lrow"><span class="tk-lbl" id="eci-raw-l">URL Decode 後的原始文字</span>',
-        copy_button("eci-raw", sensitive=True), '</div>',
+        _eci_copy("eci-raw", sensitive=True), '</div>',
         '<pre id="eci-raw" class="tk-pre" tabindex="0" role="region" aria-labelledby="eci-raw-l"></pre></div>',
         '<div class="tk-notes" data-notes hidden></div>',
         steps_block(sensitive=False)])
@@ -1128,7 +1165,7 @@ def ecinv_widget():
         nocrypto(),
         input_panel("eci-in-h", "輸入", seg("eci-mode", "模式", [("enc", "加密"), ("dec", "解密")]), body),
         output_panel("eci-out-h", "結果", "輸入 HashKey、HashIV 與 JSON 明文（或 Data 密文）後執行，步驟 ①、步驟 ② 與解密結果會顯示在這裡。", result, footer))
-    return privacy_notice() + widget
+    return _eci_privacy() + widget
 
 
 def _vat_num(fid, label, hint, ph=""):
