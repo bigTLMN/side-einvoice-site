@@ -142,6 +142,27 @@ def _inv_field(fid, label, hint="", inputmode=""):
             % (fid, label, fid, NOFILL, extra, described, hint_html))
 
 
+def _ip_privacy():
+    items = [
+        "本工具只在這個分頁組出 JSON，不會發出網路請求。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
+        "只在瀏覽器組出 JSON，不做 AES，也不呼叫綠界主機。",
+        "不會把輸入寫入 Cookie 或本機儲存。",
+    ]
+    chevron = ('<svg class="ip-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="ip-privacy">'
+            '<details class="ip-privacy-more">'
+            '<summary class="ip-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=20), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
+
+
 def invpayload_widget():
     tabs = (
         '<div class="tk-tabs" role="tablist" aria-label="發票作業">'
@@ -244,7 +265,8 @@ def invpayload_widget():
     body = "".join([
         tabs, issue, invalid, allowance,
         '<label class="tk-check"><input type="checkbox" id="ip-data-only"> <span>只顯示 Data JSON（不含外層 MerchantID／RqHeader）</span></label>',
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>產生 JSON</span></button>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run>%s<span data-run-label>產生 JSON</span></button>'
+        % icon("code", size=20),
         example_button("載入範例"), reset_button(), jump_result_button(), "</div>",
         example_note("以下為虛構測試資料（特店編號 2000132），不是真實買受人資料。本工具只產生 JSON，不做 AES 加密。"),
         messages(),
@@ -265,10 +287,7 @@ def invpayload_widget():
     widget = '<div class="tk" data-tool="invpayload"><div class="tk-grid">%s%s</div></div>' % (
         input_panel("ip-in-h", "輸入", "", body),
         output_panel("ip-out-h", "結果", "填寫欄位後會即時顯示格式化 JSON；警告不會阻擋輸出。", result, footer))
-    return privacy_notice([
-        "只在瀏覽器組出 JSON，不做 AES，也不呼叫綠界主機。",
-        "不會把輸入寫入 Cookie 或本機儲存。",
-    ], compute_note="本工具只在這個分頁組出 JSON，不會發出網路請求。") + widget
+    return _ip_privacy() + widget
 
 
 def _aes_key(fid, label, hint):
