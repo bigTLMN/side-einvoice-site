@@ -1414,6 +1414,11 @@ def main():
                                    "在瀏覽器本機驗證統一編號、載具條碼與愛心碼。",
                                    t.get("chips", []), widget, docs_html, aside,
                                    compact=True, page_class="tk-taxid-page")
+            elif w == "jsonfmt":
+                body = tool_layout(crumbs, "JSON 格式化與驗證工具",
+                                   "在瀏覽器本機格式化、壓縮與驗證 JSON。",
+                                   t.get("chips", []), widget, docs_html, aside,
+                                   compact=True, page_class="tk-jf-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
