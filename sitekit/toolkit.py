@@ -140,7 +140,8 @@ def tool_layout(crumbs_html, title, lead, chips, widget, docs_html, aside_html="
     wrap_cls = "wrap tk-page" + ((" " + page_class) if page_class else "")
     if compact:
         lead_html = ('<p class="tk-lead">%s</p>' % lead) if lead else ""
-        header = '<header class="tk-hd"><h1>%s</h1>%s</header>' % (esc(title), lead_html)
+        chip_html = ('<div class="tk-chips">%s</div>' % chip) if chips else ""
+        header = '<header class="tk-hd"><h1>%s</h1>%s%s</header>' % (esc(title), lead_html, chip_html)
     else:
         header = ('<header class="tk-hd"><h1>%s</h1><p class="tk-lead">%s</p><div class="tk-chips">%s</div></header>'
                   % (esc(title), lead, chip))

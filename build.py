@@ -1399,6 +1399,11 @@ def main():
                                    "在瀏覽器本機計算或驗證藍新 MPG TradeSha。",
                                    [], widget, docs_html, aside,
                                    compact=True, page_class="tk-ts-page")
+            elif w == "invreq":
+                body = tool_layout(crumbs, "綠界電子發票 API 封包產生器",
+                                   "在瀏覽器本機組出綠界電子發票開立封包。",
+                                   t.get("chips", []), widget, docs_html, aside,
+                                   compact=True, page_class="tk-ir-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
