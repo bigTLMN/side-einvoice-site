@@ -502,6 +502,42 @@ def tradesha_widget():
     return _ts_privacy() + widget
 
 
+def _ir_key(fid, label, hint):
+    meter = ('<span class="tk-meter" data-keymeter="%s" data-keyneed="16" aria-live="polite"></span>' % fid)
+    return ('<div class="tk-field tk-key"><div class="tk-lrow"><label class="tk-lbl" for="{id}">{label}</label>{meter}</div>'
+            '<div class="tk-key-row"><input id="{id}" class="tk-input tk-mono" type="password" data-sensitive-input {nofill} aria-describedby="{id}-hint">'
+            '<button type="button" class="tk-btn tk-reveal" data-reveal="{id}" aria-pressed="false" aria-controls="{id}" aria-label="顯示 {label}">'
+            '{eye}<span data-reveal-label>顯示</span></button></div>'
+            '<p class="tk-hint" id="{id}-hint">{hint}</p></div>').format(
+        id=fid, label=esc(label), hint=hint, nofill=NOFILL, meter=meter, eye=icon("eye", size=20))
+
+
+def _ir_copy(target, sensitive=False):
+    extra = ' data-sensitive="1"' if sensitive else ""
+    return ('<button type="button" class="tk-btn" data-copy="%s"%s>%s<span data-btn-label>複製</span></button>'
+            % (target, extra, icon("copy", size=20)))
+
+
+def _ir_privacy():
+    items = [
+        "所有計算都在這個分頁內以瀏覽器內建的 Web Crypto API 執行，計算時不會發出網路請求。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
+        "不會呼叫綠界 API；請自行用你的後端或 API 測試工具送出。",
+    ]
+    chevron = ('<svg class="ir-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="ir-privacy">'
+            '<details class="ir-privacy-more">'
+            '<summary class="ir-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=20), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
+
+
 def invoice_req_widget():
     presets = ('<div class="tk-field"><label class="tk-lbl" for="inv-preset">發票情境預設</label>'
                '<select id="inv-preset" class="tk-input" aria-describedby="inv-preset-hint">'
@@ -525,8 +561,8 @@ def invoice_req_widget():
         '<div class="tk-field"><label class="tk-lbl" for="inv-mid">MerchantID</label>'
         '<input id="inv-mid" class="tk-input tk-mono" type="text" data-sensitive-input %s aria-describedby="inv-mid-hint">'
         '<p class="tk-hint" id="inv-mid-hint">電子發票特店編號（與金流特店可能不同）。</p></div>' % NOFILL,
-        key_input("inv-key", "HashKey", "電子發票 HashKey，必須剛好 16 位元組。", bytes_meter=True, bytes_need=16),
-        key_input("inv-iv", "HashIV", "電子發票 HashIV，必須剛好 16 位元組。", bytes_meter=True, bytes_need=16),
+        _ir_key("inv-key", "HashKey", "電子發票 HashKey，必須剛好 16 位元組。"),
+        _ir_key("inv-iv", "HashIV", "電子發票 HashIV，必須剛好 16 位元組。"),
         env, presets,
         '<div class="tk-field"><label class="tk-lbl" for="inv-relate">RelateNumber（自訂編號）</label>'
         '<input id="inv-relate" class="tk-input tk-mono" type="text" data-sensitive-input %s></div>' % NOFILL,
@@ -543,7 +579,8 @@ def invoice_req_widget():
         '<p class="tk-hint" id="inv-json-hint">產生封包時以此文字為準。可用下方按鈕從表單同步草稿，或直接貼上完整 Data。</p>'
         '<div class="tk-row"><button type="button" class="tk-btn" data-sync-json>由表單同步到 JSON</button>'
         '<button type="button" class="tk-btn" data-json-format>格式化 JSON</button></div></div>' % NOFILL,
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>產生開立封包</span></button>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run>%s<span data-run-label>產生開立封包</span></button>'
+        % icon("lock", size=20),
         example_button(), reset_button(), jump_result_button(), "</div>",
         example_note("綠界 B2C 電子發票公開測試特店 2000132（HashKey／HashIV 為官方測試金鑰）。本工具只產生本機封包，不會呼叫綠界主機。"),
         messages()])
@@ -555,16 +592,16 @@ def invoice_req_widget():
         '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="inv-ct-l">Content-Type</span></div>'
         '<output id="inv-ct" class="tk-val tk-mono" aria-labelledby="inv-ct-l"></output></div>',
         '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="inv-dj-l">Data JSON（加密前）</span>',
-        copy_button("inv-data-json", sensitive=True), '</div>',
+        _ir_copy("inv-data-json", sensitive=True), '</div>',
         '<pre id="inv-data-json" class="tk-pre" tabindex="0" aria-labelledby="inv-dj-l"></pre></div>',
         '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="inv-enc-l">URL Encode 後</span>',
-        copy_button("inv-encoded", sensitive=True), '</div>',
+        _ir_copy("inv-encoded", sensitive=True), '</div>',
         '<pre id="inv-encoded" class="tk-pre" tabindex="0" aria-labelledby="inv-enc-l"></pre></div>',
         '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="inv-aes-l">AES Data（Base64）</span>',
-        copy_button("inv-aes", sensitive=True), '</div>',
+        _ir_copy("inv-aes", sensitive=True), '</div>',
         '<output id="inv-aes" class="tk-val tk-mono" aria-labelledby="inv-aes-l"></output></div>',
         '<div class="tk-outrow"><div class="tk-lrow"><span class="tk-lbl" id="inv-req-l">完整 Request JSON</span>',
-        copy_button("inv-request", sensitive=True), '</div>',
+        _ir_copy("inv-request", sensitive=True), '</div>',
         '<pre id="inv-request" class="tk-pre" tabindex="0" aria-labelledby="inv-req-l"></pre></div>',
         '<div class="tk-notes" data-notes hidden></div>',
         steps_block()])
@@ -575,7 +612,7 @@ def invoice_req_widget():
         nocrypto(),
         input_panel("inv-in-h", "輸入", "", body),
         output_panel("inv-out-h", "結果", "填入特店與發票資料後按「產生開立封包」，Endpoint 與 Request 會顯示在這裡。", result, footer))
-    return privacy_notice(["不會呼叫綠界 API；請自行用你的後端或 API 測試工具送出。"]) + widget
+    return _ir_privacy() + widget
 
 
 def webhook_widget():
