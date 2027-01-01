@@ -728,13 +728,35 @@ def errcodes_widget(link_labels=None):
     ]) + widget
 
 
+def _jf_privacy():
+    items = [
+        "所有計算都在這個分頁內以瀏覽器內建的 Web Crypto API 執行，計算時不會發出網路請求。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
+        "JSON 不會上傳或持久化；離開頁面會清空。",
+        "不使用 eval，也不會把內容當成 HTML／腳本執行。",
+    ]
+    chevron = ('<svg class="jf-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="jf-privacy">'
+            '<details class="jf-privacy-more">'
+            '<summary class="jf-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=20), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
+
+
 def jsonfmt_widget():
     body = "".join([
         textarea("jf-in", "JSON 原文", "貼上要格式化或驗證的 JSON。運算在瀏覽器本機完成，不會上傳。",
                  rows=12, placeholder='{"MerchantID":"2000132","Amt":100}'),
         seg("jf-indent", "縮排", [("2", "2 空白"), ("4", "4 空白")]),
         '<div class="tk-actions">'
-        '<button type="button" class="btn btn-primary" data-run data-jf-mode="pretty"><span data-run-label>格式化</span></button>'
+        '<button type="button" class="btn btn-primary" data-run data-jf-mode="pretty">%s<span data-run-label>格式化</span></button>'
+        % icon("code", size=20),
         '<button type="button" class="btn btn-ghost btn-sm" data-jf-minify>壓縮（Minify）</button>'
         '<button type="button" class="btn btn-ghost btn-sm" data-jf-validate>只驗證</button>',
         example_button("載入測試範例"), reset_button(), jump_result_button(), "</div>",
@@ -753,10 +775,7 @@ def jsonfmt_widget():
     widget = '<div class="tk" data-tool="jsonfmt"><div class="tk-grid">%s%s</div></div>' % (
         input_panel("jf-in-h", "輸入", "", body),
         output_panel("jf-out-h", "結果", "貼上 JSON 後按「格式化」或「壓縮」。", result, footer))
-    return privacy_notice([
-        "JSON 不會上傳或持久化；離開頁面會清空。",
-        "不使用 eval，也不會把內容當成 HTML／腳本執行。",
-    ]) + widget
+    return _jf_privacy() + widget
 
 
 def urlcodec_widget():

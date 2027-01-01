@@ -871,3 +871,59 @@ select.tk-input{height:42px;cursor:pointer}
   [data-tool=taxid] .tk-grid{grid-template-columns:minmax(0,1fr)}
   [data-tool=taxid] .tk-val,[data-tool=taxid] .tk-ta,[data-tool=taxid] .tk-pre,[data-tool=taxid] .tk-example{overflow-wrap:anywhere;word-break:break-all}
 }
+
+/* R18 jsonfmt：JSON 格式化與驗證工具手機首屏、精簡說明與觸控尺寸 */
+.tk-jf-page{max-width:100%;min-width:0;padding-top:12px}
+.tk-jf-page .crumbs ol{margin:0 0 6px}
+.tk-jf-page .crumbs a{min-height:44px;min-width:44px;justify-content:center;padding-left:6px;padding-right:6px}
+.tk-jf-page .tk-hd{margin:0 0 8px}
+.tk-jf-page .tk-hd h1{font-size:clamp(22px,5.4vw,32px);margin:0;color:#0F766E}
+.tk-jf-page .tk-lead{margin:6px 0 0;font-size:15px;line-height:1.5;color:#475569}
+.tk-jf-page .tk-chips{margin:8px 0 0}
+.tk-jf-page .chip{color:#475569}
+.tk-jf-page .tk-hint,.tk-jf-page .tk-empty,.jf-privacy-line,.jf-privacy-more,.jf-privacy-more p,.jf-privacy-more li{color:#475569}
+.jf-privacy{margin:0 0 10px;min-width:0}
+.jf-privacy-line{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600;line-height:1.4;color:#475569}
+.jf-privacy-line .ic,.jf-privacy-line svg{width:20px;height:20px;flex:none;color:#0F766E}
+.jf-privacy-more{margin:0}
+.jf-privacy-more summary{cursor:pointer;color:#475569;font-weight:600;min-height:44px;display:flex;align-items:center;padding:8px 0;box-sizing:border-box;width:100%;list-style:none}
+.jf-privacy-more summary::-webkit-details-marker{display:none}
+.jf-privacy-chevron{width:16px;height:16px;flex:none;transition:transform .15s ease}
+.jf-privacy-line .jf-privacy-chevron{width:16px;height:16px;margin-left:auto;color:inherit}
+.jf-privacy-more[open] .jf-privacy-chevron{transform:rotate(180deg)}
+.jf-privacy-more p{margin:8px 0 0;font-size:13.5px;line-height:1.7}
+.jf-privacy-more ul{margin:8px 0 2px;padding-left:1.2em;font-size:13.5px;line-height:1.7}
+.jf-privacy-more li+li{margin-top:4px}
+[data-tool=jsonfmt]{max-width:100%;min-width:0}
+[data-tool=jsonfmt] .tk-grid,[data-tool=jsonfmt] .tk-panel,[data-tool=jsonfmt] .tk-field,[data-tool=jsonfmt] .tk-outrow,[data-tool=jsonfmt] .tk-val,[data-tool=jsonfmt] .tk-ta,[data-tool=jsonfmt] .tk-pre,[data-tool=jsonfmt] .tk-kv-wrap{min-width:0;max-width:100%}
+[data-tool=jsonfmt] .ic{width:20px;height:20px}
+[data-tool=jsonfmt] .btn .ic{width:20px;height:20px}
+[data-tool=jsonfmt] .tk-seg-o span{min-height:44px;min-width:44px}
+[data-tool=jsonfmt] .tk-input{min-height:44px}
+[data-tool=jsonfmt] textarea.tk-input{min-height:44px}
+[data-tool=jsonfmt] .tk-btn{min-height:44px;min-width:44px}
+[data-tool=jsonfmt] .tk-btn-sm{min-height:44px;min-width:44px}
+[data-tool=jsonfmt] .btn{min-height:44px;height:44px}
+[data-tool=jsonfmt] .btn-sm{min-height:44px;height:44px}
+[data-tool=jsonfmt] .btn-primary{background:#0F766E;color:#fff}
+[data-tool=jsonfmt] .tk-val,[data-tool=jsonfmt] .tk-ta,[data-tool=jsonfmt] .tk-pre{overflow-wrap:anywhere;word-break:break-all;min-width:0;max-width:100%}
+[data-theme=dark] .tk-jf-page .tk-hd h1,[data-theme=dark] .jf-privacy-line .ic,[data-theme=dark] .jf-privacy-more summary{color:#5EEAD4}
+[data-theme=dark] .tk-jf-page .tk-lead,[data-theme=dark] .tk-jf-page .tk-hint,[data-theme=dark] .tk-jf-page .tk-empty,[data-theme=dark] .tk-jf-page .chip,[data-theme=dark] .jf-privacy-line,[data-theme=dark] .jf-privacy-more,[data-theme=dark] .jf-privacy-more p,[data-theme=dark] .jf-privacy-more li,[data-theme=dark] [data-tool=jsonfmt] .tk-seg-o span{color:#CBD5E1}
+[data-theme=dark] [data-tool=jsonfmt] .btn-primary{background:#0F766E;color:#fff}
+@media (min-width:960px){
+  [data-tool=jsonfmt] .tk-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@media (max-width:959px){
+  [data-tool=jsonfmt] .tk-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .tk-jf-page{padding-left:16px;padding-right:16px;padding-top:10px}
+  .tk-jf-page .tk-panel{padding:16px}
+  [data-tool=jsonfmt] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=jsonfmt] .tk-actions .btn{white-space:normal;height:auto;min-height:44px}
+}
+@media (max-width:390px){
+  .tk-jf-page,.tk-jf-page .tk-panel,[data-tool=jsonfmt],[data-tool=jsonfmt] .tk-grid{max-width:100%;min-width:0}
+  [data-tool=jsonfmt] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=jsonfmt] .tk-val,[data-tool=jsonfmt] .tk-ta,[data-tool=jsonfmt] .tk-pre{overflow-wrap:anywhere;word-break:break-all}
+}
