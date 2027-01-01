@@ -615,6 +615,27 @@ def invoice_req_widget():
     return _ir_privacy() + widget
 
 
+def _wh_privacy():
+    items = [
+        "所有計算都在這個分頁內以瀏覽器內建的 Web Crypto API 執行，計算時不會發出網路請求。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
+        "不會自動抓取網址內容，也不提供公開的 Webhook 接收端點。",
+        "輸出一律以文字節點顯示，不會把 Payload 當成 HTML 執行。",
+    ]
+    chevron = ('<svg class="wh-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="wh-privacy">'
+            '<details class="wh-privacy-more">'
+            '<summary class="wh-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=20), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
+
+
 def webhook_widget():
     body = "".join([
         '<div class="tk-field">%s</div>' % textarea(
@@ -628,7 +649,8 @@ def webhook_widget():
         '<input id="wh-key" class="tk-input tk-mono" type="password" data-sensitive-input %s></div>'
         '<div class="tk-field"><label class="tk-lbl" for="wh-iv">HashIV（選填）</label>'
         '<input id="wh-iv" class="tk-input tk-mono" type="password" data-sensitive-input %s></div></details>' % (NOFILL, NOFILL),
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>解析 Payload</span></button>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run>%s<span data-run-label>解析 Payload</span></button>'
+        % icon("webhook", size=20),
         reset_button(), jump_result_button(), "</div>",
         messages()])
     result = "".join([
@@ -651,10 +673,7 @@ def webhook_widget():
     widget = '<div class="tk" data-tool="webhook"><div class="tk-grid">%s%s</div></div>' % (
         input_panel("wh-in-h", "輸入", "", body),
         output_panel("wh-out-h", "結果", "貼上通知原文後按「解析」，欄位表與重點會顯示在這裡。", result, footer))
-    return privacy_notice([
-        "不會自動抓取網址內容，也不提供公開的 Webhook 接收端點。",
-        "輸出一律以文字節點顯示，不會把 Payload 當成 HTML 執行。",
-    ]) + widget
+    return _wh_privacy() + widget
 
 
 def errcodes_widget(link_labels=None):
