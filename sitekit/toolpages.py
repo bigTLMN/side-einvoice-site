@@ -815,6 +815,26 @@ def _mode_tabs(prefix, label, items):
     return '<div class="tk-tabs" role="tablist" aria-label="%s" data-mode-tabs>%s</div>' % (esc(label), btns)
 
 
+def _taxid_privacy():
+    items = [
+        "所有計算都在這個分頁內以瀏覽器內建的 Web Crypto API 執行，計算時不會發出網路請求。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
+        "本工具的驗證完全以 JavaScript 在瀏覽器內完成，不使用 Web Crypto，也不會把輸入送到伺服器。",
+    ]
+    chevron = ('<svg class="taxid-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="taxid-privacy">'
+            '<details class="taxid-privacy-more">'
+            '<summary class="taxid-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=20), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
+
+
 def taxid_widget():
     type_opts = [("auto", "自動判定"), ("taxid", "統一編號"), ("mobile", "手機條碼載具"),
                  ("citizen", "自然人憑證條碼"), ("donation", "捐贈碼（愛心碼）")]
@@ -849,7 +869,8 @@ def taxid_widget():
     body = "".join([
         _mode_tabs("twid", "驗證模式", [("single", "單筆驗證"), ("batch", "批次驗證")]),
         sel, single, batch,
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>驗證</span></button>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run>%s<span data-run-label>驗證</span></button>'
+        % icon("check", size=20),
         reset_button(), jump_result_button(), "</div>",
         example_note("範例號碼只用來示範檢查規則，不代表該號碼的登記、歸戶或捐贈受理狀態。"),
         messages()])
@@ -878,11 +899,10 @@ def taxid_widget():
         '<div class="tk-notes" data-notes hidden></div>'])
     footer = ('<p class="tk-disclaimer"><strong>注意：</strong>本工具只檢查格式與統一編號檢查碼，不會查詢財政部、電子發票整合服務平台或任何資料庫。'
               '通過不代表統編存在、載具已歸戶或捐贈碼仍受理捐贈。</p>')
-    widget = '<div class="tk" data-tool="taxid">%s<div class="tk-grid">%s%s</div></div>' % (
-        privacy_notice(["本工具的驗證完全以 JavaScript 在瀏覽器內完成，不使用 Web Crypto，也不會把輸入送到伺服器。"]),
+    widget = '<div class="tk" data-tool="taxid"><div class="tk-grid">%s%s</div></div>' % (
         input_panel("twid-in-h", "輸入", "", body),
         output_panel("twid-out-h", "驗證結果", "輸入編號或條碼後，判定類型、結果與逐位拆解會顯示在這裡。", result, footer))
-    return widget
+    return _taxid_privacy() + widget
 
 
 def _np_key(fid, label, hint, bytes_need):

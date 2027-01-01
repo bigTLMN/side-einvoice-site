@@ -1409,6 +1409,11 @@ def main():
                                    "在瀏覽器本機解析金流 Webhook 通知原文。",
                                    t.get("chips", []), widget, docs_html, aside,
                                    compact=True, page_class="tk-wh-page")
+            elif w == "taxid":
+                body = tool_layout(crumbs, "台灣統一編號／手機條碼／自然人憑證／愛心碼驗證器",
+                                   "在瀏覽器本機驗證統一編號、載具條碼與愛心碼。",
+                                   t.get("chips", []), widget, docs_html, aside,
+                                   compact=True, page_class="tk-taxid-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
