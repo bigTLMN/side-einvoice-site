@@ -1429,6 +1429,11 @@ def main():
                                    "在瀏覽器本機查詢綠界與藍新 API 錯誤代碼。",
                                    t.get("chips", []), widget, docs_html, aside,
                                    compact=True, page_class="tk-err-page")
+            elif w == "invpayload":
+                body = tool_layout(crumbs, "電子發票開立／作廢／折讓 JSON Payload 產生器",
+                                   "在瀏覽器本機組出綠界電子發票開立、作廢與折讓 JSON。",
+                                   t.get("chips", []), widget, docs_html, aside,
+                                   compact=True, page_class="tk-ip-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
