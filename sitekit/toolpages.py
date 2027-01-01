@@ -699,7 +699,8 @@ def errcodes_widget(link_labels=None):
         '<option value="b2c_invoice">綠界 · B2C 電子發票</option>'
         '<option value="logistics">綠界 · 物流</option>'
         '<option value="mpg">藍新 · MPG</option></select></label></div>',
-        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run><span data-run-label>查詢</span></button>',
+        '<div class="tk-actions"><button type="button" class="btn btn-primary" data-run>%s<span data-run-label>查詢</span></button>'
+        % icon("search", size=20),
         '<button type="button" class="btn btn-ghost btn-sm" data-reset>清除搜尋</button>',
         jump_result_button("查看結果"), "</div>",
         messages(),
@@ -722,10 +723,28 @@ def errcodes_widget(link_labels=None):
         labels_attr,
         input_panel("err-in-h", "查詢", "", body),
         output_panel("err-out-h", "結果", "輸入代碼或關鍵字後按「查詢」。知識庫為同源靜態資料，搜尋只在瀏覽器本機進行。", result, footer))
-    return privacy_notice([
+    return _err_privacy() + widget
+
+
+def _err_privacy():
+    items = [
+        "所有計算都在這個分頁內以瀏覽器內建的 Web Crypto API 執行，計算時不會發出網路請求。",
+        "不使用 Cookie、localStorage、sessionStorage、IndexedDB 保存金鑰或交易內容；離開、重新整理或按上一頁返回時會清空欄位。",
+        "金鑰欄位預設遮蔽並關閉自動填入與拼字檢查；含金鑰的中間結果需要再次確認才會顯示。",
+        "「清除全部」會清空欄位與結果，並釋放本頁程式持有的資料參照；瀏覽器記憶體何時回收由瀏覽器決定，無法保證立即抹除。",
+        "請勿輸入正式環境金鑰或真實客戶資料；複製到剪貼簿的內容不在本工具控制範圍內，用完請自行清除。",
         "知識庫為建置時內嵌的同源靜態 JSON；頁面載入後才會抓取一次，搜尋關鍵字不會送出網路請求。",
         "不會把查詢字串寫入 URL、Cookie 或本機儲存。",
-    ]) + widget
+    ]
+    chevron = ('<svg class="err-privacy-chevron" viewBox="0 0 24 24" width="16" height="16" '
+               'aria-hidden="true" focusable="false">'
+               '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return ('<aside class="err-privacy">'
+            '<details class="err-privacy-more">'
+            '<summary class="err-privacy-line">%s<span>僅在本機運算，不上傳資料</span>%s</summary>'
+            '<p>%s</p><ul>%s</ul></details></aside>'
+            % (icon("shield", size=20), chevron, esc(PRIVACY_TEXT), "".join("<li>%s</li>" % esc(x) for x in items)))
 
 
 def _jf_privacy():

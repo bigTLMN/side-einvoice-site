@@ -1424,6 +1424,11 @@ def main():
                                    "在瀏覽器本機轉換 URL Encode／Decode。",
                                    t.get("chips", []), widget, docs_html, aside,
                                    compact=True, page_class="tk-uc-page")
+            elif w == "errcodes":
+                body = tool_layout(crumbs, "台灣金流與電子發票 API 錯誤代碼查詢",
+                                   "在瀏覽器本機查詢綠界與藍新 API 錯誤代碼。",
+                                   t.get("chips", []), widget, docs_html, aside,
+                                   compact=True, page_class="tk-err-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
