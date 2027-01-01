@@ -1102,3 +1102,61 @@ select.tk-input{height:42px;cursor:pointer}
   [data-tool=invpayload] .tk-grid{grid-template-columns:minmax(0,1fr)}
   [data-tool=invpayload] .tk-val,[data-tool=invpayload] .tk-ta,[data-tool=invpayload] .tk-pre,[data-tool=invpayload] .tk-example{overflow-wrap:anywhere;word-break:break-all}
 }
+
+/* R22 ecinv：綠界電子發票 Data 加解密除錯器手機首屏、精簡說明與觸控尺寸 */
+.tk-eci-page{max-width:100%;min-width:0;padding-top:12px}
+.tk-eci-page .crumbs ol{margin:0 0 6px}
+.tk-eci-page .crumbs a{min-height:44px;min-width:44px;justify-content:center;padding-left:6px;padding-right:6px}
+.tk-eci-page .tk-hd{margin:0 0 8px}
+.tk-eci-page .tk-hd h1{font-size:clamp(22px,5.4vw,32px);margin:0;color:#0F766E}
+.tk-eci-page .tk-lead{margin:6px 0 0;font-size:15px;line-height:1.5;color:#475569}
+.tk-eci-page .tk-chips{margin:8px 0 0}
+.tk-eci-page .chip{color:#475569}
+.tk-eci-page .tk-hint,.tk-eci-page .tk-empty,.eci-privacy-line,.eci-privacy-more,.eci-privacy-more p,.eci-privacy-more li{color:#475569}
+.eci-privacy{margin:0 0 10px;min-width:0}
+.eci-privacy-line{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600;line-height:1.4;color:#475569}
+.eci-privacy-line .ic,.eci-privacy-line svg{width:20px;height:20px;flex:none;color:#0F766E}
+.eci-privacy-more{margin:0}
+.eci-privacy-more summary{cursor:pointer;color:#475569;font-weight:600;min-height:44px;display:flex;align-items:center;padding:8px 0;box-sizing:border-box;width:100%;list-style:none}
+.eci-privacy-more summary::-webkit-details-marker{display:none}
+.eci-privacy-chevron{width:16px;height:16px;flex:none;transition:transform .15s ease}
+.eci-privacy-line .eci-privacy-chevron{width:16px;height:16px;margin-left:auto;color:inherit}
+.eci-privacy-more[open] .eci-privacy-chevron{transform:rotate(180deg)}
+.eci-privacy-more p{margin:8px 0 0;font-size:13.5px;line-height:1.7}
+.eci-privacy-more ul{margin:8px 0 2px;padding-left:1.2em;font-size:13.5px;line-height:1.7}
+.eci-privacy-more li+li{margin-top:4px}
+[data-tool=ecinv]{max-width:100%;min-width:0}
+[data-tool=ecinv] .tk-grid,[data-tool=ecinv] .tk-panel,[data-tool=ecinv] .tk-field,[data-tool=ecinv] .tk-outrow,[data-tool=ecinv] .tk-val,[data-tool=ecinv] .tk-ta,[data-tool=ecinv] .tk-pre{min-width:0;max-width:100%}
+[data-tool=ecinv] .ic{width:20px;height:20px}
+[data-tool=ecinv] .btn .ic{width:20px;height:20px}
+[data-tool=ecinv] .tk-seg-o span{min-height:44px;min-width:44px}
+[data-tool=ecinv] .tk-input{min-height:44px}
+[data-tool=ecinv] input.tk-input{height:44px}
+[data-tool=ecinv] .tk-btn{min-height:44px;min-width:44px}
+[data-tool=ecinv] .tk-btn-sm{min-height:44px;min-width:44px}
+[data-tool=ecinv] .tk-reveal{min-height:44px;min-width:44px}
+[data-tool=ecinv] .tk-steps-sum{min-height:44px}
+[data-tool=ecinv] .btn{min-height:44px;height:44px}
+[data-tool=ecinv] .btn-sm{min-height:44px;height:44px}
+[data-tool=ecinv] .btn-primary{background:#0F766E;color:#fff}
+[data-tool=ecinv] .tk-val,[data-tool=ecinv] .tk-ta,[data-tool=ecinv] .tk-pre{overflow-wrap:anywhere;word-break:break-all;min-width:0;max-width:100%}
+[data-theme=dark] .tk-eci-page .tk-hd h1,[data-theme=dark] .eci-privacy-line .ic,[data-theme=dark] .eci-privacy-more summary{color:#5EEAD4}
+[data-theme=dark] .tk-eci-page .tk-lead,[data-theme=dark] .tk-eci-page .tk-hint,[data-theme=dark] .tk-eci-page .tk-empty,[data-theme=dark] .tk-eci-page .chip,[data-theme=dark] .eci-privacy-line,[data-theme=dark] .eci-privacy-more,[data-theme=dark] .eci-privacy-more p,[data-theme=dark] .eci-privacy-more li,[data-theme=dark] [data-tool=ecinv] .tk-seg-o span{color:#CBD5E1}
+[data-theme=dark] [data-tool=ecinv] .btn-primary{background:#0F766E;color:#fff}
+@media (min-width:960px){
+  [data-tool=ecinv] .tk-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@media (max-width:959px){
+  [data-tool=ecinv] .tk-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .tk-eci-page{padding-left:16px;padding-right:16px;padding-top:10px}
+  .tk-eci-page .tk-panel{padding:16px}
+  [data-tool=ecinv] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=ecinv] .tk-actions .btn{white-space:normal;height:auto;min-height:44px}
+}
+@media (max-width:390px){
+  .tk-eci-page,.tk-eci-page .tk-panel,[data-tool=ecinv],[data-tool=ecinv] .tk-grid{max-width:100%;min-width:0}
+  [data-tool=ecinv] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=ecinv] .tk-val,[data-tool=ecinv] .tk-ta,[data-tool=ecinv] .tk-pre,[data-tool=ecinv] .tk-example{overflow-wrap:anywhere;word-break:break-all}
+}

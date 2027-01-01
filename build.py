@@ -1434,6 +1434,11 @@ def main():
                                    "在瀏覽器本機組出綠界電子發票開立、作廢與折讓 JSON。",
                                    t.get("chips", []), widget, docs_html, aside,
                                    compact=True, page_class="tk-ip-page")
+            elif w == "ecinv":
+                body = tool_layout(crumbs, "綠界電子發票 Data 加解密除錯器（URL Encode＋AES-128-CBC）",
+                                   "在瀏覽器本機逐步加密或解密綠界電子發票 Data。",
+                                   t.get("chips", []), widget, docs_html, aside,
+                                   compact=True, page_class="tk-eci-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
