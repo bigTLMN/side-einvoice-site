@@ -755,3 +755,61 @@ select.tk-input{height:42px;cursor:pointer}
   [data-tool=invreq] .tk-grid{grid-template-columns:minmax(0,1fr)}
   [data-tool=invreq] .tk-val,[data-tool=invreq] .tk-ta,[data-tool=invreq] .tk-pre,[data-tool=invreq] .tk-example{overflow-wrap:anywhere;word-break:break-all}
 }
+
+/* R16 webhook：金流 Webhook Payload 檢視器手機首屏、精簡說明與觸控尺寸 */
+.tk-wh-page{max-width:100%;min-width:0;padding-top:12px}
+.tk-wh-page .crumbs ol{margin:0 0 6px}
+.tk-wh-page .crumbs a{min-height:44px;min-width:44px;justify-content:center;padding-left:6px;padding-right:6px}
+.tk-wh-page .tk-hd{margin:0 0 8px}
+.tk-wh-page .tk-hd h1{font-size:clamp(22px,5.4vw,32px);margin:0;color:#0F766E}
+.tk-wh-page .tk-lead{margin:6px 0 0;font-size:15px;line-height:1.5;color:#475569}
+.tk-wh-page .tk-chips{margin:8px 0 0}
+.tk-wh-page .chip{color:#475569}
+.tk-wh-page .tk-hint,.tk-wh-page .tk-empty,.wh-privacy-line,.wh-privacy-more,.wh-privacy-more p,.wh-privacy-more li{color:#475569}
+.wh-privacy{margin:0 0 10px;min-width:0}
+.wh-privacy-line{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600;line-height:1.4;color:#475569}
+.wh-privacy-line .ic,.wh-privacy-line svg{width:20px;height:20px;flex:none;color:#0F766E}
+.wh-privacy-more{margin:0}
+.wh-privacy-more summary{cursor:pointer;color:#475569;font-weight:600;min-height:44px;display:flex;align-items:center;padding:8px 0;box-sizing:border-box;width:100%;list-style:none}
+.wh-privacy-more summary::-webkit-details-marker{display:none}
+.wh-privacy-chevron{width:16px;height:16px;flex:none;transition:transform .15s ease}
+.wh-privacy-line .wh-privacy-chevron{width:16px;height:16px;margin-left:auto;color:inherit}
+.wh-privacy-more[open] .wh-privacy-chevron{transform:rotate(180deg)}
+.wh-privacy-more p{margin:8px 0 0;font-size:13.5px;line-height:1.7}
+.wh-privacy-more ul{margin:8px 0 2px;padding-left:1.2em;font-size:13.5px;line-height:1.7}
+.wh-privacy-more li+li{margin-top:4px}
+[data-tool=webhook]{max-width:100%;min-width:0}
+[data-tool=webhook] .tk-grid,[data-tool=webhook] .tk-panel,[data-tool=webhook] .tk-field,[data-tool=webhook] .tk-outrow,[data-tool=webhook] .tk-val,[data-tool=webhook] .tk-ta,[data-tool=webhook] .tk-pre,[data-tool=webhook] .tk-kv-wrap{min-width:0;max-width:100%}
+[data-tool=webhook] .ic{width:20px;height:20px}
+[data-tool=webhook] .btn .ic{width:20px;height:20px}
+[data-tool=webhook] .tk-seg-o span{min-height:44px;min-width:44px}
+[data-tool=webhook] .tk-opt>summary{min-height:44px;display:flex;align-items:center}
+[data-tool=webhook] .tk-input{min-height:44px}
+[data-tool=webhook] input.tk-input{height:44px}
+[data-tool=webhook] .tk-btn{min-height:44px;min-width:44px}
+[data-tool=webhook] .tk-btn-sm{min-height:44px;min-width:44px}
+[data-tool=webhook] .btn{min-height:44px;height:44px}
+[data-tool=webhook] .btn-sm{min-height:44px;height:44px}
+[data-tool=webhook] .btn-primary{background:#0F766E;color:#fff}
+[data-tool=webhook] .tk-val,[data-tool=webhook] .tk-ta,[data-tool=webhook] .tk-pre{overflow-wrap:anywhere;word-break:break-all;min-width:0;max-width:100%}
+[data-theme=dark] .tk-wh-page .tk-hd h1,[data-theme=dark] .wh-privacy-line .ic,[data-theme=dark] .wh-privacy-more summary{color:#5EEAD4}
+[data-theme=dark] .tk-wh-page .tk-lead,[data-theme=dark] .tk-wh-page .tk-hint,[data-theme=dark] .tk-wh-page .tk-empty,[data-theme=dark] .tk-wh-page .chip,[data-theme=dark] .wh-privacy-line,[data-theme=dark] .wh-privacy-more,[data-theme=dark] .wh-privacy-more p,[data-theme=dark] .wh-privacy-more li,[data-theme=dark] [data-tool=webhook] .tk-seg-o span,[data-theme=dark] [data-tool=webhook] .tk-opt>summary{color:#CBD5E1}
+[data-theme=dark] [data-tool=webhook] .btn-primary{background:#0F766E;color:#fff}
+@media (min-width:960px){
+  [data-tool=webhook] .tk-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@media (max-width:959px){
+  [data-tool=webhook] .tk-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .tk-wh-page{padding-left:16px;padding-right:16px;padding-top:10px}
+  .tk-wh-page .tk-panel{padding:16px}
+  [data-tool=webhook] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=webhook] .tk-actions .btn{white-space:normal;height:auto;min-height:44px}
+}
+@media (max-width:390px){
+  .tk-wh-page,.tk-wh-page .tk-panel,[data-tool=webhook],[data-tool=webhook] .tk-grid{max-width:100%;min-width:0}
+  [data-tool=webhook] .tk-grid{grid-template-columns:minmax(0,1fr)}
+  [data-tool=webhook] .tk-val,[data-tool=webhook] .tk-ta,[data-tool=webhook] .tk-pre{overflow-wrap:anywhere;word-break:break-all}
+}
+[data-tool=webhook] .tk-opt>summary::after{content:'▾';margin-left:auto}

@@ -1404,6 +1404,11 @@ def main():
                                    "在瀏覽器本機組出綠界電子發票開立封包。",
                                    t.get("chips", []), widget, docs_html, aside,
                                    compact=True, page_class="tk-ir-page")
+            elif w == "webhook":
+                body = tool_layout(crumbs, "金流 Webhook Payload 檢視器",
+                                   "在瀏覽器本機解析金流 Webhook 通知原文。",
+                                   t.get("chips", []), widget, docs_html, aside,
+                                   compact=True, page_class="tk-wh-page")
             else:
                 body = tool_layout(crumbs, t["title"], t["description"], t.get("chips", []), widget, docs_html, aside)
             check_simplified(body, t["slug"])
